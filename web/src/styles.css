@@ -133,3 +133,14 @@ pre {
 .qr svg { width: 100%; height: auto; }
 button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
 .log { margin: 12px 0 0; padding-left: 18px; color: var(--muted); }
+.thumb { width: 100%; border-radius: 8px; border: 1px solid var(--border); }
+.field { display: grid; gap: 4px; margin-top: 12px; }
+.field span { color: var(--muted); font-size: 0.9rem; }
+.field input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.steps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
+.steps li { color: var(--muted); padding-left: 22px; position: relative; }
+.steps li::before { content: "○"; position: absolute; left: 0; }
+.steps li.current { color: var(--text); font-weight: 600; }
+.steps li.current::before { content: "◐"; color: var(--accent); }
+.steps li.done { color: var(--trusted); }
+.steps li.done::before { content: "●"; }

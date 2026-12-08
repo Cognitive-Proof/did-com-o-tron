@@ -25,6 +25,7 @@ use crate::{
     oob::{Invitation, INVITATION_TYPE},
     peer,
     resolver::{Resolver, SecretStore},
+    signoff,
     web::WebDid,
 };
 
@@ -67,6 +68,17 @@ pub enum EventKind {
     Connected { their_did: String },
     TrustPing { their_did: String },
     Message { message_type: String, their_did: String },
+    /// Progress of a CAWG sign-off exchange (set by the requester logic).
+    Signoff { status: String, detail: Option<String> },
+}
+
+/// A protocol message delivered to the session's handler (CAWG Sign-off
+/// messages and problem reports).
+#[derive(Debug, Clone)]
+pub struct Inbound {
+    pub message: Message,
+    /// Key id that signed it (sign-then-encrypt), already verified.
+    pub signed_by: Option<String>,
 }
 
 /// How a packed message arrived, and so where a reply goes.
@@ -79,6 +91,9 @@ struct Connection {
     info: ConnectionInfo,
     outbound: Option<mpsc::UnboundedSender<String>>,
     created: Instant,
+    inbox: mpsc::UnboundedSender<Inbound>,
+    /// Taken once by the session's handler ([`Agent::take_inbox`]).
+    inbox_rx: Option<mpsc::UnboundedReceiver<Inbound>>,
 }
 
 pub struct Agent {
@@ -141,9 +156,12 @@ impl Agent {
             connections.remove(&did);
             self.secrets.remove_did(&did);
         }
+        let (inbox, inbox_rx) = mpsc::unbounded_channel();
         connections.insert(
             our_did.clone(),
             Connection {
+                inbox,
+                inbox_rx: Some(inbox_rx),
                 info: ConnectionInfo {
                     session: session.to_string(),
                     invitation_id: invitation.id.clone(),
@@ -169,6 +187,29 @@ impl Agent {
         })
     }
 
+    /// The connection whose pairwise DID (ours) is `our_did`.
+    pub fn connection_by_did(&self, our_did: &str) -> Option<ConnectionInfo> {
+        let connections = self.connections.lock().unwrap();
+        connections.get(our_did).map(|c| {
+            let mut info = c.info.clone();
+            info.websocket = c.outbound.as_ref().is_some_and(|tx| !tx.is_closed());
+            info
+        })
+    }
+
+    /// The receiving end for protocol messages on the connection `our_did`
+    /// (CAWG Sign-off messages and problem reports). Only the first caller
+    /// gets it. It closes when the connection is dropped (new invitation or
+    /// session expiry).
+    pub fn take_inbox(&self, our_did: &str) -> Option<mpsc::UnboundedReceiver<Inbound>> {
+        self.connections.lock().unwrap().get_mut(our_did)?.inbox_rx.take()
+    }
+
+    /// Reports sign-off progress to the session's listeners (SSE).
+    pub fn notify(&self, session: &str, status: &str, detail: Option<String>) {
+        self.emit(session, EventKind::Signoff { status: status.to_string(), detail });
+    }
+
     /// Forgets a session's connections and keys.
     pub fn remove_session(&self, session: &str) {
         let mut connections = self.connections.lock().unwrap();
@@ -184,9 +225,9 @@ impl Agent {
     /// a WebSocket are sent on the socket.
     pub async fn receive(&self, packed: &str, transport: Transport) -> Result<Option<String>> {
         let received = envelope::unpack(packed, &self.resolver, &self.secrets).await?;
-        let (msg, from, our_did) = (received.message, received.from, received.to);
+        let (msg, from, our_did, signed_by) = (received.message, received.from, received.to, received.signed_by);
 
-        let session = {
+        let (session, inbox) = {
             let mut connections = self.connections.lock().unwrap();
             let conn = connections.get_mut(&our_did).ok_or_else(|| anyhow!("no connection for {our_did}"))?;
             match &conn.info.their_did {
@@ -201,7 +242,7 @@ impl Agent {
             if let Transport::WebSocket(tx) = &transport {
                 conn.outbound = Some(tx.clone());
             }
-            conn.info.session.clone()
+            (conn.info.session.clone(), conn.inbox.clone())
         };
 
         let reply = match msg.type_.as_str() {
@@ -213,7 +254,16 @@ impl Agent {
             TRUST_PING_RESPONSE => None,
             PROBLEM_REPORT => {
                 tracing::warn!(session, "problem report from {from}: {}", msg.body);
+                let _ = inbox.send(Inbound { message: msg.clone(), signed_by });
                 None
+            }
+            t if signoff::is_signoff(t) => {
+                self.emit(&session, EventKind::Message { message_type: t.to_string(), their_did: from.clone() });
+                if inbox.send(Inbound { message: msg.clone(), signed_by }).is_err() {
+                    Some(problem_report(&msg, "e.p.msg.cawg-signoff.no-exchange", "no sign-off exchange is waiting on this connection"))
+                } else {
+                    None
+                }
             }
             other => {
                 self.emit(&session, EventKind::Message { message_type: other.to_string(), their_did: from.clone() });
@@ -255,6 +305,21 @@ impl Agent {
         Ok(())
     }
 
+    /// Sends `msg` on the connection `our_did` over the wallet's WebSocket,
+    /// filling in `from`, `to` and `created_time`. Returns the message id.
+    pub async fn send_on(&self, our_did: &str, mut msg: Message) -> Result<String> {
+        let info = self.connection_by_did(our_did).ok_or_else(|| anyhow!("the connection is gone"))?;
+        let their = info.their_did.ok_or_else(|| anyhow!("the wallet has not connected yet"))?;
+        msg.from = Some(our_did.to_string());
+        msg.to = Some(vec![their.clone()]);
+        msg.created_time = Some(now());
+        let packed = envelope::pack(&msg, &their, our_did, &self.resolver, &self.secrets).await?;
+        if !self.push(our_did, packed) {
+            bail!("the wallet has no open WebSocket");
+        }
+        Ok(msg.id)
+    }
+
     fn push(&self, our_did: &str, packed: String) -> bool {
         let connections = self.connections.lock().unwrap();
         connections.get(our_did).and_then(|c| c.outbound.as_ref()).is_some_and(|tx| tx.send(packed).is_ok())
@@ -286,10 +351,10 @@ fn problem_report(msg: &Message, code: &str, comment: &str) -> didcomm::MessageB
         .pthid(msg.thid.clone().unwrap_or_else(|| msg.id.clone()))
 }
 
-pub(crate) fn new_id() -> String {
+pub fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
-pub(crate) fn now() -> u64 {
+pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or_default()
 }

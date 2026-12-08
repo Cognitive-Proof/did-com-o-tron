@@ -2,26 +2,38 @@
 //!
 //! ```text
 //! cargo run -p didcomm_agent --bin test-agent -- '<invitation-url>' [--ws] [--listen SECS]
+//! cargo run -p didcomm_agent --bin test-agent -- '<invitation-url>' --sign [--pki DIR] [--decline]
 //! ```
 //!
-//! It accepts the invitation, sends a trust ping (over HTTP with
+//! By default it accepts the invitation, sends a trust ping (over HTTP with
 //! `return_route: all`, or over a WebSocket with `--ws`) and prints the
 //! response. With `--ws --listen N` it keeps the socket open for N seconds
 //! and prints anything did-com-o-tron pushes.
+//!
+//! With `--sign` it plays the person's wallet in CAWG Sign-off `direct`
+//! mode (flow 1), holding the test PKI's participant certificate
+//! (`participant.key`, `participant.chain.pem`, `cawg-root.pem` in `--pki`,
+//! default `pki`). It approves the request (or declines with `--decline`),
+//! sends a signed `consent`, checks the `sign-request` and signs.
 
 use std::time::Duration;
 
-use anyhow::{bail, Result};
-use didcomm_agent::client::WalletClient;
+use anyhow::{bail, Context as _, Result};
+use didcomm_agent::{
+    client::WalletClient,
+    signoff_wallet::{Outcome, SignoffWallet},
+};
+use ed25519_dalek::{pkcs8::DecodePrivateKey, SigningKey};
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(url) = args.iter().find(|a| !a.starts_with("--") && a.contains("_oob=")) else {
-        bail!("usage: test-agent '<invitation-url>' [--ws] [--listen SECS]");
+        bail!("usage: test-agent '<invitation-url>' [--ws] [--listen SECS] | [--sign [--pki DIR] [--decline]]");
     };
-    let ws = args.iter().any(|a| a == "--ws");
-    let listen = args.iter().position(|a| a == "--listen").and_then(|i| args.get(i + 1)).and_then(|s| s.parse::<u64>().ok());
+    let flag = |name: &str| args.iter().any(|a| a == name);
+    let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
+    let listen = value("--listen").and_then(|s| s.parse::<u64>().ok());
 
     let wallet = WalletClient::new();
     let inviter = wallet.accept(url)?;
@@ -29,7 +41,46 @@ async fn main() -> Result<()> {
     println!("inviter DID:  {}", short(&inviter.did));
     println!("goal:         {}", inviter.invitation.body["goal_code"].as_str().unwrap_or("?"));
 
-    if ws {
+    if flag("--sign") {
+        let dir = std::path::PathBuf::from(value("--pki").unwrap_or_else(|| "pki".into()));
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).with_context(|| format!("{} (run scripts/make-pki.sh)", dir.join(name).display()));
+        let key = SigningKey::from_pkcs8_pem(&read("participant.key")?).map_err(|e| anyhow::anyhow!("participant.key: {e}"))?;
+        let chain = signer::x509::pem_chain_to_der(&read("participant.chain.pem")?)?;
+        let root = signer::x509::pem_chain_to_der(&read("cawg-root.pem")?)?.into_iter().next();
+        let signoff = SignoffWallet::new(key, chain, root);
+        println!("signer key:   {}", short(signoff.did_key()));
+
+        let mut session = wallet.connect_ws(&inviter).await?;
+        let response = session.ping().await?;
+        println!("ws ping   →   {}", response.type_);
+        let decline = flag("--decline");
+        let outcome = signoff
+            .run(
+                &mut session,
+                |req| {
+                    println!("request:      {}", req.body.purpose);
+                    println!("  from        {}", req.body.requester_did);
+                    println!("  asset       {} {} (sha256 {})", req.body.asset.title.as_deref().unwrap_or("?"), req.body.asset.format, req.body.asset.sha256);
+                    println!("  thumbnail   {}", req.thumbnail.as_ref().map_or("none".into(), |(t, b)| format!("{t}, {} bytes", b.len())));
+                    for a in &req.body.assertions {
+                        println!("  covers      {}: {}", a.label, a.summary);
+                    }
+                    println!("  roles       {}", req.body.role.join(", "));
+                    println!("  → {}", if decline { "declining" } else { "approving" });
+                    !decline
+                },
+                |event: &str| println!("· {event}"),
+            )
+            .await?;
+        match outcome {
+            Outcome::Signed(ack) => println!(
+                "signed:       manifest {} (asset sha256 {})",
+                ack.manifest_label.unwrap_or_default(),
+                ack.asset_sha256.unwrap_or_default()
+            ),
+            Outcome::Declined => println!("declined"),
+        }
+    } else if flag("--ws") {
         let mut session = wallet.connect_ws(&inviter).await?;
         let response = session.ping().await?;
         println!("ws ping   →   {} (thid {})", response.type_, response.thid.unwrap_or_default());

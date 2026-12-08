@@ -144,3 +144,17 @@ fn service_keys_load_from_pki_pems() {
     assert_eq!(doc["service"][0]["serviceEndpoint"]["uri"], "http://localhost:8080/didcomm");
     assert_eq!(doc["service"][1]["serviceEndpoint"]["uri"], "ws://localhost:8080/didcomm/ws");
 }
+
+#[tokio::test]
+async fn did_key_resolves_for_signed_messages() {
+    use didcomm::did::DIDResolver as _;
+    use didcomm_agent::{keys, resolver::Resolver};
+    let key = ed25519_dalek::SigningKey::generate(&mut rand_core::OsRng);
+    let did = keys::did_key(&key.verifying_key().to_bytes());
+    assert!(did.starts_with("did:key:z6Mk"));
+    assert_eq!(keys::did_key_ed25519(&keys::did_key_kid(&did).unwrap()).unwrap(), key.verifying_key().to_bytes());
+    let doc = Resolver::default().resolve(&did).await.unwrap().unwrap();
+    assert_eq!(doc.authentication, vec![keys::did_key_kid(&did).unwrap()]);
+    assert!(doc.key_agreement.is_empty());
+    assert!(keys::did_key_ed25519("did:key:z6LSbysY2xFMRpGMhb7tFTLMpeuPRaqaWM1yECx2AtzE3KCc").is_err(), "X25519 did:key is not a signing key");
+}

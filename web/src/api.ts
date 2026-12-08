@@ -41,6 +41,17 @@ export interface SessionView {
   size: number;
   inspection: Inspection;
   connection: ConnectionInfo | null;
+  signoff: SignoffStatus | null;
+  /** Whether `inspection` is of the signed asset. */
+  signed: boolean;
+}
+
+export type SignoffState = "waiting" | "requested" | "consented" | "signing" | "signed" | "declined" | "failed";
+
+export interface SignoffStatus {
+  status: SignoffState;
+  detail: string | null;
+  signer: { common_name: string | null; emails: string[]; did_key: string } | null;
 }
 
 export interface ConnectionInfo {
@@ -60,9 +71,31 @@ export interface InvitationView {
   connection: ConnectionInfo | null;
 }
 
+export interface AgentEventView {
+  event: string;
+  their_did?: string;
+  message_type?: string;
+  status?: string;
+  detail?: string | null;
+}
+
 export interface ConnectionUpdate {
-  event: { event: string; their_did?: string; message_type?: string } | null;
+  event: AgentEventView | null;
   connection: ConnectionInfo | null;
+  signoff: SignoffStatus | null;
+}
+
+/** Flow 1 over DIDComm: an invitation, then a CAWG Sign-off request once the wallet connects. */
+export function requestSignoff(sessionId: string, options: { purpose?: string; roles?: string[] } = {}): Promise<InvitationView> {
+  return call(`/api/sessions/${sessionId}/signoff`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(options),
+  });
+}
+
+export function getSession(sessionId: string): Promise<SessionView> {
+  return call(`/api/sessions/${sessionId}`);
 }
 
 export function createInvitation(sessionId: string): Promise<InvitationView> {

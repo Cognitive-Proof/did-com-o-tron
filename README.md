@@ -4,19 +4,27 @@ A C2PA signer that gets CAWG identity (and consent) assertions signed by people'
 DIDComm v2. See [PLAN.md](PLAN.md) for the design and milestones, and
 [docs/protocols/cawg-signoff-1.0.md](docs/protocols/cawg-signoff-1.0.md) for the protocol.
 
-**Status: milestone 3.** You can upload an image, see its Content Credentials, re-sign it as an
+**Status: milestone 4.** You can upload an image, see its Content Credentials, re-sign it as an
 edit by did-com-o-tron (the upload and any manifest it already had become the parent ingredient),
 and download the result. You can also add a CAWG identity assertion (`cawg.x509.cose`) signed by a
 **test wallet**, a local stand-in for the person's wallet. did-com-o-tron checks the wallet's
 certificate chain itself, verifies its signature against the certificate, and the wallet checks
 what it is signing.
 
-**Milestone 3** adds the DIDComm v2 core. Under an uploaded image, **Request sign-off** creates an
-out-of-band invitation (QR code and link) with a fresh `did:peer:2`. A wallet that opens it connects
-over HTTP (`return_route: all`) or WebSocket, and the page shows the connection live. Trust Ping
-2.0 is answered, and other message types get a problem report until the CAWG Sign-off messages
-arrive in milestone 4. The service's long-lived identity is `did:web`, published at
-`/.well-known/did.json`.
+**Milestone 3** adds the DIDComm v2 core: out-of-band invitations (QR code and link) with a fresh
+pairwise `did:peer:2`, connections over HTTP (`return_route: all`) or WebSocket, Trust Ping 2.0, and
+the service's long-lived `did:web` at `/.well-known/did.json`.
+
+**Milestone 4** runs flow 1 over DIDComm ([CAWG Sign-off](docs/protocols/cawg-signoff-1.0.md)
+`direct` mode). Under an uploaded image, **Request sign-off** creates an invitation. When the
+person's wallet connects over a WebSocket, did-com-o-tron sends a `request` (purpose, asset hash,
+thumbnail, the assertions to be covered, roles, accepted CAWG roots, a challenge). The wallet
+answers with a `consent` signed by a `did:key` and carrying its X.509 chain. did-com-o-tron checks the
+challenge, that the `did:key` is the certificate's key, and the chain to the CAWG root, then signs:
+c2pa-rs asks for the identity signature mid-signing, which goes to the wallet as a `sign-request`.
+The wallet decodes it, checks it covers exactly what was announced plus the hard binding, and
+returns the `signature`. did-com-o-tron verifies it against the certificate, validates the result
+and sends an `ack`. The page follows each step live. Consent assertions come in milestone 5.
 
 ## Run locally
 
@@ -37,15 +45,17 @@ cargo run -p api
 Open http://localhost:8080. For live UI editing, run `npm run dev` in `web/` (port 5173), which
 proxies `/api` to the server on port 8080.
 
-To connect a wallet without one, click **Create invitation** and run the test agent with the link
-(the page shows the full command):
+Without a wallet, click **Create invitation** and run the test agent with the link (the page shows
+the full command). With `--sign` it plays the person's wallet using the test PKI's participant
+certificate (Pat Participant, `participant@example.com`), approves, and signs:
 
 ```bash
-cargo run -p didcomm_agent --bin test-agent -- '<invitation-url>' --ws
+cargo run -p didcomm_agent --bin test-agent -- '<invitation-url>' --sign
 ```
 
-Without `--ws` it pings over HTTP. `--listen SECS` keeps the WebSocket open to print messages the
-server pushes.
+Add `--decline` to decline instead, or `--pki DIR` for another PKI directory. Without `--sign` it
+only connects and pings: over HTTP, or over a WebSocket with `--ws` (`--listen SECS` prints what the
+server pushes).
 
 ```bash
 cargo test
@@ -58,7 +68,10 @@ wallet refuses unannounced assertions, a signature that doesn't match the certif
 that doesn't lead to the CAWG root, and a malformed signature. The DIDComm tests cover `did:peer:2`
 (including the DIF spec example), invitation URLs, ping over HTTP and WebSocket, server push,
 refusing plaintext and a second wallet, and an end-to-end run against the real server: did.json,
-the invitation, SSE status updates and both transports.
+the invitation, SSE status updates and both transports. The sign-off tests run flow 1 end to end
+against the real server (the result is Trusted, with the participant's identity assertion, and the
+SSE statuses arrive in order), plus a decline, a `consent` signed by a key that isn't the
+certificate's, and a certificate from outside the CAWG root.
 
 ## Configuration
 
@@ -88,8 +101,10 @@ Identity-signed assets are not time-stamped yet, even when `TSA_URL` is set.
 
 ```
 server/crates/signer   C2PA pipeline (inspect, sign as edit, wallet-signed CAWG identity, X.509 checks)
-server/crates/didcomm_agent  did:peer:2, did:web, OOB 2.0, pack/unpack, connections, trust ping; test-agent binary
-server/crates/api      axum server: /api/sessions…, /didcomm (+ /ws), /.well-known/did.json, serves web/dist
+server/crates/didcomm_agent  did:peer:2, did:web, did:key, OOB 2.0, pack/unpack (+ signed), connections,
+                       trust ping, CAWG Sign-off messages and the wallet side; test-agent binary
+server/crates/api      axum server: /api/sessions…, /signoff (flow 1 requester), /didcomm (+ /ws),
+                       /.well-known/did.json, serves web/dist
 web/                   Vite + React UI
 scripts/make-pki.sh    test PKI (claim signer, CAWG participant/agent certs, did:web service keys)
 fixtures/              test images

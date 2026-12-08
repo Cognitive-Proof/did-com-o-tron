@@ -56,6 +56,15 @@ impl WalletClient {
         &self.did
     }
 
+    /// Adds an Ed25519 key that can sign messages (sign-then-encrypt) as
+    /// its did:key. Returns the did:key.
+    pub fn add_signing_key(&self, key: &ed25519_dalek::SigningKey) -> String {
+        let did = crate::keys::did_key(&key.verifying_key().to_bytes());
+        let kid = crate::keys::did_key_kid(&did).expect("did:key");
+        self.secrets.insert(vec![crate::keys::ed25519_secret(&kid, key)]);
+        did
+    }
+
     /// Parses an invitation URL and resolves the inviter's endpoints.
     pub fn accept(&self, invitation_url: &str) -> Result<Inviter> {
         let invitation = Invitation::from_url(invitation_url)?;
@@ -125,10 +134,28 @@ pub struct WsSession {
 }
 
 impl WsSession {
+    /// Sends `msg` to the inviter (filling in `from` and `to` if unset).
     pub async fn send(&mut self, msg: &Message) -> Result<()> {
-        let packed = self.client.pack(msg, &self.inviter.did).await?;
+        let msg = self.address(msg);
+        let packed = self.client.pack(&msg, &self.inviter.did).await?;
         self.stream.send(WsMessage::text(packed)).await?;
         Ok(())
+    }
+
+    /// As [`WsSession::send`], also signed by `sign_by` (a key id whose
+    /// secret was added with [`WalletClient::add_signing_key`]).
+    pub async fn send_signed(&mut self, msg: &Message, sign_by: &str) -> Result<()> {
+        let msg = self.address(msg);
+        let packed = envelope::pack_signed(&msg, &self.inviter.did, &self.client.did, Some(sign_by), &self.client.resolver, &self.client.secrets).await?;
+        self.stream.send(WsMessage::text(packed)).await?;
+        Ok(())
+    }
+
+    fn address(&self, msg: &Message) -> Message {
+        let mut msg = msg.clone();
+        msg.from.get_or_insert_with(|| self.client.did.clone());
+        msg.to.get_or_insert_with(|| vec![self.inviter.did.clone()]);
+        msg
     }
 
     /// Waits for the next DIDComm message from the inviter.

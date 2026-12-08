@@ -7,14 +7,14 @@ use std::{
 
 use async_trait::async_trait;
 use didcomm::{
-    did::{DIDDoc, DIDResolver},
+    did::{DIDDoc, DIDResolver, VerificationMaterial, VerificationMethod, VerificationMethodType},
     error::{Error as DcError, ErrorKind, Result as DcResult},
     secrets::{Secret, SecretsResolver},
 };
 
-use crate::peer;
+use crate::{keys, peer};
 
-/// Resolves did:peer:2 from the DID itself, and DIDs registered locally
+/// Resolves did:peer:2 and Ed25519 did:key from the DID itself, and DIDs registered locally
 /// (did-com-o-tron's own did:web). Remote did:web is a later milestone.
 #[derive(Clone, Default)]
 pub struct Resolver {
@@ -36,8 +36,32 @@ impl DIDResolver for Resolver {
         if did.starts_with(peer::PREFIX) {
             return peer::resolve(did).map(Some).map_err(|e| DcError::msg(ErrorKind::DIDNotResolved, format!("{did}: {e:#}")));
         }
+        if did.starts_with("did:key:") {
+            return did_key_doc(did).map(Some).map_err(|e| DcError::msg(ErrorKind::DIDNotResolved, format!("{did}: {e:#}")));
+        }
         Ok(None)
     }
+}
+
+/// An Ed25519 did:key document: one verification method, usable for
+/// authentication (signed messages). It has no key-agreement key, so
+/// nothing can be encrypted to it.
+fn did_key_doc(did: &str) -> anyhow::Result<DIDDoc> {
+    keys::did_key_ed25519(did)?;
+    let kid = keys::did_key_kid(did)?;
+    let multibase = did.strip_prefix("did:key:").unwrap_or_default().to_string();
+    Ok(DIDDoc {
+        id: did.to_string(),
+        key_agreement: vec![],
+        authentication: vec![kid.clone()],
+        verification_method: vec![VerificationMethod {
+            id: kid,
+            type_: VerificationMethodType::Ed25519VerificationKey2020,
+            controller: did.to_string(),
+            verification_material: VerificationMaterial::Multibase { public_key_multibase: multibase },
+        }],
+        service: vec![],
+    })
 }
 
 /// In-memory private keys, by kid.

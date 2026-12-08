@@ -108,3 +108,41 @@ fn x25519_from_pkcs8_pem(pem: &str) -> Result<StaticSecret> {
     let key: [u8; 32] = der[16..].try_into()?;
     Ok(StaticSecret::from(key))
 }
+
+/// `did:key` for an Ed25519 public key (`did:key:z6Mk…`).
+pub fn did_key(ed25519_public: &[u8; 32]) -> String {
+    format!("did:key:{}", multibase(&ED25519_PUB, ed25519_public))
+}
+
+/// The key id did:key uses for its only verification method
+/// (`did:key:z6Mk…#z6Mk…`).
+pub fn did_key_kid(did: &str) -> Result<String> {
+    let id = did.strip_prefix("did:key:").ok_or_else(|| anyhow!("not a did:key"))?;
+    Ok(format!("{did}#{id}"))
+}
+
+/// The Ed25519 public key of a `did:key` (or one of its key ids).
+pub fn did_key_ed25519(did_or_kid: &str) -> Result<[u8; 32]> {
+    let did = did_or_kid.split_once('#').map_or(did_or_kid, |(d, _)| d);
+    let id = did.strip_prefix("did:key:").ok_or_else(|| anyhow!("not a did:key: {did}"))?;
+    let (codec, key) = decode_multibase(id)?;
+    if codec != ED25519_PUB {
+        bail!("{did} is not an Ed25519 did:key");
+    }
+    Ok(key)
+}
+
+/// The DIDComm signing secret for an Ed25519 key under `kid`.
+pub fn ed25519_secret(kid: &str, key: &SigningKey) -> Secret {
+    Secret {
+        id: kid.to_string(),
+        type_: SecretType::JsonWebKey2020,
+        secret_material: SecretMaterial::JWK {
+            private_key_jwk: json!({
+                "kty": "OKP", "crv": "Ed25519",
+                "x": B64URL.encode(key.verifying_key().to_bytes()),
+                "d": B64URL.encode(key.to_bytes()),
+            }),
+        },
+    }
+}

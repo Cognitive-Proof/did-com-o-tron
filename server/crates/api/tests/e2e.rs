@@ -129,3 +129,161 @@ async fn invitation_needs_a_session() {
         .unwrap();
     assert_eq!(res.status(), 404);
 }
+
+// ---- Milestone 4: flow 1 over DIDComm (CAWG Sign-off `direct`) ----
+
+use didcomm_agent::signoff_wallet::{Outcome, SignoffWallet};
+use ed25519_dalek::{pkcs8::DecodePrivateKey, SigningKey};
+use sha2::{Digest, Sha256};
+
+fn pki(name: &str) -> String {
+    std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../pki").join(name)).unwrap()
+}
+
+/// The test PKI's participant: a CAWG cert (Ed25519, participant@example.com).
+fn participant_wallet() -> SignoffWallet {
+    let key = SigningKey::from_pkcs8_pem(&pki("participant.key")).unwrap();
+    let chain = signer::x509::pem_chain_to_der(&pki("participant.chain.pem")).unwrap();
+    let root = signer::x509::pem_chain_to_der(&pki("cawg-root.pem")).unwrap().into_iter().next();
+    SignoffWallet::new(key, chain, root)
+}
+
+/// Collects the `signoff` statuses the session's SSE stream reports.
+fn watch_statuses(server: &Server, session: &str) -> tokio::task::JoinHandle<Vec<String>> {
+    let req = server.http.get(format!("{}/api/sessions/{session}/events", server.origin));
+    tokio::spawn(async move {
+        let mut stream = req.send().await.unwrap().bytes_stream();
+        let (mut buf, mut out) = (String::new(), Vec::<String>::new());
+        while let Some(Ok(chunk)) = stream.next().await {
+            buf.push_str(&String::from_utf8_lossy(&chunk));
+            while let Some(end) = buf.find("\n\n") {
+                let frame: String = buf.drain(..end + 2).collect();
+                if let Some(data) = frame.lines().find_map(|l| l.strip_prefix("data:")) {
+                    let v: Value = serde_json::from_str(data.trim()).unwrap();
+                    if let Some(s) = v["signoff"]["status"].as_str() {
+                        if out.last().map(String::as_str) != Some(s) {
+                            out.push(s.to_string());
+                        }
+                        if ["signed", "declined", "failed"].contains(&s) {
+                            return out;
+                        }
+                    }
+                }
+            }
+        }
+        out
+    })
+}
+
+/// Requests a sign-off and runs `wallet` against the invitation.
+async fn run_signoff(server: &Server, session: &str, wallet: &SignoffWallet, approve: bool) -> anyhow::Result<Outcome> {
+    let view = server.post_json(&format!("/api/sessions/{session}/signoff")).await;
+    let client = WalletClient::new();
+    let inviter = client.accept(view["invitation_url"].as_str().unwrap()).unwrap();
+    let mut ws = client.connect_ws(&inviter).await.unwrap();
+    ws.ping().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(60), wallet.run(&mut ws, |_| approve, |_: &str| {})).await.expect("exchange timed out")
+}
+
+#[tokio::test]
+async fn wallet_signs_off_over_didcomm() {
+    let server = start().await;
+    let session = server.upload().await;
+    let statuses = watch_statuses(&server, &session);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    let wallet = participant_wallet();
+    let seen_request = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let view = server.post_json(&format!("/api/sessions/{session}/signoff")).await;
+    let client = WalletClient::new();
+    let inviter = client.accept(view["invitation_url"].as_str().unwrap()).unwrap();
+    let mut ws = client.connect_ws(&inviter).await.unwrap();
+    ws.ping().await.unwrap();
+    let seen = seen_request.clone();
+    let outcome = wallet
+        .run(
+            &mut ws,
+            move |req| {
+                *seen.lock().unwrap() = Some(req.clone());
+                true
+            },
+            |_: &str| {},
+        )
+        .await
+        .unwrap();
+    let Outcome::Signed(ack) = outcome else { panic!("expected a signature") };
+
+    // What the wallet was shown.
+    let req = seen_request.lock().unwrap().clone().unwrap();
+    let original = std::fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/sample.jpg")).unwrap();
+    assert_eq!(req.body.mode, "direct");
+    assert_eq!(req.body.asset.sha256, didcomm_agent::signoff::b64url(&Sha256::digest(&original)));
+    assert!(req.thumbnail.as_ref().is_some_and(|(t, b)| t == "image/jpeg" && b.len() <= 256 * 1024));
+    assert_eq!(req.body.announced_labels(), vec!["c2pa.actions.v2".to_string()]);
+    assert!(req.body.requester_did.starts_with("did:web:127.0.0.1"));
+
+    // The signed asset: trusted, with the participant's identity assertion.
+    let signed = server.http.get(format!("{}/api/sessions/{session}/asset", server.origin)).send().await.unwrap().bytes().await.unwrap();
+    assert_eq!(ack.asset_sha256.unwrap(), didcomm_agent::signoff::b64url(&Sha256::digest(&signed)));
+    let view = server.get_json(&format!("/api/sessions/{session}")).await;
+    assert_eq!(view["signed"], true);
+    assert_eq!(view["signoff"]["status"], "signed");
+    assert_eq!(view["signoff"]["signer"]["emails"][0], "participant@example.com");
+    assert_eq!(view["inspection"]["validation_state"], "Trusted");
+    assert_eq!(ack.manifest_label.as_deref(), view["inspection"]["active_manifest"].as_str());
+    let identity = &view["inspection"]["identities"][0];
+    assert_eq!(identity["status"], "trusted", "{identity}");
+    assert_eq!(identity["sig_type"], "cawg.x509.cose");
+    assert_eq!(identity["emails"][0], "participant@example.com");
+    assert_eq!(identity["roles"][0], "cawg.creator");
+    assert_eq!(identity["chain_ok"], true);
+
+    let statuses = tokio::time::timeout(Duration::from_secs(10), statuses).await.unwrap().unwrap();
+    assert_eq!(statuses, ["waiting", "requested", "consented", "signing", "signed"]);
+}
+
+#[tokio::test]
+async fn wallet_can_decline() {
+    let server = start().await;
+    let session = server.upload().await;
+    let outcome = run_signoff(&server, &session, &participant_wallet(), false).await.unwrap();
+    assert!(matches!(outcome, Outcome::Declined));
+    let view = wait_for_status(&server, &session, "declined").await;
+    assert_eq!(view["signed"], false);
+}
+
+#[tokio::test]
+async fn consent_from_a_key_that_is_not_the_certificate_is_refused() {
+    let server = start().await;
+    let session = server.upload().await;
+    // The participant's certificate, but a different key signs.
+    let chain = signer::x509::pem_chain_to_der(&pki("participant.chain.pem")).unwrap();
+    let wallet = SignoffWallet::new(SigningKey::generate(&mut rand_core::OsRng), chain, None);
+    let err = run_signoff(&server, &session, &wallet, true).await.unwrap_err();
+    assert!(format!("{err:#}").contains("cawg-signoff.key-binding"), "{err:#}");
+    let view = wait_for_status(&server, &session, "failed").await;
+    assert_eq!(view["signed"], false);
+}
+
+#[tokio::test]
+async fn certificate_outside_the_cawg_root_is_refused() {
+    let server = start().await;
+    let session = server.upload().await;
+    // A chain from the C2PA root, not the CAWG root.
+    let chain = signer::x509::pem_chain_to_der(&pki("claim-signer.chain.pem")).unwrap();
+    let wallet = SignoffWallet::new(SigningKey::generate(&mut rand_core::OsRng), chain, None);
+    let err = run_signoff(&server, &session, &wallet, true).await.unwrap_err();
+    assert!(format!("{err:#}").contains("cawg-signoff.untrusted-cert"), "{err:#}");
+    wait_for_status(&server, &session, "failed").await;
+}
+
+async fn wait_for_status(server: &Server, session: &str, status: &str) -> Value {
+    for _ in 0..50 {
+        let view = server.get_json(&format!("/api/sessions/{session}")).await;
+        if view["signoff"]["status"] == status {
+            return view;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("session never reached `{status}`");
+}

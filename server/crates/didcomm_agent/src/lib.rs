@@ -16,7 +16,9 @@ pub mod keys;
 pub mod oob;
 pub mod peer;
 pub mod resolver;
+pub mod signoff;
+pub mod signoff_wallet;
 pub mod web;
 
-pub use agent::{Agent, AgentEvent, ConnectionInfo, ConnectionState, EventKind, Transport};
+pub use agent::{Agent, AgentEvent, ConnectionInfo, ConnectionState, EventKind, Inbound, Transport};
 pub use keys::KeyPair;

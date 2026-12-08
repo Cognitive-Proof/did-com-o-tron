@@ -3,6 +3,8 @@
 //! assertion from the test wallet), download the result. Milestone 3 adds
 //! the DIDComm v2 agent: did:web document, `/didcomm` (HTTP and WebSocket),
 //! OOB invitations with a QR code, and live connection status over SSE.
+//! Milestone 4 runs flow 1 over DIDComm: CAWG Sign-off 1.0 `direct` mode
+//! ([`signoff`]).
 //! Assets are held in memory only and expire after `SESSION_TTL_SECS`.
 
 use std::{
@@ -39,6 +41,8 @@ use tower_http::{
 };
 use uuid::Uuid;
 
+mod signoff;
+
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024;
 const MAX_SESSIONS: usize = 200;
 
@@ -47,7 +51,10 @@ struct Session {
     filename: String,
     format: &'static str,
     original: Arc<Vec<u8>>,
+    /// The upload's active manifest label, if it had Content Credentials.
+    active_manifest: Option<String>,
     signed: Option<Arc<Vec<u8>>>,
+    signoff: Option<signoff::SignoffStatus>,
 }
 
 #[derive(Clone)]
@@ -80,6 +87,10 @@ struct SessionView {
     inspection: Inspection,
     /// The session's DIDComm connection, once an invitation exists.
     connection: Option<ConnectionInfo>,
+    /// Sign-off progress (flow 1 over DIDComm), once requested.
+    signoff: Option<signoff::SignoffStatus>,
+    /// Whether `inspection` is of the signed asset.
+    signed: bool,
 }
 
 /// Server configuration, normally from the environment.
@@ -162,6 +173,7 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
         .route("/api/sessions/{id}/original", get(original))
         .route("/api/sessions/{id}/asset", get(signed_asset))
         .route("/api/sessions/{id}/invitation", post(create_invitation))
+        .route("/api/sessions/{id}/signoff", post(request_signoff))
         .route("/api/sessions/{id}/events", get(events))
         .route("/.well-known/did.json", get(did_json))
         .route("/didcomm", post(didcomm_http))
@@ -207,23 +219,30 @@ async fn upload(State(state): State<AppState>, mut multipart: Multipart) -> Resu
         if sessions.len() >= MAX_SESSIONS {
             return Err(ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "too many active sessions; try again later"));
         }
-        sessions.insert(id, Session { created: Instant::now(), filename: filename.clone(), format, original: original.clone(), signed: None });
+        let active_manifest = inspection.active_manifest.clone();
+        sessions.insert(
+            id,
+            Session { created: Instant::now(), filename: filename.clone(), format, original: original.clone(), active_manifest, signed: None, signoff: None },
+        );
     }
-    Ok((StatusCode::CREATED, Json(SessionView { session_id: id, filename, format, size: original.len(), inspection, connection: None })))
+    Ok((
+        StatusCode::CREATED,
+        Json(SessionView { session_id: id, filename, format, size: original.len(), inspection, connection: None, signoff: None, signed: false }),
+    ))
 }
 
 /// `GET /api/sessions/{id}` — the session's current asset (signed if available).
 async fn session(State(state): State<AppState>, Path(id): Path<Uuid>) -> Result<Json<SessionView>, ApiError> {
-    let (filename, format, data) = {
+    let (filename, format, data, signed, signoff) = {
         let sessions = state.sessions.lock().unwrap();
         let s = sessions.get(&id).ok_or_else(ApiError::not_found)?;
-        (s.filename.clone(), s.format, s.signed.clone().unwrap_or_else(|| s.original.clone()))
+        (s.filename.clone(), s.format, s.signed.clone().unwrap_or_else(|| s.original.clone()), s.signed.is_some(), s.signoff.clone())
     };
     let engine = state.engine.clone();
     let d = data.clone();
     let inspection = tokio::task::spawn_blocking(move || engine.inspect(format, &d)).await??;
     let connection = state.agent.connection(&id.to_string());
-    Ok(Json(SessionView { session_id: id, filename, format, size: data.len(), inspection, connection }))
+    Ok(Json(SessionView { session_id: id, filename, format, size: data.len(), inspection, connection, signoff, signed }))
 }
 
 /// `GET /api/config` — what this deployment offers.
@@ -266,7 +285,8 @@ async fn sign(State(state): State<AppState>, Path(id): Path<Uuid>, options: Opti
         s.signed = Some(Arc::new(signed));
     }
     let connection = state.agent.connection(&id.to_string());
-    Ok(Json(SessionView { session_id: id, filename, format, size, inspection, connection }))
+    let signoff = state.sessions.lock().unwrap().get(&id).and_then(|s| s.signoff.clone());
+    Ok(Json(SessionView { session_id: id, filename, format, size, inspection, connection, signoff, signed: true }))
 }
 
 /// `GET /api/sessions/{id}/original` — the uploaded bytes (for preview).
@@ -300,6 +320,29 @@ async fn create_invitation(State(state): State<AppState>, Path(id): Path<Uuid>) 
     if !state.sessions.lock().unwrap().contains_key(&id) {
         return Err(ApiError::not_found());
     }
+    Ok(Json(new_invitation(&state, id)?))
+}
+
+/// `POST /api/sessions/{id}/signoff` — flow 1 over DIDComm: a new
+/// invitation, and once the wallet connects (WebSocket) a CAWG Sign-off
+/// `request` for this image. Optional JSON body `{purpose?, roles?}`.
+/// Progress arrives as `signoff` events on `/events`.
+async fn request_signoff(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    options: Option<Json<signoff::SignoffOptions>>,
+) -> Result<Json<InvitationView>, ApiError> {
+    let options = options.map(|Json(o)| o).unwrap_or_default();
+    options.validate().map_err(ApiError::bad_request)?;
+    if !state.sessions.lock().unwrap().contains_key(&id) {
+        return Err(ApiError::not_found());
+    }
+    let view = new_invitation(&state, id)?;
+    signoff::spawn(state.clone(), id, view.our_did.clone(), options);
+    Ok(Json(view))
+}
+
+fn new_invitation(state: &AppState, id: Uuid) -> anyhow::Result<InvitationView> {
     let session = id.to_string();
     let (invitation, url) = state.agent.create_invitation(&session);
     let qr = qrcode::QrCode::with_error_correction_level(url.as_bytes(), qrcode::EcLevel::L)
@@ -308,13 +351,13 @@ async fn create_invitation(State(state): State<AppState>, Path(id): Path<Uuid>) 
         .min_dimensions(280, 280)
         .quiet_zone(true)
         .build();
-    Ok(Json(InvitationView {
+    Ok(InvitationView {
         invitation_id: invitation.id,
         invitation_url: url,
         our_did: invitation.from,
         qr_svg: qr,
         connection: state.agent.connection(&session),
-    }))
+    })
 }
 
 /// `GET /api/sessions/{id}/events` — Server-Sent Events: `connection`
@@ -327,13 +370,15 @@ async fn events(State(state): State<AppState>, Path(id): Path<Uuid>) -> Result<S
     let session = id.to_string();
     let updates = BroadcastStream::new(state.agent.subscribe());
     let agent = state.agent.clone();
-    let initial = json!({ "event": null, "connection": agent.connection(&session) });
+    let sessions = state.sessions.clone();
+    let signoff_of = move |id: &Uuid| sessions.lock().unwrap().get(id).and_then(|s| s.signoff.clone());
+    let initial = json!({ "event": null, "connection": agent.connection(&session), "signoff": signoff_of(&id) });
     let first = futures_util::stream::once(async move { Ok(Event::default().event("connection").data(initial.to_string())) });
     let rest = updates.filter_map(move |event| {
-        let (agent, session) = (agent.clone(), session.clone());
+        let (agent, session, signoff_of) = (agent.clone(), session.clone(), signoff_of.clone());
         async move {
             let event = event.ok().filter(|e| e.session == session)?;
-            let data = json!({ "event": event, "connection": agent.connection(&session) });
+            let data = json!({ "event": event, "connection": agent.connection(&session), "signoff": signoff_of(&id) });
             Some(Ok(Event::default().event("connection").data(data.to_string())))
         }
     });

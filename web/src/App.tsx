@@ -77,7 +77,7 @@ export default function App() {
         </section>
       )}
 
-      {session && <Signoff sessionId={session.session_id} />}
+      {session && <Signoff session={session} onSigned={setSigned} />}
 
       {signed && (
         <section className="card">

@@ -1,0 +1,188 @@
+//! CAWG Sign-off 1.0 message types and bodies
+//! (`docs/protocols/cawg-signoff-1.0.md`).
+//!
+//! Milestone 4 implements `direct` mode without consent credentials:
+//! `request` → `consent` → `sign-request` → `signature` → `ack`, plus
+//! `decline` and problem reports.
+
+use anyhow::{anyhow, Result};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64URL, engine::general_purpose::STANDARD, Engine as _};
+use didcomm::{Attachment, AttachmentData, Message};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub const PIURI: &str = "https://cawg.io/protocols/cawg-signoff/1.0";
+pub const REQUEST: &str = "https://cawg.io/protocols/cawg-signoff/1.0/request";
+pub const CONSENT: &str = "https://cawg.io/protocols/cawg-signoff/1.0/consent";
+pub const SIGN_REQUEST: &str = "https://cawg.io/protocols/cawg-signoff/1.0/sign-request";
+pub const SIGNATURE: &str = "https://cawg.io/protocols/cawg-signoff/1.0/signature";
+pub const ACK: &str = "https://cawg.io/protocols/cawg-signoff/1.0/ack";
+pub const DECLINE: &str = "https://cawg.io/protocols/cawg-signoff/1.0/decline";
+
+pub const MODE_DIRECT: &str = "direct";
+pub const ALG_ED25519: &str = "Ed25519";
+
+/// Attachment ids used by the protocol.
+pub const ATTACH_THUMB: &str = "thumb";
+pub const ATTACH_X5C: &str = "x5c";
+
+/// Problem codes (Report Problem 2.0).
+pub mod problem {
+    pub const EXPIRED: &str = "e.p.msg.cawg-signoff.expired";
+    pub const INVALID_CHALLENGE: &str = "e.p.msg.cawg-signoff.invalid-challenge";
+    pub const UNTRUSTED_CERT: &str = "e.p.msg.cawg-signoff.untrusted-cert";
+    pub const KEY_BINDING: &str = "e.p.msg.cawg-signoff.key-binding";
+    pub const PAYLOAD_MISMATCH: &str = "e.p.msg.cawg-signoff.payload-mismatch";
+    pub const UNSUPPORTED_MODE: &str = "e.p.msg.cawg-signoff.unsupported-mode";
+    pub const TIMEOUT: &str = "e.p.msg.cawg-signoff.timeout";
+    pub const SIGNING_FAILED: &str = "e.p.me.cawg-signoff.signing-failed";
+}
+
+/// Whether `type_` belongs to this protocol.
+pub fn is_signoff(type_: &str) -> bool {
+    type_.starts_with(PIURI) && type_[PIURI.len()..].starts_with('/')
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RequestBody {
+    pub mode: String,
+    pub purpose: String,
+    pub requester_did: String,
+    /// base64url of 32 random bytes; single use.
+    pub challenge: String,
+    pub asset: AssetInfo,
+    /// Labels the identity assertion will reference (besides the hard
+    /// binding), with a human summary of each.
+    pub assertions: Vec<AssertionSummary>,
+    #[serde(default)]
+    pub role: Vec<String>,
+    pub x509: X509Params,
+}
+
+impl RequestBody {
+    pub fn announced_labels(&self) -> Vec<String> {
+        self.assertions.iter().map(|a| a.label.clone()).collect()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetInfo {
+    pub format: String,
+    /// base64url SHA-256 of the uploaded asset.
+    pub sha256: String,
+    /// `#thumb` when a thumbnail attachment is present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_manifest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssertionSummary {
+    pub label: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct X509Params {
+    /// base64url SHA-256 of each accepted root certificate (DER).
+    pub accepted_roots: Vec<String>,
+    pub alg: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConsentBody {
+    pub challenge: String,
+    /// The did:key that signed the message; must be the leaf cert's key.
+    pub signer_key: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SignRequestBody {
+    pub alg: String,
+    /// base64url COSE `Sig_structure`.
+    pub to_be_signed: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SignatureBody {
+    /// base64url 64-byte Ed25519 signature over `to_be_signed`.
+    pub signature: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AckBody {
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset_sha256: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DeclineBody {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// Parses a message body into `T`.
+pub fn body<T: for<'de> Deserialize<'de>>(msg: &Message) -> Result<T> {
+    serde_json::from_value(msg.body.clone()).map_err(|e| anyhow!("malformed {} body: {e}", msg.type_))
+}
+
+pub fn b64url(bytes: &[u8]) -> String {
+    B64URL.encode(bytes)
+}
+
+pub fn from_b64url(s: &str) -> Result<Vec<u8>> {
+    B64URL.decode(s.trim_end_matches('=')).map_err(|e| anyhow!("base64url: {e}"))
+}
+
+/// A base64 attachment (e.g. the thumbnail).
+pub fn base64_attachment(id: &str, media_type: &str, bytes: &[u8]) -> Attachment {
+    Attachment::base64(STANDARD.encode(bytes)).id(id.into()).media_type(media_type.into()).finalize()
+}
+
+/// The `x5c` attachment: the certificate chain, base64 DER, leaf first.
+pub fn x5c_attachment(chain: &[Vec<u8>]) -> Attachment {
+    let certs: Vec<String> = chain.iter().map(|c| STANDARD.encode(c)).collect();
+    Attachment::json(serde_json::json!(certs)).id(ATTACH_X5C.into()).media_type("application/pkix-cert".into()).finalize()
+}
+
+fn attachment<'a>(msg: &'a Message, id: &str) -> Option<&'a Attachment> {
+    msg.attachments.as_ref()?.iter().find(|a| a.id.as_deref() == Some(id))
+}
+
+/// The certificate chain from a message's `x5c` attachment.
+pub fn x5c(msg: &Message) -> Result<Vec<Vec<u8>>> {
+    let a = attachment(msg, ATTACH_X5C).ok_or_else(|| anyhow!("no x5c attachment"))?;
+    let AttachmentData::Json { value } = &a.data else { return Err(anyhow!("x5c attachment must be JSON")) };
+    let certs = value.json.as_array().ok_or_else(|| anyhow!("x5c must be an array"))?;
+    if certs.is_empty() {
+        return Err(anyhow!("x5c is empty"));
+    }
+    certs
+        .iter()
+        .map(|c| c.as_str().ok_or_else(|| anyhow!("x5c entries must be strings")).and_then(|s| STANDARD.decode(s).map_err(|e| anyhow!("x5c: {e}"))))
+        .collect()
+}
+
+/// The bytes of a base64 attachment, e.g. the thumbnail.
+pub fn base64_data(msg: &Message, id: &str) -> Option<(String, Vec<u8>)> {
+    let a = attachment(msg, id)?;
+    let AttachmentData::Base64 { value } = &a.data else { return None };
+    Some((a.media_type.clone().unwrap_or_default(), STANDARD.decode(&value.base64).ok()?))
+}
+
+/// The thread a message belongs to (its `thid`, or its own id).
+pub fn thread_of(msg: &Message) -> &str {
+    msg.thid.as_deref().unwrap_or(&msg.id)
+}
+
+/// `code` and `comment` of a problem report.
+pub fn problem_of(msg: &Message) -> (String, String) {
+    let field = |k: &str| msg.body.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+    (field("code"), field("comment"))
+}
