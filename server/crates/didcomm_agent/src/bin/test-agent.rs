@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! cargo run -p didcomm_agent --bin test-agent -- '<invitation-url>' [--ws] [--listen SECS]
-//! cargo run -p didcomm_agent --bin test-agent -- '<invitation-url>' --sign [--pki DIR] [--decline]
+//! cargo run -p didcomm_agent --bin test-agent -- '<invitation-url>' --sign [--pki DIR] [--as NAME] [--decline]
 //!         [--listen SECS] [--revoke-after SECS]
 //! ```
 //!
@@ -22,6 +22,11 @@
 //! It then stays connected (for `--listen` seconds, default until closed),
 //! printing each `notice` of an asset signed under the grant, and with
 //! `--revoke-after N` revokes the grant itself after N seconds.
+//!
+//! `--as remote-agent` holds the PKI's remote agent certificate instead
+//! (`remote-agent.key`, `remote-agent.chain.pem`) and plays an agent wallet
+//! in `delegated` mode (flow 3): it signs under the person's delegation that
+//! did-com-o-tron relays. `--as NAME` takes any `NAME.key` / `NAME.chain.pem`.
 
 use std::time::Duration;
 
@@ -51,8 +56,9 @@ async fn main() -> Result<()> {
     if flag("--sign") {
         let dir = std::path::PathBuf::from(value("--pki").unwrap_or_else(|| "pki".into()));
         let read = |name: &str| std::fs::read_to_string(dir.join(name)).with_context(|| format!("{} (run scripts/make-pki.sh)", dir.join(name).display()));
-        let key = SigningKey::from_pkcs8_pem(&read("participant.key")?).map_err(|e| anyhow::anyhow!("participant.key: {e}"))?;
-        let chain = signer::x509::pem_chain_to_der(&read("participant.chain.pem")?)?;
+        let who = value("--as").unwrap_or_else(|| "participant".into());
+        let key = SigningKey::from_pkcs8_pem(&read(&format!("{who}.key"))?).map_err(|e| anyhow::anyhow!("{who}.key: {e}"))?;
+        let chain = signer::x509::pem_chain_to_der(&read(&format!("{who}.chain.pem"))?)?;
         let root = signer::x509::pem_chain_to_der(&read("cawg-root.pem")?)?.into_iter().next();
         let signoff = SignoffWallet::new(key, chain, root);
         println!("signer key:   {}", short(signoff.did_key()));
@@ -71,6 +77,9 @@ async fn main() -> Result<()> {
                         println!("  asset       {} {} (sha256 {})", asset.title.as_deref().unwrap_or("?"), asset.format, asset.sha256);
                     }
                     if let Some(d) = &req.body.delegation {
+                        if let Some(principal) = &d.principal {
+                            println!("  on behalf   {principal} (delegation {})", req.delegation.as_ref().and_then(|v| v["id"].as_str()).unwrap_or("?"));
+                        }
                         println!("  delegate to {}", d.agent);
                         println!("  scope       {} / {} / uses {}", d.scope.domain, d.scope.production, d.scope.uses.join(", "));
                         println!("  window      {} → {}", d.valid_from, d.valid_until);

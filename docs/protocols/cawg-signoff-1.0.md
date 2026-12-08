@@ -155,7 +155,8 @@ Rules:
     { "id": "x5c", "media_type": "application/pkix-cert", "data": { "json": ["b64(DER leaf)", "…"] } },
     // if request carried consent: the same VC with the signer's proof added (proof set)
     { "id": "consent",    "media_type": "application/vc", "data": { "json": { } } },
-    // delegated only: the delegation VC that authorizes this agent
+    // delegated only: the delegation VC that authorizes this agent, as relayed in `request`,
+    // with the agent's proof added if it wasn't there yet
     { "id": "delegation", "media_type": "application/vc", "data": { "json": { } } }
   ]
 }
@@ -168,10 +169,24 @@ Requester checks:
 3. **Consent:** the VC is unchanged except for the added proof, and the new proof verifies with
    `signer_key`.
    - `direct`: the cert's email = the consent subject (consent-a-tron rule).
-   - `delegated`: the proof carries the delegation as `evidence`, and consent uses ⊆ delegation uses.
-4. **Delegation** (`delegated`): issuer = the principal; `credentialSubject.id` = `signer_key`; the
-   proof set verifies (principal + agent); now is within the window; the status bit is clear (live);
-   the scope covers the request (exact domain/production, uses ⊆).
+   - `delegated`: the consent's subject is the principal and it names the delegation as `evidence`
+     (the requester issued it that way, and checked consent uses ⊆ delegation uses before sending).
+4. **Delegation** (`delegated`): `signer_key` = `credentialSubject.id`; the returned VC is the
+   relayed one, unchanged, with its proofs kept and at most the agent's proof added; the proofs are
+   the principal's, then the agent's; and, checked again right before signing, now is within the
+   window, the status bit is clear (live) and the scope covers the request (exact domain/production,
+   uses ⊆). A countersignature is stored for later requests.
+
+In `delegated` mode the `request` also carries:
+- `delegation`: `{ agent, principal, scope (the use needed for this asset), valid_from, valid_until,
+  status }`, and the `delegation` attachment (the stored VC);
+- `cawg.delegation` among the announced `assertions`.
+
+The agent MUST refuse (`…delegation-invalid`, `…out-of-scope`) unless the VC names it as subject and
+the request's principal, has no onward delegation, is signed by its issuer (and at most by itself),
+is valid now, and its scope covers the requested use. If consent is attached, its subject must be
+the principal, its evidence a delegation to this agent, and its uses within the scope. The `ack`
+carries `grant_id`, and the principal gets a `notice` naming the agent.
 
 The requester then builds the manifest and starts signing.
 
@@ -182,7 +197,8 @@ Body: `{ "alg": "Ed25519", "to_be_signed": "b64url(COSE Sig_structure)" }`.
 Before signing, the wallet MUST decode `["Signature1", protected, external_aad, payload]` and check:
 - `payload.sig_type == "cawg.x509.cose"`;
 - the `referenced_assertions` labels are exactly those announced in `request.body.assertions`
-  (plus `cawg.delegation` in `delegated` mode), plus the hard-binding assertion (`c2pa.hash.*`).
+  (which include `cawg.delegation` in `delegated` mode), plus the hard-binding assertion
+  (`c2pa.hash.*`).
   The hard binding is always referenced, need not be announced, and must be present;
 - if the wallet cosigned consent, `cawg.consent` is referenced;
 - the `x5chain` in the protected header (if present) is the chain it sent.
@@ -233,8 +249,9 @@ whose window is longer than 31 days or already over, whose scope is malformed, o
 `asset` or `consent`.
 
 The requester checks the proof, that the credential is exactly the one it asked for (scope, window,
-agent, status entry, evidence), the challenge, the key binding and the principal's email. It then adds the **agent's proof** (proof set). For a remote agent (flow 3), the agent adds
-its proof in its first `delegated` exchange, or the requester relays the VC to it. The status list is
+agent, status entry, evidence), the challenge, the key binding and the principal's email. It then adds the **agent's proof** (proof set) when it is the agent (flow 2). For a remote agent
+(flow 3) the stored VC carries only the principal's proof: the requester relays it in each
+`delegated` request, and the agent adds its proof in its first `consent`. The status list is
 hosted by the requester as a `BitstringStatusListCredential` signed by its `did:key`. Only `ack`
 returns the countersigned VC.
 

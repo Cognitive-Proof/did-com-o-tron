@@ -134,7 +134,13 @@ export interface ConnectionUpdate {
 /** Flow 1 over DIDComm: an invitation, then a CAWG Sign-off request once the wallet connects. */
 export function requestSignoff(
   sessionId: string,
-  options: { purpose?: string; roles?: string[]; consent?: ConsentForm } = {},
+  options: {
+    purpose?: string;
+    roles?: string[];
+    consent?: ConsentForm;
+    /** Flow 3: a remote agent signs under this grant. */
+    delegated?: { grant_id: string; production: string; uses: string[] };
+  } = {},
 ): Promise<InvitationView> {
   return call(`/api/sessions/${sessionId}/signoff`, {
     method: "POST",
@@ -232,7 +238,8 @@ export interface Grant {
 }
 
 export interface GrantList {
-  grants: { grant: Grant; signed: number }[];
+  /** `remote`: the grant is to a remote agent (flow 3), not did-com-o-tron's own (flow 2). */
+  grants: { grant: Grant; signed: number; agent: string; remote: boolean }[];
   /** The agent certificate's did:key, or null when flow 2 is off. */
   agent: string | null;
   status_list: string;
@@ -270,7 +277,7 @@ export interface GrantRequestView {
 }
 
 /** Flow 2a: an invitation, then a `delegate` request once the wallet connects. */
-export function createGrant(form: { production: string; uses: string[]; days: number }): Promise<GrantRequestView> {
+export function createGrant(form: { production: string; uses: string[]; days: number; agent?: string }): Promise<GrantRequestView> {
   return call("/api/grants", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(form) });
 }
 

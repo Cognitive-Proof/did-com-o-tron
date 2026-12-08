@@ -240,7 +240,9 @@ pub fn summary(issued: &Issued) -> String {
 /// for one added proof, which verifies and was made by `signer_key` (the
 /// certificate's key); every proof is valid; and the subject is the
 /// certificate's email (consent-a-tron's rule for direct consent).
-pub fn check_cosigned(issued: &Value, returned: &Value, signer_key: &str, cert_emails: &[String]) -> Result<Value, (&'static str, String)> {
+/// `cert_emails: None` skips the email rule: consent under a delegation is
+/// for the principal, not the agent whose certificate signs.
+pub fn check_cosigned(issued: &Value, returned: &Value, signer_key: &str, cert_emails: Option<&[String]>) -> Result<Value, (&'static str, String)> {
     use cawg_consent_test::{did_of_vm, unsecured, verify_proofs};
     use didcomm_agent::signoff::problem;
     let tampered = |e: &str| (problem::CONSENT_TAMPERED, e.to_string());
@@ -261,6 +263,7 @@ pub fn check_cosigned(issued: &Value, returned: &Value, signer_key: &str, cert_e
     if did_of_vm(added) != signer_key {
         return Err((problem::KEY_BINDING, format!("the participant proof is by {added}, not {signer_key}")));
     }
+    let Some(cert_emails) = cert_emails else { return Ok(returned.clone()) };
     let subject = returned["credentialSubject"]["id"].as_str().unwrap_or_default();
     match subject.strip_prefix("mailto:") {
         Some(email) if cert_emails.iter().any(|e| e.eq_ignore_ascii_case(email)) => Ok(returned.clone()),

@@ -4,7 +4,7 @@ A C2PA signer that gets CAWG identity (and consent) assertions signed by people'
 DIDComm v2. See [PLAN.md](PLAN.md) for the design and milestones, and
 [docs/protocols/cawg-signoff-1.0.md](docs/protocols/cawg-signoff-1.0.md) for the protocol.
 
-**Status: milestone 7.** You can upload an image, see its Content Credentials, re-sign it as an
+**Status: milestone 8.** You can upload an image, see its Content Credentials, re-sign it as an
 edit by did-com-o-tron (the upload and any manifest it already had become the parent ingredient),
 and download the result. You can also add a CAWG identity assertion (`cawg.x509.cose`) signed by a
 **test wallet**, a local stand-in for the person's wallet. did-com-o-tron checks the wallet's
@@ -68,6 +68,19 @@ scope, the grant is active, and the consent carries this delegation, is cosigned
 stays within scope. consent-a-tron's own checks (schema, proofs, binding) still run; its participant
 check, which expects the person to have signed, is marked superseded. The page shows each check.
 
+**Milestone 8** adds flow 3: a remote agent wallet signs under the person's delegation. Under
+**Delegations**, choose **a remote agent wallet** and give its `did:key` (its CAWG certificate's
+key); the person grants as before, and did-com-o-tron keeps the delegation and its status entry. To
+sign an upload, tick **A remote agent signs for them** under **Request sign-off**, pick the
+delegation and the uses, optionally add consent, and share the invitation with the agent. Its wallet
+gets a `delegated` request with the delegation relayed; it checks the delegation names it, comes
+from the person, is in date and covers the use, countersigns it the first time, cosigns any consent
+for the person within the delegation, and signs the identity assertion with its own certificate.
+did-com-o-tron checks the agent is the delegation's subject, the delegation came back unchanged
+apart from the agent's proof, and the grant's window, status and scope again right before signing,
+then verifies the whole chain in the result and sends the person a `notice`. Grants to a remote
+agent can't be used by did-com-o-tron's own agent, and the other way round.
+
 ## Run locally
 
 Requires Rust 1.85+, Node 20+, and OpenSSL 3 (`brew install openssl@3`).
@@ -98,7 +111,9 @@ cargo run -p didcomm_agent --bin test-agent -- '<invitation-url>' --sign
 If the request carries consent, the test agent cosigns it. For a delegation, use **Create
 delegation invitation** and the same `--sign`: the test agent grants, then stays connected and
 prints each `notice` (`--listen SECS` to stop after a while, `--revoke-after SECS` to revoke the
-grant from the wallet). Add `--decline` to decline instead, or `--pki DIR` for another PKI directory. Without `--sign` it
+grant from the wallet). For flow 3, add `--as remote-agent` to play the agent wallet with the PKI's
+remote agent certificate (Riley Remote Agent, `agent@example.com`); the page shows the command. Add
+`--decline` to decline instead, or `--pki DIR` for another PKI directory. Without `--sign` it
 only connects and pings: over HTTP, or over a WebSocket with `--ws` (`--listen SECS` prints what the
 server pushes).
 
@@ -129,7 +144,12 @@ check the whole chain and consent-a-tron's checks, and refuse consent with a use
 with AI training allowed, for someone else, or with no uses. Unit tests sign real assets with a
 broken chain (consent beyond the scope, an identity not signed by the agent, a principal
 certificate for another key, consent without the delegation as evidence or not cosigned by the
-agent) and check that the verifier names exactly the broken link.
+agent) and check that the verifier names exactly the broken link. The flow 3 tests have the
+participant grant to the remote agent, which then signs two images (Trusted, identity by the agent's
+certificate, the chain valid, a notice to the participant, the delegation countersigned after the
+first use) and gives consent within the grant; and they refuse another production or use, consent
+beyond the grant, a grant used by the wrong agent or flow, another wallet answering for the agent,
+and a revoked grant.
 
 ## Configuration
 

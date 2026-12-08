@@ -9,6 +9,12 @@
 //! checks the scope and window and answers with a signed `grant` carrying a
 //! delegation credential it issues; afterwards it can receive `notice`s and
 //! revoke.
+//!
+//! Holding an agent certificate instead, it plays a remote agent (flow 3):
+//! in `delegated` mode it checks the relayed delegation names it, comes from
+//! the principal, is in its window and covers the use asked for; it
+//! countersigns the delegation (once), cosigns any consent for the principal
+//! that stays within the delegation, and signs.
 
 use anyhow::{anyhow, bail, Result};
 use didcomm::Message;
@@ -35,6 +41,8 @@ pub struct RequestView {
     pub consent: Option<Value>,
     /// The private agreement (`{ salt, agreement }`), if sent.
     pub agreement: Option<Value>,
+    /// `delegated`: the delegation the agent signs under.
+    pub delegation: Option<Value>,
 }
 
 /// How an exchange ended.
@@ -119,6 +127,7 @@ impl SignoffWallet {
                         thumbnail: signoff::base64_data(&msg, signoff::ATTACH_THUMB),
                         consent: signoff::json_data(&msg, signoff::ATTACH_CONSENT),
                         agreement: signoff::json_data(&msg, signoff::ATTACH_AGREEMENT),
+                        delegation: signoff::json_data(&msg, signoff::ATTACH_DELEGATION),
                     };
                     if let Err((code, e)) = self.check_request(&msg, &view, session) {
                         self.problem(session, &msg, code, &e).await?;
@@ -153,6 +162,14 @@ impl SignoffWallet {
                     let consent = ConsentBody { challenge: view.body.challenge.clone(), signer_key: self.did_key.clone() };
                     let mut msg_out = reply(&msg, signoff::CONSENT, serde_json::to_value(consent)?);
                     let mut attachments = vec![signoff::x5c_attachment(&self.chain)];
+                    if let Some(mut delegation) = view.delegation.clone() {
+                        let mine = cawg_consent_test::verify_proofs(&delegation)?.iter().any(|p| cawg_consent_test::did_of_vm(&p.verification_method) == self.did_key);
+                        if !mine {
+                            cawg_consent_test::add_proof(&mut delegation, &self.key, &cawg_consent_test::now())?;
+                            observer.on("delegation countersigned");
+                        }
+                        attachments.push(signoff::json_attachment(signoff::ATTACH_DELEGATION, signoff::MEDIA_TYPE_VC, delegation));
+                    }
                     if let Some(mut credential) = view.consent.clone() {
                         if let Some(tamper) = self.tamper_consent {
                             tamper(&mut credential);
@@ -203,9 +220,12 @@ impl SignoffWallet {
                     if delegated {
                         let grant_id = ack.grant_id.clone().ok_or_else(|| anyhow!("ack without grant_id"))?;
                         let credential = signoff::json_data(&msg, signoff::ATTACH_DELEGATION).ok_or_else(|| anyhow!("ack without the countersigned delegation"))?;
+                        // Two proofs when the requester is the agent (flow 2);
+                        // just ours when a remote agent will countersign (flow 3).
                         let proofs = cawg_consent_test::verify_proofs(&credential)?;
-                        if proofs.len() != 2 || !proofs.iter().all(|p| p.valid) {
-                            bail!("the countersigned delegation does not carry two valid proofs");
+                        let first_mine = proofs.first().is_some_and(|p| cawg_consent_test::did_of_vm(&p.verification_method) == self.did_key);
+                        if proofs.is_empty() || proofs.len() > 2 || !first_mine || !proofs.iter().all(|p| p.valid) {
+                            bail!("the delegation returned in ack does not carry our proof (and at most the agent's)");
                         }
                         return Ok(Outcome::Granted { grant_id, credential });
                     }
@@ -265,6 +285,8 @@ impl SignoffWallet {
             signoff::MODE_DIRECT if body.asset.is_none() => return Err((problem::PAYLOAD_MISMATCH, "a direct request needs an asset".into())),
             signoff::MODE_DIRECT => {}
             signoff::MODE_DELEGATE => check_delegation(body)?,
+            signoff::MODE_DELEGATED if body.asset.is_none() => return Err((problem::PAYLOAD_MISMATCH, "a delegated request needs an asset".into())),
+            signoff::MODE_DELEGATED => self.check_delegated(body, view.delegation.as_ref())?,
             other => return Err((problem::UNSUPPORTED_MODE, format!("mode `{other}` is not supported"))),
         }
         if msg.expires_time.is_some_and(|t| t < now()) {
@@ -302,9 +324,26 @@ impl SignoffWallet {
             return Err(tampered("the consent credential has no valid issuer proof".into()));
         }
         let subject = credential["credentialSubject"]["id"].as_str().unwrap_or_default();
-        let mine = subject.strip_prefix("mailto:").is_some_and(|e| self.emails.iter().any(|m| m.eq_ignore_ascii_case(e)));
-        if self.check_consent_subject && !mine {
-            return Err((problem::EMAIL_MISMATCH, format!("the consent names {subject}, not this wallet's certificate ({})", self.emails.join(", "))));
+        if let Some(principal) = body.delegation.as_ref().and_then(|d| d.principal.as_deref()) {
+            // An agent consents for its principal, within the delegation.
+            if !subject.eq_ignore_ascii_case(principal) {
+                return Err((problem::EMAIL_MISMATCH, format!("the consent names {subject}, not the principal {principal}")));
+            }
+            let held = signoff::consent_evidence(credential).ok_or_else(|| tampered("the consent does not carry the delegation as evidence".into()))?;
+            let uses = signoff::consent_uses(credential);
+            let granted: Vec<String> =
+                held["credentialSubject"]["scope"]["uses"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+            if held["credentialSubject"]["id"] != self.did_key.as_str() {
+                return Err(tampered("the consent's evidence is not a delegation to this agent".into()));
+            }
+            if uses.is_empty() || !uses.iter().all(|u| granted.contains(u)) {
+                return Err((problem::OUT_OF_SCOPE, format!("the consent allows {} but the delegation covers {}", uses.join(", "), granted.join(", "))));
+            }
+        } else {
+            let mine = subject.strip_prefix("mailto:").is_some_and(|e| self.emails.iter().any(|m| m.eq_ignore_ascii_case(e)));
+            if self.check_consent_subject && !mine {
+                return Err((problem::EMAIL_MISMATCH, format!("the consent names {subject}, not this wallet's certificate ({})", self.emails.join(", "))));
+            }
         }
         if !body.assertions.iter().any(|a| a.label == cawg_consent_test::CONSENT_LABEL) {
             return Err(tampered("consent is attached but `cawg.consent` is not announced".into()));
@@ -316,6 +355,46 @@ impl SignoffWallet {
             if credential["credentialSubject"]["privateTermsDigest"]["digest"] != digest.as_str() {
                 return Err(tampered("the private agreement does not match the credential's privateTermsDigest".into()));
             }
+        }
+        Ok(())
+    }
+
+    /// What a remote agent checks before signing under a delegation: the
+    /// relayed credential is to this agent, from the principal named, signed
+    /// by them (and at most by this agent), in its window, with no onward
+    /// delegation, and its scope covers the use asked for. (The requester
+    /// hosts the status list and checks it live.)
+    fn check_delegated(&self, body: &RequestBody, vc: Option<&Value>) -> std::result::Result<(), (&'static str, String)> {
+        let invalid = |e: String| (problem::DELEGATION_INVALID, e);
+        let d = body.delegation.as_ref().ok_or_else(|| invalid("a delegated request needs `delegation`".into()))?;
+        let vc = vc.ok_or_else(|| invalid("no delegation credential attached".into()))?;
+        let subject = &vc["credentialSubject"];
+        if subject["id"] != self.did_key.as_str() || d.agent != self.did_key {
+            return Err(invalid("the delegation is not to this agent".into()));
+        }
+        if d.principal.as_deref() != subject["principal"].as_str() {
+            return Err(invalid("the delegation is from another principal".into()));
+        }
+        let types = vc["type"].as_array().cloned().unwrap_or_default();
+        if !types.iter().any(|t| t == signoff::DELEGATION_TYPE) || subject["onwardDelegation"] != false {
+            return Err(invalid("not a CAWG delegation credential without onward delegation".into()));
+        }
+        let issuer = vc["issuer"].as_str().unwrap_or_default();
+        let proofs = cawg_consent_test::verify_proofs(vc).map_err(|e| invalid(format!("{e:#}")))?;
+        let signers: Vec<&str> = proofs.iter().map(|p| cawg_consent_test::did_of_vm(&p.verification_method)).collect();
+        if !proofs.iter().all(|p| p.valid) || !(signers == [issuer] || signers == [issuer, self.did_key.as_str()]) {
+            return Err(invalid("the delegation must be signed by its issuer (and at most this agent)".into()));
+        }
+        let now = cawg_consent_test::now();
+        if vc["validFrom"].as_str().is_none_or(|t| t > now.as_str()) || vc["validUntil"].as_str().is_none_or(|t| t < now.as_str()) {
+            return Err(invalid("the delegation is not valid now".into()));
+        }
+        let held: signoff::Scope = serde_json::from_value(subject["scope"].clone()).map_err(|e| invalid(format!("scope: {e}")))?;
+        if !held.permits(&d.scope) {
+            return Err((problem::OUT_OF_SCOPE, format!("the delegation covers {} for {}, not {} for {}", held.production, held.uses.join(", "), d.scope.production, d.scope.uses.join(", "))));
+        }
+        if !body.assertions.iter().any(|a| a.label == signoff::DELEGATION_LABEL) {
+            return Err(invalid("`cawg.delegation` is not announced".into()));
         }
         Ok(())
     }

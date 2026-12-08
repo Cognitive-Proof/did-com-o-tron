@@ -48,7 +48,7 @@ use crate::{
     AppState,
 };
 
-pub const DELEGATION_LABEL: &str = "cawg.delegation";
+pub use didcomm_agent::signoff::DELEGATION_LABEL;
 pub const STATUS_LIST_ID: &str = "delegations-1";
 const REQUEST_TTL: Duration = Duration::from_secs(10 * 60);
 
@@ -156,7 +156,28 @@ pub struct AgentKeys {
     pub did_key: String,
 }
 
+impl Grant {
+    /// The delegated agent's did:key.
+    pub fn agent(&self) -> &str {
+        self.credential["credentialSubject"]["id"].as_str().unwrap_or_default()
+    }
+}
+
 impl Grants {
+    /// Whether `grant` is for did-com-o-tron's own agent (flow 2).
+    pub fn is_ours(&self, grant: &Grant) -> bool {
+        self.agent.as_ref().is_some_and(|a| a.did_key == grant.agent())
+    }
+
+    /// Stores the delegation as countersigned by a remote agent.
+    pub fn countersigned(&self, id: &str, credential: Value) -> Result<()> {
+        self.update(|d| {
+            let g = d.grants.iter_mut().find(|g| g.id == id).ok_or_else(|| anyhow!("no such grant"))?;
+            g.credential = credential;
+            Ok(())
+        })
+    }
+
     pub fn new(storage: Box<dyn Storage>, agent: Option<AgentKeys>, service_key: SigningKey, origin: &str) -> Result<Self> {
         let data = storage.load()?;
         Ok(Self { storage, data: Mutex::new(data), agent, service_key, list_url: format!("{}/status/{STATUS_LIST_ID}", origin.trim_end_matches('/')) })
@@ -229,6 +250,10 @@ impl Grants {
 /// `POST /api/grants` body.
 #[derive(Debug, Clone, Deserialize)]
 pub struct GrantForm {
+    /// Flow 3: a remote agent's did:key (its CAWG certificate's key). Unset:
+    /// did-com-o-tron's own agent (flow 2).
+    #[serde(default)]
+    pub agent: Option<String>,
     pub production: String,
     pub uses: Vec<String>,
     #[serde(default = "default_domain")]
@@ -264,7 +289,18 @@ pub fn session_key(request: Uuid) -> String {
 
 /// Validates the form and builds what will be asked for.
 pub fn plan(grants: &Grants, form: &GrantForm) -> Result<DelegationRequest> {
-    let agent = grants.agent.as_ref().ok_or_else(|| anyhow!("flow 2 is off: the agent certificate (agent.key, agent.chain.pem) is missing from the PKI"))?;
+    let agent = match form.agent.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+        Some(remote) => {
+            keys::did_key_ed25519(remote).map_err(|_| anyhow!("the agent must be an Ed25519 did:key (its CAWG certificate's key)"))?;
+            remote.to_string()
+        }
+        None => grants
+            .agent
+            .as_ref()
+            .ok_or_else(|| anyhow!("flow 2 is off: the agent certificate (agent.key, agent.chain.pem) is missing from the PKI"))?
+            .did_key
+            .clone(),
+    };
     let scope = Scope { domain: form.domain.clone(), production: form.production.trim().to_string(), uses: form.uses.clone() };
     scope.validate()?;
     if !(1..=signoff::MAX_DELEGATION_DAYS).contains(&form.days) {
@@ -275,7 +311,8 @@ pub fn plan(grants: &Grants, form: &GrantForm) -> Result<DelegationRequest> {
     let fmt = |t: chrono::DateTime<chrono::Utc>| t.format("%Y-%m-%dT%H:%M:%SZ").to_string();
     let index = grants.reserve_index()?;
     Ok(DelegationRequest {
-        agent: agent.did_key.clone(),
+        agent,
+        principal: None,
         scope,
         valid_from: fmt(from),
         valid_until: fmt(until),
@@ -326,7 +363,12 @@ impl GrantExchange {
         let body = RequestBody {
             mode: signoff::MODE_DELEGATE.into(),
             purpose: format!(
-                "Allow did-com-o-tron to sign images in {} for you ({}) until {}",
+                "Allow {} to sign images in {} for you ({}) until {}",
+                if self.state.grants.agent.as_ref().is_some_and(|a| a.did_key == self.delegation.agent) {
+                    "did-com-o-tron".to_string()
+                } else {
+                    format!("the agent {}", self.delegation.agent)
+                },
                 scope.production,
                 scope.uses.join(", "),
                 self.delegation.valid_until
@@ -415,8 +457,11 @@ impl GrantExchange {
         if proofs.len() != 1 || !proofs[0].valid || did_of_vm(&proofs[0].verification_method) != body.signer_key {
             return Err(invalid("the credential needs exactly one valid proof, by the principal"));
         }
-        let agent = self.state.grants.agent.as_ref().ok_or_else(|| invalid("no agent key"))?;
-        add_proof(&mut vc, &agent.key, &now()).map_err(|e| invalid(&e.to_string()))?;
+        // Our own agent countersigns now. A remote agent (flow 3) adds its
+        // proof in its first `delegated` exchange.
+        if let Some(agent) = self.state.grants.agent.as_ref().filter(|a| a.did_key == self.delegation.agent) {
+            add_proof(&mut vc, &agent.key, &now()).map_err(|e| invalid(&e.to_string()))?;
+        }
         Ok(Grant {
             id,
             status: "active".into(),
@@ -549,7 +594,7 @@ pub async fn record(state: &AppState, grant: &Grant, filename: &str, signed: &[u
         asset_sha256: signoff::b64url(&Sha256::digest(signed)),
         manifest_label: manifest_label.into(),
         signed_at: now(),
-        agent: state.grants.agent.as_ref().map(|a| a.did_key.clone()).unwrap_or_default(),
+        agent: grant.agent().to_string(),
     };
     let delivered = deliver(&state.agent, grant.our_did.as_deref(), &notice).await;
     let entry = LogEntry {

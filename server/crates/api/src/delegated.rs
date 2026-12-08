@@ -39,26 +39,22 @@ use crate::{
     grants::{Grant, Refused, DELEGATION_LABEL},
 };
 
-/// `evidence[].type` on consent given under a delegation.
-pub const EVIDENCE_TYPE: &str = "DelegationEvidence";
+pub use didcomm_agent::signoff::{consent_uses, DELEGATION_EVIDENCE as EVIDENCE_TYPE};
 
 /// The consent credential's `evidence`: the delegation it was given under.
 pub fn evidence(delegation: &Value) -> Value {
     json!([{ "type": EVIDENCE_TYPE, "delegationCredential": delegation }])
 }
 
-/// The uses a consent credential allows: its `permittedUses`, plus
-/// `aiTraining` and `digitalReplica` when it allows those. An agent may only
-/// consent to what its grant names, so these count as uses too.
-pub fn consent_uses(credential: &Value) -> Vec<String> {
-    let terms = &credential["credentialSubject"]["consent"];
-    let mut uses: Vec<String> = terms["permittedUses"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
-    for extra in ["aiTraining", "digitalReplica"] {
-        if terms[extra] == "allowed" {
-            uses.push(extra.to_string());
-        }
-    }
-    uses
+/// Whether `evidence` names `delegation`: the same credential, carrying a
+/// subset of its proofs (a remote agent countersigns the delegation in the
+/// same exchange in which it cosigns the consent, so the consent may name
+/// the delegation before the agent's proof was added).
+pub fn same_delegation(evidence: &Value, delegation: &Value) -> bool {
+    let unsecured = |v: &Value| cawg_consent_test::unsecured(v).ok();
+    let proofs = |v: &Value| v["proof"].as_array().cloned().unwrap_or_default();
+    let (theirs, ours) = (proofs(evidence), proofs(delegation));
+    unsecured(evidence).is_some() && unsecured(evidence) == unsecured(delegation) && !theirs.is_empty() && theirs.iter().all(|p| ours.contains(p))
 }
 
 /// Before signing: may the agent give this consent under `grant`?
@@ -217,7 +213,7 @@ pub fn verify(inspection: &Inspection, cawg_root_pem: &str, status: Option<Statu
             out.push(OutcomeView { code: format!("cawg.delegation.consent.{code}"), pass, explanation });
         };
         ok("referenced", consent_referenced, if consent_referenced { "the agent's identity assertion covers cawg.consent".into() } else { "cawg.consent is not covered by the agent's identity assertion".into() });
-        let evidence_ok = c["evidence"].as_array().into_iter().flatten().any(|e| e["type"] == EVIDENCE_TYPE && e["delegationCredential"] == *vc);
+        let evidence_ok = c["evidence"].as_array().into_iter().flatten().any(|e| e["type"] == EVIDENCE_TYPE && same_delegation(&e["delegationCredential"], vc));
         ok("delegation_evidence", evidence_ok, if evidence_ok { "the consent's evidence is this delegation".into() } else { "the consent does not carry this delegation as evidence".into() });
         let subject = s(&c["credentialSubject"]["id"]);
         let subject_ok = subject.eq_ignore_ascii_case(&principal);
@@ -294,6 +290,9 @@ mod tests {
         evidence: bool,
         /// Who makes the consent's participant proof.
         consent_cosigner: &'static str,
+        /// The consent names the delegation before the agent countersigned
+        /// it (flow 3, first use).
+        evidence_before_countersign: bool,
     }
 
     impl Default for Case {
@@ -305,6 +304,7 @@ mod tests {
                 principal_cert: "participant",
                 evidence: true,
                 consent_cosigner: "agent",
+                evidence_before_countersign: false,
             }
         }
     }
@@ -330,6 +330,7 @@ mod tests {
         let now = chrono::Utc::now();
         let request = DelegationRequest {
             agent: did(&agent),
+            principal: None,
             scope: Scope { domain: "identity".into(), production: SHOOT.into(), uses: case.scope_uses.iter().map(|s| s.to_string()).collect() },
             valid_from: fmt(now - chrono::Duration::hours(1)),
             valid_until: fmt(now + chrono::Duration::days(30)),
@@ -337,7 +338,9 @@ mod tests {
         };
         let mut vc = delegation_credential("urn:uuid:5d1b7c1e-0000-4000-8000-000000000001", &did(&participant), "mailto:participant@example.com", "req-1", "challenge", &request);
         add_proof(&mut vc, &participant, &fmt(now)).unwrap();
+        let principal_only = vc.clone();
         add_proof(&mut vc, &agent, &fmt(now)).unwrap();
+        let named = if case.evidence_before_countersign { &principal_only } else { &vc };
 
         let principal_x5c: Vec<String> = chain(case.principal_cert).iter().map(|c| STANDARD.encode(c)).collect();
         let delegation = json!({
@@ -355,7 +358,7 @@ mod tests {
         let form = ConsentForm { template: "editorial-release".into(), subject_email: "participant@example.com".into(), public, private: Map::new(), valid_until: None };
         let service = SigningKey::from_bytes(&[7u8; 32]);
         let mut consent =
-            consent::issue(&templates, &form, "image/jpeg", &original, &service, "did-com-o-tron (test)", case.evidence.then(|| evidence(&vc))).unwrap().credential;
+            consent::issue(&templates, &form, "image/jpeg", &original, &service, "did-com-o-tron (test)", case.evidence.then(|| evidence(named))).unwrap().credential;
         add_proof(&mut consent, &key(case.consent_cosigner), &cawg_consent_test::now()).unwrap();
 
         let referenced = vec!["c2pa.actions.v2".to_string(), DELEGATION_LABEL.to_string(), CONSENT_LABEL.to_string()];
@@ -428,6 +431,23 @@ mod tests {
     fn consent_not_cosigned_by_the_agent_fails() {
         let view = run(Case { consent_cosigner: "participant", ..Default::default() });
         assert_eq!(failed(&view), ["cawg.delegation.consent.agent_proof"]);
+    }
+
+    #[test]
+    fn evidence_named_before_the_agent_countersigned_verifies() {
+        let view = run(Case { evidence_before_countersign: true, ..Default::default() });
+        assert!(view.valid, "{:?}", failed(&view));
+    }
+
+    #[test]
+    fn evidence_must_be_the_same_delegation() {
+        let mut other = json!({ "id": "urn:uuid:x", "proof": [{ "a": 1 }] });
+        let vc = json!({ "id": "urn:uuid:x", "proof": [{ "a": 1 }, { "b": 2 }] });
+        assert!(same_delegation(&other, &vc));
+        other["proof"] = json!([{ "c": 3 }]);
+        assert!(!same_delegation(&other, &vc), "a proof the delegation doesn't carry");
+        other = json!({ "id": "urn:uuid:y", "proof": [{ "a": 1 }] });
+        assert!(!same_delegation(&other, &vc), "another credential");
     }
 
     #[test]

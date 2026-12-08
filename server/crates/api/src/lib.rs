@@ -455,22 +455,41 @@ async fn request_signoff(
         let s = sessions.get(&id).ok_or_else(ApiError::not_found)?;
         (s.format, s.original.clone())
     };
+    // Flow 3: the grant must be usable now and be for a remote agent.
+    let refused = |(code, e): grants::Refused| ApiError::new(StatusCode::FORBIDDEN, format!("{code}: {e}"));
+    let grant = match options.under_grant() {
+        None => None,
+        Some(req) => {
+            let (grant, _) = grants::authorize(&state.grants, &req, &state.agent.web_did().did).map_err(refused)?;
+            if state.grants.is_ours(&grant) {
+                return Err(ApiError::bad_request("this grant is for did-com-o-tron's own agent: use sign-under-grant (flow 2)"));
+            }
+            Some(grant)
+        }
+    };
     // Issue the consent credential (did-com-o-tron's proof) up front, so
     // bad terms are reported now rather than after the wallet connects.
+    // Under a delegation it carries the delegation as evidence and must be
+    // within the grant.
     let issued = match options.consent.clone() {
         None => None,
         Some(form) => {
             let templates = state.templates.clone();
             let key = state.agent.web_did().keys.ed25519.clone();
             let producer = format!("did-com-o-tron ({})", state.agent.web_did().did);
-            let issued = tokio::task::spawn_blocking(move || consent::issue(&templates, &form, format, &original, &key, &producer, None))
+            let evidence = grant.as_ref().map(|g| delegated::evidence(&g.credential));
+            let issued = tokio::task::spawn_blocking(move || consent::issue(&templates, &form, format, &original, &key, &producer, evidence))
                 .await?
                 .map_err(|e| ApiError::bad_request(format!("consent: {e:#}")))?;
+            if let Some(grant) = &grant {
+                delegated::check_consent(&issued.credential, grant).map_err(refused)?;
+            }
             Some(issued)
         }
     };
     if let Some(s) = state.sessions.lock().unwrap().get_mut(&id) {
         s.consent = issued.as_ref().map(consent::ConsentView::new);
+        s.delegation = None;
     }
     let view = new_invitation(&state, id)?;
     signoff::spawn(state.clone(), id, view.our_did.clone(), options, issued);
@@ -570,7 +589,7 @@ async fn list_grants(State(state): State<AppState>) -> Json<serde_json::Value> {
         .iter()
         .map(|g| {
             let signed = data.log.iter().filter(|l| l.grant_id == g.id).count();
-            json!({ "grant": g, "signed": signed })
+            json!({ "grant": g, "signed": signed, "agent": g.agent(), "remote": !state.grants.is_ours(g) })
         })
         .collect();
     out.reverse();
@@ -625,6 +644,12 @@ async fn sign_under_grant(
     let agent_keys = state.grants.agent.as_ref().ok_or_else(|| ApiError::bad_request("flow 2 is off: no agent certificate"))?;
     let refused = |(code, e): grants::Refused| ApiError::new(StatusCode::FORBIDDEN, format!("{code}: {e}"));
     let (grant, status_check) = grants::authorize(&state.grants, &req, &state.agent.web_did().did).map_err(refused)?;
+    if !state.grants.is_ours(&grant) {
+        return Err(refused((
+            didcomm_agent::signoff::problem::DELEGATION_INVALID,
+            format!("this grant is for a remote agent ({}); ask it to sign (flow 3)", grant.agent()),
+        )));
+    }
     if req.roles.len() > 5 || req.roles.iter().any(|r| r.is_empty() || r.len() > 64) {
         return Err(ApiError::bad_request("up to 5 roles of 1–64 characters"));
     }

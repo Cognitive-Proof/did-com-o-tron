@@ -147,6 +147,12 @@ The agent is a remote wallet (its own DID, CAWG cert and `did:key`) that already
 VC. The grant was made with the 2a exchange, but with `agent` = the agent's `did:key`, and
 did-com-o-tron hosts the status list.
 
+Decided in milestone 8: did-com-o-tron keeps the delegation and relays it in each `delegated`
+request (the agent need not store it); A picks the grant when asking for a signature. The stored VC
+has only B's proof until the agent countersigns it in its first `consent`; consent issued before
+that names the delegation with B's proof only, which the verifier accepts (same credential, a
+subset of its proofs). `cawg.delegation` is announced like any other covered assertion.
+
 ```
  A (browser)            did-com-o-tron                             Agent (wallet)
  1. upload, choose flow 3 (+ consent terms)

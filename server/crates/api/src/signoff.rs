@@ -1,4 +1,13 @@
-//! Flow 1 over DIDComm: CAWG Sign-off 1.0 `direct` mode, requester side.
+//! Flows 1 and 3 over DIDComm: CAWG Sign-off 1.0 `direct` and `delegated`
+//! modes, requester side.
+//!
+//! In `delegated` mode (flow 3) the wallet is a remote agent holding a
+//! person's delegation. The request names the delegation (principal, the
+//! use needed) and relays the stored credential; the agent's `consent`
+//! returns it countersigned (if it wasn't yet) and, with consent, cosigns
+//! the consent credential, which carries the delegation as evidence. The
+//! grant's window, status and scope are checked again before signing, and
+//! the result is checked for the chain human → agent → consent.
 //!
 //! One task per invitation:
 //! 1. wait for the wallet to connect over a WebSocket (needed to push
@@ -25,7 +34,10 @@ use didcomm::Message;
 use didcomm_agent::{
     agent::{new_id, now, PROBLEM_REPORT},
     keys,
-    signoff::{self, problem, AckBody, AssertionSummary, AssetInfo, ConsentBody, RequestBody, SignRequestBody, SignatureBody, X509Params},
+    signoff::{
+        self, problem, AckBody, AssertionSummary, AssetInfo, ConsentBody, DelegationRequest, RequestBody, Scope, SignRequestBody, SignatureBody,
+        StatusEntry, X509Params,
+    },
     Agent, AgentEvent, Inbound,
 };
 use rand_core::RngCore as _;
@@ -38,6 +50,8 @@ use uuid::Uuid;
 
 use crate::{
     consent::{self, ConsentForm, ConsentView, Issued},
+    delegated,
+    grants::{self, Grant, SignUnderGrant},
     AppState,
 };
 
@@ -58,6 +72,8 @@ struct Consented {
     signer: SignerView,
     /// The consent credential with both proofs, when consent was requested.
     cosigned: Option<serde_json::Value>,
+    /// `delegated`: the delegation as returned by the agent (countersigned).
+    delegation: Option<serde_json::Value>,
 }
 
 /// Options for a sign-off request (`POST /api/sessions/{id}/signoff`).
@@ -67,6 +83,29 @@ pub struct SignoffOptions {
     pub roles: Option<Vec<String>>,
     /// Consent for the person to cosign; it goes into `cawg.consent`.
     pub consent: Option<ConsentForm>,
+    /// Flow 3: a remote agent signs under this grant instead of the person.
+    pub delegated: Option<DelegatedOptions>,
+}
+
+/// Flow 3: which grant the remote agent signs under, and for what use.
+#[derive(Debug, Clone, Deserialize)]
+pub struct DelegatedOptions {
+    pub grant_id: String,
+    pub production: String,
+    pub uses: Vec<String>,
+}
+
+impl SignoffOptions {
+    /// The grant check for flow 3, in the shape flow 2 uses.
+    pub fn under_grant(&self) -> Option<SignUnderGrant> {
+        self.delegated.as_ref().map(|d| SignUnderGrant {
+            grant_id: d.grant_id.clone(),
+            production: d.production.clone(),
+            uses: d.uses.clone(),
+            roles: self.roles.clone().unwrap_or_default(),
+            consent: None,
+        })
+    }
 }
 
 /// A session's sign-off progress, as the UI sees it.
@@ -141,10 +180,21 @@ impl Exchange {
         };
         let data = original.clone();
         let thumbnail = tokio::task::spawn_blocking(move || thumbnail(&data)).await?;
+        let under_grant = self.options.under_grant();
+        let grant = match &under_grant {
+            None => None,
+            Some(req) => Some(grants::authorize(&self.state.grants, req, &agent.web_did().did).map_err(|(code, e)| anyhow!("{code}: {e}"))?.0),
+        };
         let mut announced = vec![AssertionSummary {
             label: "c2pa.actions.v2".into(),
             summary: "Opened and signed off by did-com-o-tron (edit of the uploaded image)".into(),
         }];
+        if let (Some(grant), Some(req)) = (&grant, &under_grant) {
+            announced.push(AssertionSummary {
+                label: grants::DELEGATION_LABEL.into(),
+                summary: format!("Delegation from {}: {} for {}", grant.principal, req.production, req.uses.join(", ")),
+            });
+        }
         if let Some(issued) = &self.issued {
             announced.push(AssertionSummary { label: consent::CONSENT_LABEL.into(), summary: consent::summary(issued) });
         }
@@ -153,9 +203,13 @@ impl Exchange {
         rand_core::OsRng.fill_bytes(&mut challenge);
         let challenge = signoff::b64url(&challenge);
         let root = signer::x509::pem_chain_to_der(self.state.engine.cawg_root())?.into_iter().next().context("CAWG root")?;
+        let default_purpose = match &grant {
+            Some(g) => format!("Sign {filename} for {} under their delegation", g.principal),
+            None => format!("Confirm that you created {filename}"),
+        };
         let body = RequestBody {
-            mode: signoff::MODE_DIRECT.into(),
-            purpose: self.options.purpose.clone().unwrap_or_else(|| format!("Confirm that you created {filename}")),
+            mode: if grant.is_some() { signoff::MODE_DELEGATED } else { signoff::MODE_DIRECT }.into(),
+            purpose: self.options.purpose.clone().unwrap_or(default_purpose),
             requester_did: agent.web_did().did.clone(),
             challenge: challenge.clone(),
             asset: Some(AssetInfo {
@@ -169,7 +223,14 @@ impl Exchange {
             role: roles.clone(),
             x509: X509Params { accepted_roots: vec![signoff::b64url(&Sha256::digest(&root))], alg: vec![signoff::ALG_ED25519.into()] },
             consent: self.issued.as_ref().map(|_| format!("#{}", signoff::ATTACH_CONSENT)),
-            delegation: None,
+            delegation: grant.as_ref().zip(under_grant.as_ref()).map(|(g, req)| DelegationRequest {
+                agent: g.agent().to_string(),
+                principal: Some(g.principal.clone()),
+                scope: Scope { domain: g.scope.domain.clone(), production: req.production.trim().to_string(), uses: req.uses.clone() },
+                valid_from: g.valid_from.clone(),
+                valid_until: g.valid_until.clone(),
+                status: StatusEntry { list: self.state.grants.list_url().to_string(), index: g.status_index.to_string() },
+            }),
         };
         let connection = agent.connection_by_did(&self.our_did).context("connection gone")?;
         let mut request = Message::build(new_id(), signoff::REQUEST.into(), serde_json::to_value(&body)?)
@@ -179,6 +240,9 @@ impl Exchange {
         let mut attachments = Vec::new();
         if let Some(thumb) = &thumbnail {
             attachments.push(signoff::base64_attachment(signoff::ATTACH_THUMB, "image/jpeg", thumb));
+        }
+        if let Some(grant) = &grant {
+            attachments.push(signoff::json_attachment(signoff::ATTACH_DELEGATION, signoff::MEDIA_TYPE_VC, grant.credential.clone()));
         }
         if let Some(issued) = &self.issued {
             attachments.push(signoff::json_attachment(signoff::ATTACH_CONSENT, signoff::MEDIA_TYPE_VC, issued.credential.clone()));
@@ -192,7 +256,7 @@ impl Exchange {
 
         // consent (or decline / problem report)
         let deadline = Instant::now() + REQUEST_TTL;
-        let Consented { chain, signer, cosigned } = loop {
+        let Consented { chain, signer, cosigned, delegation } = loop {
             let Some(inbound) = recv_until(&mut inbox, deadline).await? else { return Ok(None) };
             let msg = &inbound.message;
             match msg.type_.as_str() {
@@ -205,7 +269,7 @@ impl Exchange {
                     let (code, comment) = signoff::problem_of(msg);
                     bail!("the wallet reported a problem: {code}: {comment}");
                 }
-                signoff::CONSENT if signoff::thread_of(msg) == request_id => match self.check_consent(&inbound, &challenge) {
+                signoff::CONSENT if signoff::thread_of(msg) == request_id => match self.check_consent(&inbound, &challenge, grant.as_ref()) {
                     Ok(ok) => break ok,
                     Err((code, e)) => {
                         self.problem(&request_id, code, &e).await;
@@ -216,6 +280,26 @@ impl Exchange {
             }
         };
         self.status("consented", Some("the wallet's certificate checks passed".into()), Some(signer.clone()));
+
+        // Flow 3: keep the agent's countersignature, then check the grant
+        // again (window, status, scope) right before signing.
+        let mut extra: Vec<(String, serde_json::Value)> = Vec::new();
+        let mut signed_grant: Option<Grant> = None;
+        if let (Some(grant), Some(req), Some(countersigned)) = (&grant, &under_grant, delegation) {
+            if countersigned != grant.credential {
+                self.state.grants.countersigned(&grant.id, countersigned)?;
+            }
+            match grants::authorize(&self.state.grants, req, &agent.web_did().did) {
+                Ok((grant, status_check)) => {
+                    extra.push((grants::DELEGATION_LABEL.to_string(), grants::delegation_assertion(&grant, status_check, req)));
+                    signed_grant = Some(grant);
+                }
+                Err((code, e)) => {
+                    self.problem(&request_id, code, &e).await;
+                    bail!("{code}: {e}");
+                }
+            }
+        }
 
         // Signing: c2pa-rs calls the DIDComm wallet from a blocking thread.
         let wallet = Arc::new(DidcommWallet {
@@ -232,12 +316,13 @@ impl Exchange {
         });
         let identity = IdentityRequest { wallet: wallet.clone(), referenced: announced.iter().map(|a| a.label.clone()).collect(), roles };
         let assertions: Vec<(String, serde_json::Value)> =
-            cosigned.iter().map(|c| (consent::CONSENT_LABEL.to_string(), json!({ "credentials": [c] }))).collect();
+            extra.into_iter().chain(cosigned.iter().map(|c| (consent::CONSENT_LABEL.to_string(), json!({ "credentials": [c] })))).collect();
         let engine = self.state.engine.clone();
         let consent_root = self.state.consent_root.clone();
         let with_consent = cosigned.is_some();
+        let title = filename.clone();
         let result = tokio::task::spawn_blocking(move || -> Result<_> {
-            let signed = engine.sign_edit_with_assertions(format, &original, Some(&filename), Some(identity), &assertions)?;
+            let signed = engine.sign_edit_with_assertions(format, &original, Some(&title), Some(identity), &assertions)?;
             let inspection = engine.inspect(format, &signed)?;
             // consent-a-tron's verifier, offline: schema, proof set, binding
             // to the hard-binding hash, participant = identity signer.
@@ -264,9 +349,31 @@ impl Exchange {
             self.problem(&request_id, problem::SIGNING_FAILED, e).await;
             bail!(e);
         }
+        // Flow 3: the chain human → agent → consent.
+        let chain_view = match &signed_grant {
+            None => None,
+            Some(_) => {
+                let grants = self.state.grants.clone();
+                let list_url = grants.list_url().to_string();
+                let lookup = move |url: &str, index: usize| (url == list_url).then(|| grants.is_revoked(index));
+                let view = delegated::verify(&inspection, self.state.engine.cawg_root(), Some(&lookup));
+                match view {
+                    Some(v) if v.valid => Some(v),
+                    other => {
+                        let failed: Vec<String> = other.iter().flat_map(|v| &v.verification).filter(|o| !o.pass).map(|o| o.code.clone()).collect();
+                        let e = format!("the delegation chain did not verify: {}", failed.join(", "));
+                        self.problem(&request_id, problem::SIGNING_FAILED, &e).await;
+                        bail!(e);
+                    }
+                }
+            }
+        };
         if let Some(report) = &report {
-            let view = ConsentView::verified(report);
-            let valid = report.valid;
+            let mut view = ConsentView::verified(report);
+            if let Some(chain) = &chain_view {
+                view = delegated::merge_consent_outcomes(view, chain);
+            }
+            let valid = view.iter().all(|o| o.pass);
             if let Some(s) = self.state.sessions.lock().unwrap().get_mut(&self.session) {
                 if let Some(c) = &mut s.consent {
                     c.verification = view;
@@ -281,12 +388,16 @@ impl Exchange {
         }
         let asset_sha256 = signoff::b64url(&Sha256::digest(&signed));
         let manifest_label = inspection.active_manifest.clone();
+        if let (Some(grant), Some(req)) = (&signed_grant, &under_grant) {
+            grants::record(&self.state, grant, &filename, &signed, manifest_label.as_deref().unwrap_or_default(), &req.uses).await;
+        }
         {
             let mut sessions = self.state.sessions.lock().unwrap();
             let Some(s) = sessions.get_mut(&self.session) else { return Ok(None) };
             s.signed = Some(Arc::new(signed));
+            s.delegation = chain_view;
         }
-        let ack = AckBody { status: "signed".into(), grant_id: None, manifest_label, asset_sha256: Some(asset_sha256) };
+        let ack = AckBody { status: "signed".into(), grant_id: signed_grant.map(|g| g.id), manifest_label, asset_sha256: Some(asset_sha256) };
         let ack = Message::build(new_id(), signoff::ACK.into(), serde_json::to_value(ack)?).thid(request_id.clone()).finalize();
         if let Err(e) = agent.send_on(&self.our_did, ack).await {
             tracing::warn!(session = %self.session, "ack not delivered: {e:#}");
@@ -301,21 +412,54 @@ impl Exchange {
         wait_for_websocket(&self.state.agent, &self.our_did, events).await
     }
 
-    /// Checks a `consent`: challenge, key binding, certificate chain.
-    fn check_consent(&self, inbound: &Inbound, challenge: &str) -> std::result::Result<Consented, Refusal> {
+    /// Checks a `consent`: challenge, key binding, certificate chain; with
+    /// a grant (flow 3), that the signer is the delegated agent and the
+    /// delegation it returns.
+    fn check_consent(&self, inbound: &Inbound, challenge: &str, grant: Option<&Grant>) -> std::result::Result<Consented, Refusal> {
         let msg = &inbound.message;
         let body: ConsentBody = signoff::body(msg).map_err(|e| (problem::KEY_BINDING, format!("{e:#}")))?;
         let (chain, leaf) = verify_signer(&self.state, inbound, &body.challenge, challenge, &body.signer_key)?;
+        let delegation = match grant {
+            None => None,
+            Some(grant) => Some(check_returned_delegation(grant, msg, &body.signer_key)?),
+        };
         let cosigned = match &self.issued {
             None => None,
             Some(issued) => {
                 let returned = signoff::json_data(msg, signoff::ATTACH_CONSENT)
                     .ok_or((problem::CONSENT_TAMPERED, "the consent credential was not returned".to_string()))?;
-                Some(consent::check_cosigned(&issued.credential, &returned, &body.signer_key, &leaf.emails)?)
+                let emails = grant.is_none().then_some(leaf.emails.as_slice());
+                Some(consent::check_cosigned(&issued.credential, &returned, &body.signer_key, emails)?)
             }
         };
-        Ok(Consented { chain, signer: SignerView { common_name: leaf.common_name, emails: leaf.emails, did_key: body.signer_key }, cosigned })
+        Ok(Consented { chain, signer: SignerView { common_name: leaf.common_name, emails: leaf.emails, did_key: body.signer_key }, cosigned, delegation })
     }
+}
+
+/// Flow 3: the signer must be the grant's agent, and the delegation it
+/// returns must be the stored one, unchanged, with its proofs kept and at
+/// most the agent's proof added, ending as principal + agent.
+fn check_returned_delegation(grant: &Grant, msg: &Message, signer_key: &str) -> std::result::Result<serde_json::Value, Refusal> {
+    use cawg_consent_test::{did_of_vm, unsecured, verify_proofs};
+    let invalid = |e: &str| (problem::DELEGATION_INVALID, e.to_string());
+    if signer_key != grant.agent() {
+        return Err((problem::KEY_BINDING, format!("the grant is for the agent {}, not {signer_key}", grant.agent())));
+    }
+    let returned = signoff::json_data(msg, signoff::ATTACH_DELEGATION).ok_or_else(|| invalid("the delegation was not returned"))?;
+    if unsecured(&returned).ok() != unsecured(&grant.credential).ok() {
+        return Err(invalid("the delegation was changed"));
+    }
+    let proofs = |v: &serde_json::Value| v["proof"].as_array().cloned().unwrap_or_default();
+    let (stored, back) = (proofs(&grant.credential), proofs(&returned));
+    if !stored.iter().all(|p| back.contains(p)) || back.len() > stored.len() + 1 {
+        return Err(invalid("the agent may only add its own proof to the delegation"));
+    }
+    let results = verify_proofs(&returned).map_err(|e| invalid(&e.to_string()))?;
+    let signers: Vec<&str> = results.iter().map(|p| did_of_vm(&p.verification_method)).collect();
+    if !results.iter().all(|p| p.valid) || signers != [grant.principal_key.as_str(), signer_key] {
+        return Err(invalid("the delegation needs valid proofs by the principal, then the agent"));
+    }
+    Ok(returned)
 }
 
 /// Key binding for a signed `consent` or `grant`: the echoed challenge,

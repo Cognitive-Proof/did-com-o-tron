@@ -32,6 +32,8 @@ export function Delegations({ grants, refresh }: { grants: GrantList | null; ref
   const [production, setProduction] = useState("urn:example:production:summer-shoot");
   const [uses, setUses] = useState<string[]>(["editorial", "archival"]);
   const [days, setDays] = useState(30);
+  const [toRemote, setToRemote] = useState(false);
+  const [agent, setAgent] = useState("");
   const [request, setRequest] = useState<GrantRequestView | null>(null);
   const [status, setStatus] = useState<GrantRequestStatus | null>(null);
   const [connection, setConnection] = useState<ConnectionInfo | null>(null);
@@ -51,7 +53,7 @@ export function Delegations({ grants, refresh }: { grants: GrantList | null; ref
     setError(null);
     setStatus(null);
     try {
-      const r = await createGrant({ production: production.trim(), uses, days });
+      const r = await createGrant({ production: production.trim(), uses, days, agent: toRemote ? agent.trim() : undefined });
       setRequest(r);
       setConnection(r.invitation.connection);
     } catch (e) {
@@ -83,6 +85,23 @@ export function Delegations({ grants, refresh }: { grants: GrantList | null; ref
       {!request || finished ? (
         <>
           {status && <p className={status.status === "granted" ? "ok" : "error"}>{grantMessage(status)}</p>}
+          <fieldset className="field">
+            <span>Delegate to</span>
+            <div className="chips">
+              <label>
+                <input type="radio" checked={!toRemote} onChange={() => setToRemote(false)} /> did-com-o-tron (it signs for them)
+              </label>
+              <label>
+                <input type="radio" checked={toRemote} onChange={() => setToRemote(true)} /> a remote agent wallet
+              </label>
+            </div>
+          </fieldset>
+          {toRemote && (
+            <label className="field">
+              <span>Agent's did:key (the key of its CAWG certificate)</span>
+              <input value={agent} placeholder="did:key:z6Mk…" onChange={(e) => setAgent(e.target.value)} />
+            </label>
+          )}
           <label className="field">
             <span>Production (a URI)</span>
             <input value={production} maxLength={512} onChange={(e) => setProduction(e.target.value)} />
@@ -102,7 +121,7 @@ export function Delegations({ grants, refresh }: { grants: GrantList | null; ref
             <input type="number" min={1} max={31} value={days} onChange={(e) => setDays(Number(e.target.value))} />
           </label>
           <div className="actions">
-            <button onClick={onCreate} disabled={uses.length === 0}>
+            <button onClick={onCreate} disabled={uses.length === 0 || (toRemote && !agent.trim().startsWith("did:key:"))}>
               Create delegation invitation
             </button>
           </div>
@@ -131,8 +150,8 @@ export function Delegations({ grants, refresh }: { grants: GrantList | null; ref
       {grants && grants.grants.length > 0 && (
         <>
           <h3>Held</h3>
-          {grants.grants.map(({ grant, signed }) => (
-            <GrantRow key={grant.id} grant={grant} signed={signed} refresh={refresh} />
+          {grants.grants.map(({ grant, signed, remote, agent }) => (
+            <GrantRow key={grant.id} grant={grant} signed={signed} remote={remote} agent={agent} refresh={refresh} />
           ))}
           <p className="muted">
             Status list: <a href={grants.status_list}>{grants.status_list}</a>
@@ -143,7 +162,19 @@ export function Delegations({ grants, refresh }: { grants: GrantList | null; ref
   );
 }
 
-function GrantRow({ grant, signed, refresh }: { grant: Grant; signed: number; refresh: () => void }) {
+function GrantRow({
+  grant,
+  signed,
+  remote,
+  agent,
+  refresh,
+}: {
+  grant: Grant;
+  signed: number;
+  remote: boolean;
+  agent: string;
+  refresh: () => void;
+}) {
   const [log, setLog] = useState<LogEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const active = grant.status === "active" && new Date(grant.valid_until) > new Date();
@@ -172,6 +203,11 @@ function GrantRow({ grant, signed, refresh }: { grant: Grant; signed: number; re
       <dl>
         <dt>Principal</dt>
         <dd>{grant.principal}</dd>
+        <dt>Agent</dt>
+        <dd>
+          {remote ? "remote agent " : "did-com-o-tron "}
+          <code title={agent}>{agent.length > 40 ? `${agent.slice(0, 24)}…${agent.slice(-8)}` : agent}</code>
+        </dd>
         <dt>Scope</dt>
         <dd>
           {grant.scope.production} · {grant.scope.uses.join(", ")}
@@ -237,7 +273,10 @@ export function SignUnderGrant({
   grants: GrantList | null;
   onSigned: (s: SessionView) => void;
 }) {
-  const active = (grants?.grants ?? []).map((g) => g.grant).filter((g) => g.status === "active" && new Date(g.valid_until) > new Date());
+  const active = (grants?.grants ?? [])
+    .filter((g) => !g.remote)
+    .map((g) => g.grant)
+    .filter((g) => g.status === "active" && new Date(g.valid_until) > new Date());
   const [grantId, setGrantId] = useState<string>("");
   const [production, setProduction] = useState("");
   const [uses, setUses] = useState<string[]>([]);

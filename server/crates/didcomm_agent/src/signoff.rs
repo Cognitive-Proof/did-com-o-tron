@@ -24,6 +24,12 @@ pub const REVOKE: &str = "https://cawg.io/protocols/cawg-signoff/1.0/revoke";
 
 pub const MODE_DIRECT: &str = "direct";
 pub const MODE_DELEGATE: &str = "delegate";
+pub const MODE_DELEGATED: &str = "delegated";
+
+/// The proposed assertion carrying a delegation (and the signer's status check).
+pub const DELEGATION_LABEL: &str = "cawg.delegation";
+/// `evidence[].type` on consent given under a delegation.
+pub const DELEGATION_EVIDENCE: &str = "DelegationEvidence";
 
 /// The delegation credential's type and context.
 pub const DELEGATION_TYPE: &str = "CawgDelegationCredential";
@@ -92,11 +98,17 @@ pub struct RequestBody {
     pub delegation: Option<DelegationRequest>,
 }
 
-/// What a `delegate` request asks the principal to grant.
+/// What a `delegate` request asks the principal to grant, or (`delegated`)
+/// what the agent must hold.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DelegationRequest {
     /// The agent's did:key (its CAWG certificate's key).
     pub agent: String,
+    /// `delegated` only: whose grant (`mailto:`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub principal: Option<String>,
+    /// `delegate`: the scope granted. `delegated`: the use needed for this
+    /// asset (must be within the held delegation's scope).
     pub scope: Scope,
     /// RFC 3339, whole seconds, UTC (`…Z`).
     pub valid_from: String,
@@ -204,6 +216,25 @@ pub struct RevokeBody {
     pub grant_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+}
+
+/// The uses a consent credential allows: its `permittedUses`, plus
+/// `aiTraining` and `digitalReplica` when it allows those. An agent may only
+/// consent to what its delegation names, so these count as uses too.
+pub fn consent_uses(credential: &Value) -> Vec<String> {
+    let terms = &credential["credentialSubject"]["consent"];
+    let mut uses: Vec<String> = terms["permittedUses"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+    for extra in ["aiTraining", "digitalReplica"] {
+        if terms[extra] == "allowed" {
+            uses.push(extra.to_string());
+        }
+    }
+    uses
+}
+
+/// The delegation a consent credential names as `evidence`, if any.
+pub fn consent_evidence(credential: &Value) -> Option<&Value> {
+    credential["evidence"].as_array()?.iter().find(|e| e["type"] == DELEGATION_EVIDENCE).map(|e| &e["delegationCredential"])
 }
 
 impl RequestBody {

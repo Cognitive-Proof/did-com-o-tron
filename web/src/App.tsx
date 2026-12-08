@@ -103,7 +103,7 @@ export default function App() {
         </section>
       )}
 
-      {session && <Signoff session={session} onSigned={setSigned} />}
+      {session && <Signoff session={session} grants={grants} onSigned={onSigned} />}
 
       {session && <SignUnderGrant session={session} grants={grants} onSigned={onSigned} />}
 

@@ -685,3 +685,150 @@ async fn consent_outside_the_grant_is_refused() {
     let detail = server.get_json(&format!("/api/grants/{grant_id}")).await;
     assert!(detail["log"].as_array().unwrap().is_empty());
 }
+
+// ---- Milestone 8: flow 3, a remote agent signs under the person's grant ----
+
+/// The test PKI's remote agent: a CAWG cert (Riley Remote Agent, agent@example.com).
+fn remote_agent_wallet() -> SignoffWallet {
+    let key = SigningKey::from_pkcs8_pem(&pki("remote-agent.key")).unwrap();
+    let chain = signer::x509::pem_chain_to_der(&pki("remote-agent.chain.pem")).unwrap();
+    let root = signer::x509::pem_chain_to_der(&pki("cawg-root.pem")).unwrap().into_iter().next();
+    SignoffWallet::new(key, chain, root)
+}
+
+/// The participant grants the remote agent a delegation.
+async fn grant_to_remote(server: &Server, principal: &SignoffWallet, agent: &SignoffWallet) -> (String, Value, WsSession) {
+    let form = serde_json::json!({ "agent": agent.did_key(), "production": SHOOT, "uses": ["editorial", "archival"], "days": 30 });
+    grant(server, principal, form).await
+}
+
+/// Requests a flow 3 signature and runs `agent` against the invitation.
+async fn run_delegated(server: &Server, session: &str, agent: &SignoffWallet, options: Value) -> anyhow::Result<Outcome> {
+    let res = server.post_with(&format!("/api/sessions/{session}/signoff"), options).await;
+    assert_eq!(res.status(), 200, "{}", res.text().await.unwrap());
+    let view: Value = res.json().await.unwrap();
+    let client = WalletClient::new();
+    let inviter = client.accept(view["invitation_url"].as_str().unwrap()).unwrap();
+    let mut ws = client.connect_ws(&inviter).await.unwrap();
+    ws.ping().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(60), agent.run(&mut ws, |_| true, |_: &str| {})).await.expect("exchange timed out")
+}
+
+fn delegated_options(grant_id: &str, production: &str, uses: &[&str]) -> Value {
+    serde_json::json!({ "delegated": { "grant_id": grant_id, "production": production, "uses": uses } })
+}
+
+#[tokio::test]
+async fn a_remote_agent_signs_under_the_grant() {
+    let server = start().await;
+    let (principal, agent) = (participant_wallet(), remote_agent_wallet());
+    let (grant_id, credential, mut principal_ws) = grant_to_remote(&server, &principal, &agent).await;
+    // Only the principal has signed so far; the agent countersigns when it first uses it.
+    assert_eq!(credential["proof"].as_array().unwrap().len(), 1);
+    assert_eq!(credential["credentialSubject"]["id"], agent.did_key());
+
+    for round in 0..2 {
+        let session = server.upload().await;
+        let outcome = run_delegated(&server, &session, &agent, delegated_options(&grant_id, SHOOT, &["editorial"])).await.unwrap();
+        let Outcome::Signed(ack) = outcome else { panic!("expected a signature, got {outcome:?}") };
+        assert_eq!(ack.grant_id.as_deref(), Some(grant_id.as_str()));
+
+        let view = wait_for_status(&server, &session, "signed").await;
+        assert_eq!(view["inspection"]["validation_state"], "Trusted");
+        let identity = &view["inspection"]["identities"][0];
+        assert_eq!(identity["status"], "trusted", "{identity}");
+        assert_eq!(identity["emails"][0], "agent@example.com");
+        assert!(identity["referenced"].as_array().unwrap().iter().any(|r| r == "cawg.delegation"));
+        let chain = &view["delegation"];
+        assert_eq!(chain["valid"], true, "{chain}");
+        assert_eq!(chain["agent"], agent.did_key());
+        assert_eq!(chain["principal_key"], principal.did_key());
+        assert_eq!(view["signoff"]["signer"]["emails"][0], "agent@example.com");
+
+        // The principal hears about it.
+        let GrantEvent::Notice(notice) = next_event(&principal, &mut principal_ws).await else { panic!("expected a notice") };
+        assert_eq!(notice.grant_id, grant_id);
+        assert_eq!(notice.agent, agent.did_key());
+
+        // After the first use the stored delegation carries both proofs.
+        let detail = server.get_json(&format!("/api/grants/{grant_id}")).await;
+        let proofs = cawg_consent_test::verify_proofs(&detail["grant"]["credential"]).unwrap();
+        assert_eq!(proofs.len(), 2, "round {round}");
+        assert!(proofs.iter().all(|p| p.valid));
+        assert_eq!(cawg_consent_test::did_of_vm(&proofs[1].verification_method), agent.did_key());
+        assert_eq!(detail["log"].as_array().unwrap().len(), round + 1);
+    }
+}
+
+#[tokio::test]
+async fn a_remote_agent_gives_consent_within_the_grant() {
+    let server = start().await;
+    let (principal, agent) = (participant_wallet(), remote_agent_wallet());
+    let (grant_id, _, _ws) = grant_to_remote(&server, &principal, &agent).await;
+    let session = server.upload().await;
+    let mut options = delegated_options(&grant_id, SHOOT, &["editorial"]);
+    options["consent"] = serde_json::json!({
+        "template": "editorial-release", "subject_email": "participant@example.com",
+        "public": { "permittedUses": ["editorial"], "territory": "GB" }, "private": { "fee": "300.00" }
+    });
+    let outcome = run_delegated(&server, &session, &agent, options).await.unwrap();
+    assert!(matches!(outcome, Outcome::Signed(_)), "{outcome:?}");
+    let view = wait_for_status(&server, &session, "signed").await;
+    assert_eq!(view["delegation"]["valid"], true, "{}", view["delegation"]);
+    assert_eq!(view["consent"]["valid"], true, "{}", view["consent"]);
+    let passed: Vec<&str> =
+        view["delegation"]["verification"].as_array().unwrap().iter().filter(|o| o["pass"] == true).filter_map(|o| o["code"].as_str()).collect();
+    for code in ["consent.agent_proof", "consent.delegation_evidence", "consent.uses_in_scope", "agent_match", "principal_verified"] {
+        assert!(passed.contains(&format!("cawg.delegation.{code}").as_str()), "{code}: {passed:?}");
+    }
+
+    // Consent beyond the grant is refused before any invitation.
+    let mut options = delegated_options(&grant_id, SHOOT, &["editorial"]);
+    options["consent"] = serde_json::json!({
+        "template": "editorial-release", "subject_email": "participant@example.com", "public": { "permittedUses": ["commercial"] }
+    });
+    let res = server.post_with(&format!("/api/sessions/{}/signoff", server.upload().await), options).await;
+    assert_eq!(res.status(), 403);
+    assert!(res.text().await.unwrap().contains(problem::OUT_OF_SCOPE));
+}
+
+#[tokio::test]
+async fn flow_3_refuses_what_the_grant_does_not_allow() {
+    let server = start().await;
+    let (principal, agent) = (participant_wallet(), remote_agent_wallet());
+    let (grant_id, _, mut principal_ws) = grant_to_remote(&server, &principal, &agent).await;
+    let session = server.upload().await;
+
+    // Out of scope.
+    for (production, uses) in [("urn:example:production:other", &["editorial"][..]), (SHOOT, &["commercial"])] {
+        let res = server.post_with(&format!("/api/sessions/{session}/signoff"), delegated_options(&grant_id, production, uses)).await;
+        assert_eq!(res.status(), 403);
+        assert!(res.text().await.unwrap().contains(problem::OUT_OF_SCOPE));
+    }
+    // A remote agent's grant can't be used by did-com-o-tron's own agent (flow 2) …
+    let res = sign_under(&server, &session, &grant_id, SHOOT, &["editorial"]).await;
+    assert_eq!(res.status(), 403);
+    assert!(res.text().await.unwrap().contains("remote agent"));
+    // … and another wallet can't answer for the agent: it isn't the delegation's subject.
+    let wrong = participant_wallet();
+    let err = run_delegated(&server, &session, &wrong, delegated_options(&grant_id, SHOOT, &["editorial"])).await.unwrap_err();
+    assert!(format!("{err:#}").contains("not to this agent"), "{err:#}");
+    wait_for_status(&server, &session, "failed").await;
+
+    // Revoked by the principal: refused up front.
+    principal.revoke(&mut principal_ws, &grant_id, None).await.unwrap();
+    let res = server.post_with(&format!("/api/sessions/{session}/signoff"), delegated_options(&grant_id, SHOOT, &["editorial"])).await;
+    assert_eq!(res.status(), 403);
+    assert!(res.text().await.unwrap().contains(problem::DELEGATION_REVOKED));
+    let view = server.get_json(&format!("/api/sessions/{session}")).await;
+    assert_eq!(view["signed"], false);
+}
+
+#[tokio::test]
+async fn own_agent_grants_are_not_for_flow_3() {
+    let server = start().await;
+    let (grant_id, _, _ws) = grant(&server, &participant_wallet(), shoot_form()).await;
+    let session = server.upload().await;
+    let res = server.post_with(&format!("/api/sessions/{session}/signoff"), delegated_options(&grant_id, SHOOT, &["editorial"])).await;
+    assert_eq!(res.status(), 400);
+}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ConsentFields } from "./Consent";
 import {
   AgentEventView,
+  GrantList,
   ConnectionInfo,
   ConsentForm,
   getSession,
@@ -27,8 +28,15 @@ const STEPS: { key: SignoffState; label: string }[] = [
  * Sign-off request; the card follows the exchange live until the image is
  * signed with their CAWG identity assertion.
  */
-export function Signoff({ session, onSigned }: { session: SessionView; onSigned: (s: SessionView) => void }) {
+export function Signoff({ session, grants, onSigned }: { session: SessionView; grants: GrantList | null; onSigned: (s: SessionView) => void }) {
   const sessionId = session.session_id;
+  // Flow 3: a remote agent signs under one of its grants instead of the person.
+  const remoteGrants = (grants?.grants ?? []).filter((g) => g.remote && g.grant.status === "active" && new Date(g.grant.valid_until) > new Date());
+  const [byAgent, setByAgent] = useState(false);
+  const [grantId, setGrantId] = useState("");
+  const [uses, setUses] = useState<string[]>([]);
+  const grant = remoteGrants.find((g) => g.grant.id === grantId)?.grant ?? remoteGrants[0]?.grant;
+  const delegated = byAgent && grant ? grant : null;
   const [purpose, setPurpose] = useState("");
   const [consent, setConsent] = useState<ConsentForm | null>(null);
   const [invitation, setInvitation] = useState<InvitationView | null>(null);
@@ -65,7 +73,12 @@ export function Signoff({ session, onSigned }: { session: SessionView; onSigned:
     setLog([]);
     setSignoff(null);
     try {
-      const inv = await requestSignoff(sessionId, { purpose: purpose.trim() || undefined, consent: consent ?? undefined });
+      const inv = await requestSignoff(sessionId, {
+        // Under a delegation the server words the purpose for the agent.
+        purpose: delegated ? undefined : purpose.trim() || undefined,
+        consent: consent ?? undefined,
+        delegated: delegated ? { grant_id: delegated.id, production: delegated.scope.production, uses: uses.length ? uses : delegated.scope.uses.slice(0, 1) } : undefined,
+      });
       setInvitation(inv);
       setConnection(inv.connection);
     } catch (e) {
@@ -92,11 +105,58 @@ export function Signoff({ session, onSigned }: { session: SessionView; onSigned:
       {error && <p className="error">{error}</p>}
       {!invitation ? (
         <>
-          <label className="field">
-            <span>What they are confirming</span>
-            <input value={purpose} maxLength={500} onChange={(e) => setPurpose(e.target.value)} />
-          </label>
-          <ConsentFields onChange={setConsent} />
+          {remoteGrants.length > 0 && (
+            <label className="option">
+              <input type="checkbox" checked={byAgent} onChange={(e) => setByAgent(e.target.checked)} />
+              A remote agent signs for them, under their delegation (flow 3)
+            </label>
+          )}
+          {delegated ? (
+            <>
+              <label className="field">
+                <span>Delegation</span>
+                <select value={delegated.id} onChange={(e) => setGrantId(e.target.value)}>
+                  {remoteGrants.map(({ grant: g }) => (
+                    <option key={g.id} value={g.id}>
+                      {g.principal_name ?? g.principal} — {g.scope.production} (until {g.valid_until.slice(0, 10)})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <fieldset className="field">
+                <span>Uses for this image (granted: {delegated.scope.uses.join(", ")})</span>
+                <div className="chips">
+                  {delegated.scope.uses.map((u) => (
+                    <label key={u}>
+                      <input
+                        type="checkbox"
+                        checked={uses.length ? uses.includes(u) : u === delegated.scope.uses[0]}
+                        onChange={() => {
+                          const cur = uses.length ? uses : delegated.scope.uses.slice(0, 1);
+                          setUses(cur.includes(u) ? cur.filter((x) => x !== u) : [...cur, u]);
+                        }}
+                      />{" "}
+                      {u}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <ConsentFields
+                key={delegated.id}
+                onChange={setConsent}
+                fixedEmail={delegated.principal.replace(/^mailto:/, "")}
+                label="Also give consent on their behalf (the agent cosigns, within the grant's uses)"
+              />
+            </>
+          ) : (
+            <>
+              <label className="field">
+                <span>What they are confirming</span>
+                <input value={purpose} maxLength={500} onChange={(e) => setPurpose(e.target.value)} />
+              </label>
+              <ConsentFields key="direct" onChange={setConsent} />
+            </>
+          )}
           <div className="actions">
             <button onClick={onRequest}>Create invitation</button>
           </div>
@@ -127,7 +187,7 @@ export function Signoff({ session, onSigned }: { session: SessionView; onSigned:
             {!finished && (
               <details>
                 <summary>Sign with the test agent</summary>
-                <pre>{`cargo run -p didcomm_agent --bin test-agent -- '${invitation.invitation_url}' --sign`}</pre>
+                <pre>{`cargo run -p didcomm_agent --bin test-agent -- '${invitation.invitation_url}' --sign${delegated ? " --as remote-agent" : ""}`}</pre>
               </details>
             )}
           </div>
