@@ -1,0 +1,8 @@
+/target
+node_modules/
+/web/dist
+# Test PKI contains private keys; regenerate with scripts/make-pki.sh
+/pki
+.env
+.DS_Store
+/.claude/launch.json

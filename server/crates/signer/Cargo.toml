@@ -1,0 +1,13 @@
+[package]
+name = "signer"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "did-com-o-tron's C2PA pipeline: inspect uploads and re-sign them as edits"
+
+[dependencies]
+anyhow.workspace = true
+c2pa.workspace = true
+serde.workspace = true
+serde_json.workspace = true

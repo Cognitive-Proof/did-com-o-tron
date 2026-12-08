@@ -1,0 +1,286 @@
+# CAWG Sign-off Protocol 1.0 (DIDComm v2)
+
+**Status:** draft
+**PIURI:** `https://cawg.io/protocols/cawg-signoff/1.0`
+(provisional. If this matures, propose it to DIF / CAWG for an official namespace.)
+
+## Purpose
+
+To get a **CAWG identity assertion** (and optionally a **CAWG consent assertion**) for a media asset
+signed through a DIDComm v2 wallet. The wallet can be:
+
+- the person, signing an asset (**`direct`**, flow 1);
+- the person, granting an agent a scoped right to sign for them (**`delegate`**, flows 2 and 3);
+- an agent, signing an asset under that grant (**`delegated`**, flow 3).
+
+In flow 2 the agent is the requester itself, so no per-asset exchange is needed, only `notice`.
+
+All identity assertions are standard **`cawg.x509.cose`**. Delegations travel in a proposed
+`cawg.delegation` assertion. Consent travels in `cawg.consent` (consent-a-tron's model).
+
+Why a dedicated protocol: the wallet can show exactly what is being signed (thumbnail, terms,
+assertions), carry the bytes the wallet must sign, cosign consent credentials, and grant and revoke
+scoped delegations. Present Proof 3.0 can do none of these.
+
+Prior art: `direct` is the DIDComm version of consent-a-tron's `WalletSigner` + `X509CredentialHolder`
+flow. `delegate` and `delegated` adapt delegate's scoped delegation and delegated consent.
+
+## Roles
+
+| Role | Who |
+|---|---|
+| `requester` | did-com-o-tron (test: `did:web:did-tron.cognitive-proof.com`, `https://did-tron.cognitive-proof.com/didcomm`) |
+| `principal` | The person whose identity or consent is asserted (B) |
+| `agent` | A key acting for the principal under a delegation: the requester's own agent key (flow 2) or a remote wallet (flow 3) |
+
+## Modes
+
+| Mode | Wallet role | Exchange after `request` | Result |
+|---|---|---|---|
+| `direct` | principal | `consent` → `sign-request` → `signature` → `ack` | Identity signed by the principal's cert; optional consent cosigned by the principal |
+| `delegate` | principal | `grant` → `ack` | A delegation VC (proof set: principal + agent) |
+| `delegated` | agent | `consent` → `sign-request` → `signature` → `ack` | Identity signed by the agent's cert; `cawg.delegation`; optional consent cosigned by the agent with the delegation as evidence |
+
+Other messages: `notice` (requester → principal), `revoke` (grant, either party), `withdraw`
+(consent, either party), `decline`, and Report Problem 2.0.
+
+## Message flows
+
+```
+direct / delegated                          delegate
+requester              wallet               requester              principal
+ │── request ─────────▶│                     │── request ──────────▶│
+ │◀───────── consent ──│ signed, x5c,        │◀────────── grant ────│ signed, delegation VC
+ │   (delegated: + delegation VC)            │── ack ──────────────▶│ countersigned VC
+ │   builder.sign() starts                   │
+ │── sign-request ────▶│                     │   … per asset (flow 2b / 3) …
+ │◀─────── signature ──│                     │── notice ───────────▶│
+ │── ack ─────────────▶│                     │◀────────── revoke ───│ (or ──▶)
+```
+
+Threading: `thid` = the `request` `id`. `pthid` on `request` = the OOB invitation `id` (ties the
+exchange to the session). `notice`, `revoke` and `withdraw` start their own threads and name the
+grant or credential by id.
+
+## Messages
+
+All messages are **authcrypt**ed between the connection's pairwise `did:peer:2` DIDs. Messages marked
+*signed* are also signed (sign-then-encrypt, JWS) by a `did:key`, so they can be shown to third
+parties later and bind a long-lived key to the connection.
+
+### `request`
+`type: https://cawg.io/protocols/cawg-signoff/1.0/request`
+
+```jsonc
+{
+  "id": "6a1f…",
+  "type": "https://cawg.io/protocols/cawg-signoff/1.0/request",
+  "pthid": "<oob invitation id>",
+  "expires_time": 1765300000,
+  "body": {
+    "mode": "direct",                      // "direct" | "delegate" | "delegated"
+    "purpose": "Confirm you are the photographer of this image",
+    "requester_did": "did:web:did-tron.cognitive-proof.com",
+    "challenge": "b64url(32 random bytes)",
+
+    // direct, delegated
+    "asset": {
+      "format": "image/jpeg",
+      "sha256": "b64url(...)",             // original upload
+      "thumbnail": "#thumb",
+      "active_manifest": "urn:c2pa:…"
+    },
+    "assertions": [                        // labels the identity assertion will reference
+      { "label": "c2pa.actions.v2", "summary": "Opened and signed off by did-com-o-tron" },
+      { "label": "cawg.consent",    "summary": "Consent: editorial use, worldwide, 1 year" }
+    ],
+    "role": ["cawg.creator"],
+    "x509": { "accepted_roots": ["b64url(sha256 of CAWG root DER)"], "alg": ["Ed25519"] },
+
+    // optional, direct / delegated: consent credential to cosign
+    "consent": "#consent",                 // attachment: VC with the issuer proof already applied
+
+    // delegate: what is being granted; delegated: what the agent must hold
+    "delegation": {
+      "agent": "did:web:did-tron.cognitive-proof.com#agent-1",   // delegate only; or a remote did:key
+      "principal": "mailto:b@example.com",                        // delegated only: whose grant
+      "scope": {
+        "domain": "asset",                 // or "identity"
+        "production": "urn:example:production:summer-shoot",
+        "uses": ["sign-off.photography", "consent.editorial"]
+      },
+      "valid_from": "2026-12-08T00:00:00Z",                       // delegate only
+      "valid_until": "2027-01-08T00:00:00Z"                       // ≤ 1 calendar month
+    }
+  },
+  "attachments": [
+    { "id": "thumb",   "media_type": "image/jpeg",       "data": { "base64": "…" } },
+    { "id": "consent", "media_type": "application/vc",   "data": { "json": { /* consent VC */ } } }
+  ]
+}
+```
+
+Rules:
+- `challenge` is fresh and single-use.
+- The **consent VC** follows consent-a-tron's schema (`https://cawg.io/consent/schemas/…`). It is
+  bound to the asset's **expected C2PA hard-binding hash**, its subject is the principal (e.g.
+  `mailto:`), and it already carries the issuer's `eddsa-jcs-2022` proof.
+- The wallet MUST show the purpose, requester DID/domain, thumbnail, assertion summaries, roles, the
+  consent's public terms, and (for `delegate`) the scope and period before asking for approval.
+- Thumbnail ≤ 256 KB.
+
+### `consent` (*signed*; `direct`, `delegated`)
+`type: …/consent`
+
+```jsonc
+{
+  "thid": "<request id>",
+  "body": {
+    "challenge": "<echo>",
+    "signer_key": "did:key:z6Mk…"          // MUST equal the leaf cert's Ed25519 key
+  },
+  "attachments": [
+    { "id": "x5c", "media_type": "application/pkix-cert", "data": { "json": ["b64(DER leaf)", "…"] } },
+    // if request carried consent: the same VC with the signer's proof added (proof set)
+    { "id": "consent",    "media_type": "application/vc", "data": { "json": { } } },
+    // delegated only: the delegation VC that authorizes this agent
+    { "id": "delegation", "media_type": "application/vc", "data": { "json": { } } }
+  ]
+}
+```
+
+Requester checks:
+1. **Key binding:** the JWS verifies with `signer_key`, and `signer_key` = the leaf cert key.
+2. The chain verifies to an accepted root, is in validity and is not revoked. We do our own checks
+   and don't rely on c2pa-rs alone.
+3. **Consent:** the VC is unchanged except for the added proof, and the new proof verifies with
+   `signer_key`.
+   - `direct`: the cert's email = the consent subject (consent-a-tron rule).
+   - `delegated`: the proof carries the delegation as `evidence`, and consent uses ⊆ delegation uses.
+4. **Delegation** (`delegated`): issuer = the principal; `credentialSubject.id` = `signer_key`; the
+   proof set verifies (principal + agent); now is within the window; the status bit is clear (live);
+   the scope covers the request (exact domain/production, uses ⊆).
+
+The requester then builds the manifest and starts signing.
+
+### `sign-request` (`direct`, `delegated`)
+`type: …/sign-request`, with `expires_time` (default +300 s).
+Body: `{ "alg": "Ed25519", "to_be_signed": "b64url(COSE Sig_structure)" }`.
+
+Before signing, the wallet MUST decode `["Signature1", protected, external_aad, payload]` and check:
+- `payload.sig_type == "cawg.x509.cose"`;
+- the `referenced_assertions` labels are exactly those announced in `request.body.assertions`
+  (plus `cawg.delegation` in `delegated` mode);
+- if the wallet cosigned consent, `cawg.consent` is referenced;
+- the `x5chain` in the protected header (if present) is the chain it sent.
+
+It must refuse a `sign-request` that has no prior `consent` in the thread or that arrives after
+`expires_time`. The wallet can't check assertion contents from hashes alone, which is the same trust
+level as consent-a-tron's wallet.
+
+### `signature` (`direct`, `delegated`)
+`type: …/signature`. Body: `{ "signature": "b64url(64-byte Ed25519 over to_be_signed)" }`. The
+requester verifies it against the leaf key before handing it to c2pa-rs.
+
+### `grant` (*signed*; `delegate`)
+`type: …/grant`. Attachment: a W3C VC 2.0 **delegation credential** with an `eddsa-jcs-2022` proof by
+the principal's `did:key`:
+
+```jsonc
+{
+  "@context": ["https://www.w3.org/ns/credentials/v2", "https://cawg.io/delegation/v1"],
+  "type": ["VerifiableCredential", "CawgDelegationCredential"],
+  "id": "urn:uuid:…",
+  "issuer": "did:key:z6Mk…principal",
+  "validFrom": "2026-12-08T00:00:00Z",
+  "validUntil": "2027-01-08T00:00:00Z",
+  "credentialSubject": {
+    "id": "did:web:did-tron.cognitive-proof.com#agent-1",   // the agent
+    "principal": "mailto:b@example.com",                    // must match the principal's cert email
+    "scope": { "domain": "asset", "production": "urn:…", "uses": ["…"] },
+    "onwardDelegation": false
+  },
+  "credentialStatus": {
+    "type": "BitstringStatusListEntry", "statusPurpose": "revocation",
+    "statusListCredential": "https://did-tron.cognitive-proof.com/status/delegations-1",
+    "statusListIndex": "4821"
+  },
+  "evidence": [{ "type": "CawgSignoffRequest", "request": "<request id>", "challenge": "<echo>" }]
+}
+```
+
+The `grant` message also carries the principal's `x5c` (same key-binding rule as `consent`), so the
+grant can be tied to a verified identity.
+
+The requester checks the proof, the exact scope and window it asked for, the challenge, and the key
+binding. It then adds the **agent's proof** (proof set). For a remote agent (flow 3), the agent adds
+its proof in its first `delegated` exchange, or the requester relays the VC to it. The status list is
+hosted by the requester. Only `ack` returns the countersigned VC.
+
+### `notice` (requester → principal)
+`type: …/notice`. Body: `{ "grant_id", "asset_sha256", "manifest_label", "signed_at", "agent" }`.
+Sent for every asset signed under a grant, so the principal can audit and revoke. It is
+informational and needs no reply.
+
+### `revoke` (*signed*; either party)
+`type: …/revoke`. Body: `{ "grant_id", "reason"? }`. The requester sets the status bit and keeps the
+signed message. Assets already signed are not withdrawn.
+
+### `withdraw` (*signed*; either party)
+`type: …/withdraw`. Body: `{ "consent_id", "reason"? }`. Withdraws a consent credential by setting
+its status bit, as consent-a-tron does: it must be signed with the key that signed the credential.
+An agent may withdraw only if its scope includes `consent.withdraw`.
+
+### `decline`
+`type: …/decline`. Body: `{ "reason"? }`.
+
+### `ack`
+`type: …/ack`. Body: `{ "status": "signed" | "granted", "manifest_label"?, "asset_sha256"? }`. For
+`granted`, the attachment is the countersigned delegation VC.
+
+### Errors (Report Problem 2.0)
+`e.p.msg.cawg-signoff.expired`, `…invalid-challenge`, `…untrusted-cert`, `…key-binding`,
+`…email-mismatch`, `…consent-tampered`, `…delegation-invalid`, `…delegation-revoked`,
+`…out-of-scope`, `…payload-mismatch`, `…unsupported-mode`, `…too-large`, `…timeout`.
+
+## Proposed `cawg.delegation` assertion
+
+```jsonc
+{
+  "delegation": { /* CawgDelegationCredential with the proof set */ },
+  "status_check": {
+    "statusListCredential": "https://did-tron.cognitive-proof.com/status/delegations-1",
+    "statusListIndex": "4821",
+    "checked_at": "2026-12-09T14:03:11Z",
+    "result": "active",
+    "checked_by": "did:web:did-tron.cognitive-proof.com"
+  }
+}
+```
+
+Verifier: the identity assertion (`cawg.x509.cose`) signer key = `delegation.credentialSubject.id`.
+The delegation proofs verify. The asset's use is within the scope. The current status is checked
+live. `status_check` is the signer's claim. Without a trusted timestamp, authority *at signing time*
+is reported as undetermined.
+
+## Appendix: later / not planned
+
+- **`ica` mode:** the requester as CAWG Identity Claims Aggregator from a VP. This suits wallets
+  without CAWG certs. It is deferred.
+- **`cawg.did.cose`:** not a CAWG `sig_type` and not planned.
+
+## Security considerations
+
+- **Replay:** single-use `challenge`, `expires_time`, authcrypt, and signing of `consent`, `grant`,
+  `revoke` and `withdraw`.
+- **Key binding:** `did:key` = cert key in every signed message. Otherwise a connection could relay
+  another person's signature or grant.
+- **Consent spoofing:** the requester supplies the thumbnail and summaries. The wallet shows the
+  verified requester domain, and `asset.sha256` allows cross-checking.
+- **Blind signing:** the wallet checks the structure of `to_be_signed` but not assertion contents.
+- **Delegation abuse:** exact domain/production, uses ⊆, at most one month, no onward delegation,
+  live revocation, and a per-asset `notice`.
+- **Custodial agent (flow 2):** the requester's agent key can sign as the principal within scope. Keep
+  it in KMS, authorize it via TRQP, and log every use.
+- **Privacy:** manifests are public. Consent private terms stay as a digest. Delegation scope and DIDs
+  are visible.
