@@ -8,6 +8,9 @@ license = "Apache-2.0 OR MIT"
 publish = false
 
 [workspace.dependencies]
+# consent-a-tron's consent credential library (sibling checkout), as PLAN.md
+# suggests until it is extracted into a shared crate.
+cawg-consent-test = { path = "../consent-a-tron" }
 anyhow = "1"
 c2pa = { version = "0.92.2", features = ["file_io"] }
 serde = { version = "1", features = ["derive"] }

@@ -26,6 +26,7 @@ async fn start() -> Server {
         tsa_url: None,
         session_ttl: Duration::from_secs(600),
         stub_wallet: true,
+        consent_root: root.clone(),
     };
     let app = api::app(&config).expect("run scripts/make-pki.sh first");
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -51,6 +52,10 @@ impl Server {
 
     async fn post_json(&self, path: &str) -> Value {
         self.http.post(format!("{}{path}", self.origin)).send().await.unwrap().error_for_status().unwrap().json().await.unwrap()
+    }
+
+    async fn post_with(&self, path: &str, body: Value) -> reqwest::Response {
+        self.http.post(format!("{}{path}", self.origin)).json(&body).send().await.unwrap()
     }
 
     async fn get_json(&self, path: &str) -> Value {
@@ -177,7 +182,11 @@ fn watch_statuses(server: &Server, session: &str) -> tokio::task::JoinHandle<Vec
 
 /// Requests a sign-off and runs `wallet` against the invitation.
 async fn run_signoff(server: &Server, session: &str, wallet: &SignoffWallet, approve: bool) -> anyhow::Result<Outcome> {
-    let view = server.post_json(&format!("/api/sessions/{session}/signoff")).await;
+    run_signoff_with(server, session, wallet, approve, serde_json::json!({})).await
+}
+
+async fn run_signoff_with(server: &Server, session: &str, wallet: &SignoffWallet, approve: bool, options: Value) -> anyhow::Result<Outcome> {
+    let view: Value = server.post_with(&format!("/api/sessions/{session}/signoff"), options).await.error_for_status().unwrap().json().await.unwrap();
     let client = WalletClient::new();
     let inviter = client.accept(view["invitation_url"].as_str().unwrap()).unwrap();
     let mut ws = client.connect_ws(&inviter).await.unwrap();
@@ -286,4 +295,104 @@ async fn wait_for_status(server: &Server, session: &str, status: &str) -> Value 
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     panic!("session never reached `{status}`");
+}
+
+// ---- Milestone 5: consent in flow 1 ----
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+fn editorial_consent(email: &str) -> Value {
+    serde_json::json!({ "consent": {
+        "template": "editorial-release",
+        "subject_email": email,
+        "public": { "territory": "GB", "permittedUses": ["editorial", "archival"] },
+        "private": { "fee": "750.00", "engagement": "Portrait session" }
+    }})
+}
+
+#[tokio::test]
+async fn consent_is_cosigned_and_verifies_with_consent_a_tron() {
+    let server = start().await;
+    let session = server.upload().await;
+    let mut wallet = participant_wallet();
+    wallet.check_consent_subject = true;
+    let outcome = run_signoff_with(&server, &session, &wallet, true, editorial_consent("Participant@Example.com")).await.unwrap();
+    assert!(matches!(outcome, Outcome::Signed(_)));
+
+    let signed = server.http.get(format!("{}/api/sessions/{session}/asset", server.origin)).send().await.unwrap().bytes().await.unwrap();
+    let report = cawg_consent_test::verify::verify_asset(&repo_root(), "image/jpeg", &signed, &Default::default()).unwrap();
+    let outcomes: Vec<(String, bool)> = report.credentials.iter().flat_map(|c| &c.outcomes).map(|o| (o.code.clone(), o.pass)).collect();
+    assert!(report.valid, "{outcomes:?}");
+    for code in ["schema_valid", "signature_valid", "binding_match", "participant_proof_present", "participant_match"] {
+        assert!(outcomes.contains(&(format!("cawg.consent.credential.{code}"), true)), "missing {code}: {outcomes:?}");
+    }
+    let credential = &report.credentials[0];
+    assert_eq!(credential.subject, "mailto:participant@example.com");
+    assert_eq!(credential.public_terms["territory"], "GB");
+    assert!(credential.issuer.starts_with("did:key:z6Mk"));
+
+    // The issuer did:key is the did:web's Ed25519 key.
+    let did = server.get_json("/.well-known/did.json").await;
+    assert_eq!(did["alsoKnownAs"][0], credential.issuer.as_str());
+
+    let view = server.get_json(&format!("/api/sessions/{session}")).await;
+    assert_eq!(view["inspection"]["validation_state"], "Trusted");
+    let identity = &view["inspection"]["identities"][0];
+    assert_eq!(identity["status"], "trusted", "{identity}");
+    assert!(identity["referenced"].as_array().unwrap().iter().any(|r| r == "cawg.consent"), "{identity}");
+    assert_eq!(view["consent"]["valid"], true);
+    assert_eq!(view["consent"]["template"], "Editorial photo release");
+    assert!(view["consent"]["agreement_text"].as_str().unwrap().contains("750.00 USD"));
+}
+
+#[tokio::test]
+async fn consent_with_tampered_terms_is_refused() {
+    let server = start().await;
+    let session = server.upload().await;
+    let mut wallet = participant_wallet();
+    wallet.tamper_consent = Some(|c| c["credentialSubject"]["consent"]["aiTraining"] = "allowed".into());
+    let err = run_signoff_with(&server, &session, &wallet, true, editorial_consent("participant@example.com")).await.unwrap_err();
+    assert!(format!("{err:#}").contains("cawg-signoff.consent-tampered"), "{err:#}");
+    let view = wait_for_status(&server, &session, "failed").await;
+    assert_eq!(view["signed"], false);
+}
+
+#[tokio::test]
+async fn consent_for_another_email_is_refused() {
+    // The wallet refuses consent that doesn't name its certificate's email…
+    let server = start().await;
+    let session = server.upload().await;
+    let err = run_signoff_with(&server, &session, &participant_wallet(), true, editorial_consent("someone@example.com")).await.unwrap_err();
+    assert!(format!("{err:#}").contains("someone@example.com"), "{err:#}");
+    let view = wait_for_status(&server, &session, "failed").await;
+    assert!(view["signoff"]["detail"].as_str().unwrap().contains("email-mismatch"), "{view}");
+
+    // …and so does did-com-o-tron when a wallet cosigns it anyway.
+    let session = server.upload().await;
+    let mut careless = participant_wallet();
+    careless.check_consent_subject = false;
+    let err = run_signoff_with(&server, &session, &careless, true, editorial_consent("someone@example.com")).await.unwrap_err();
+    assert!(format!("{err:#}").contains("cawg-signoff.email-mismatch"), "{err:#}");
+    wait_for_status(&server, &session, "failed").await;
+}
+
+#[tokio::test]
+async fn bad_consent_forms_are_rejected_up_front() {
+    let server = start().await;
+    let session = server.upload().await;
+    let path = format!("/api/sessions/{session}/signoff");
+    for consent in [
+        serde_json::json!({ "template": "no-such-template", "subject_email": "a@example.com" }),
+        serde_json::json!({ "template": "minimal", "subject_email": "not an email" }),
+        serde_json::json!({ "template": "editorial-release", "subject_email": "a@example.com", "public": { "aiTraining": "maybe" } }),
+        serde_json::json!({ "template": "editorial-release", "subject_email": "a@example.com", "valid_until": "2030-01-01" }),
+    ] {
+        let res = server.post_with(&path, serde_json::json!({ "consent": consent })).await;
+        assert_eq!(res.status(), 400, "{consent}");
+    }
+    let templates = server.get_json("/api/consent/templates").await;
+    let ids: Vec<&str> = templates["templates"].as_array().unwrap().iter().filter_map(|t| t["id"].as_str()).collect();
+    assert!(ids.contains(&"minimal") && ids.contains(&"editorial-release") && !ids.contains(&"creative-commons"), "{ids:?}");
 }

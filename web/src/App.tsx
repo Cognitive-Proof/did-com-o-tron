@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ConsentSummary } from "./Consent";
 import { Signoff } from "./Signoff";
 import { assetUrl, Config, getConfig, IdentitySummary, Inspection, Manifest, originalUrl, SessionView, sign, upload } from "./api";
 
@@ -82,6 +83,7 @@ export default function App() {
       {signed && (
         <section className="card">
           <Credentials inspection={signed.inspection} heading="Signed" />
+          {signed.consent && <ConsentSummary consent={signed.consent} />}
           <div className="actions">
             <a className="button" href={assetUrl(signed.session_id)} download>
               Download signed image ({formatBytes(signed.size)})

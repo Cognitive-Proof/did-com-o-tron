@@ -10,7 +10,7 @@
 use anyhow::{anyhow, bail, Result};
 use didcomm::Message;
 use ed25519_dalek::{Signer as _, SigningKey};
-use serde_json::json;
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use signer::sig_structure;
 
@@ -28,6 +28,10 @@ pub struct RequestView {
     pub body: RequestBody,
     /// (media type, bytes) of the thumbnail, if one was attached.
     pub thumbnail: Option<(String, Vec<u8>)>,
+    /// The consent credential to cosign (issuer proof applied), if any.
+    pub consent: Option<Value>,
+    /// The private agreement (`{ salt, agreement }`), if sent.
+    pub agreement: Option<Value>,
 }
 
 /// How an exchange ended.
@@ -51,6 +55,14 @@ impl<F: FnMut(&str)> Observer for F {
 pub struct SignoffWallet {
     key: SigningKey,
     chain: Vec<Vec<u8>>,
+    /// rfc822Name SANs of the leaf certificate.
+    emails: Vec<String>,
+    /// Refuse consent whose subject isn't this wallet's certificate email
+    /// (a real wallet always does; tests turn it off to probe the requester).
+    pub check_consent_subject: bool,
+    /// Test hook: changes the consent credential before cosigning, as a
+    /// broken or malicious wallet might.
+    pub tamper_consent: Option<fn(&mut Value)>,
     /// The CAWG root the wallet's cert chains to (DER), if known. When set,
     /// requests must list it in `x509.accepted_roots`.
     root: Option<Vec<u8>>,
@@ -61,7 +73,8 @@ impl SignoffWallet {
     /// `chain`: DER, leaf first; its leaf must certify `key`.
     pub fn new(key: SigningKey, chain: Vec<Vec<u8>>, root: Option<Vec<u8>>) -> Self {
         let did_key = keys::did_key(&key.verifying_key().to_bytes());
-        Self { key, chain, root, did_key }
+        let emails = chain.first().and_then(|leaf| signer::x509::leaf_info(leaf).ok()).map(|l| l.emails).unwrap_or_default();
+        Self { key, chain, emails, check_consent_subject: true, tamper_consent: None, root, did_key }
     }
 
     pub fn did_key(&self) -> &str {
@@ -89,6 +102,8 @@ impl SignoffWallet {
                         id: msg.id.clone(),
                         body: signoff::body(&msg)?,
                         thumbnail: signoff::base64_data(&msg, signoff::ATTACH_THUMB),
+                        consent: signoff::json_data(&msg, signoff::ATTACH_CONSENT),
+                        agreement: signoff::json_data(&msg, signoff::ATTACH_AGREEMENT),
                     };
                     if let Err((code, e)) = self.check_request(&msg, &view, session) {
                         self.problem(session, &msg, code, &e).await?;
@@ -102,7 +117,16 @@ impl SignoffWallet {
                     }
                     let consent = ConsentBody { challenge: view.body.challenge.clone(), signer_key: self.did_key.clone() };
                     let mut msg_out = reply(&msg, signoff::CONSENT, serde_json::to_value(consent)?);
-                    msg_out.attachments = Some(vec![signoff::x5c_attachment(&self.chain)]);
+                    let mut attachments = vec![signoff::x5c_attachment(&self.chain)];
+                    if let Some(mut credential) = view.consent.clone() {
+                        if let Some(tamper) = self.tamper_consent {
+                            tamper(&mut credential);
+                        }
+                        cawg_consent_test::add_proof(&mut credential, &self.key, &cawg_consent_test::now())?;
+                        attachments.push(signoff::json_attachment(signoff::ATTACH_CONSENT, signoff::MEDIA_TYPE_VC, credential));
+                        observer.on("consent credential cosigned");
+                    }
+                    msg_out.attachments = Some(attachments);
                     session.send_signed(&msg_out, &keys::did_key_kid(&self.did_key)?).await?;
                     observer.on(&format!("consent sent, signed by {}", self.did_key));
                     request = Some(view);
@@ -169,6 +193,38 @@ impl SignoffWallet {
         }
         if body.challenge.is_empty() {
             return Err((problem::INVALID_CHALLENGE, "no challenge".into()));
+        }
+        match (&body.consent, &view.consent) {
+            (None, None) => {}
+            (Some(_), Some(credential)) => self.check_consent(body, credential, view.agreement.as_ref())?,
+            _ => return Err((problem::CONSENT_TAMPERED, "`consent` and the consent attachment must come together".into())),
+        }
+        Ok(())
+    }
+
+    /// What a wallet checks before cosigning a consent credential.
+    fn check_consent(&self, body: &RequestBody, credential: &Value, agreement: Option<&Value>) -> std::result::Result<(), (&'static str, String)> {
+        let tampered = |e: String| (problem::CONSENT_TAMPERED, e);
+        let proofs = cawg_consent_test::verify_proofs(credential).map_err(|e| tampered(format!("{e:#}")))?;
+        let issuer = credential["issuer"].as_str().unwrap_or_default();
+        if proofs.is_empty() || !proofs.iter().all(|p| p.valid) || !proofs.iter().any(|p| cawg_consent_test::did_of_vm(&p.verification_method) == issuer) {
+            return Err(tampered("the consent credential has no valid issuer proof".into()));
+        }
+        let subject = credential["credentialSubject"]["id"].as_str().unwrap_or_default();
+        let mine = subject.strip_prefix("mailto:").is_some_and(|e| self.emails.iter().any(|m| m.eq_ignore_ascii_case(e)));
+        if self.check_consent_subject && !mine {
+            return Err((problem::EMAIL_MISMATCH, format!("the consent names {subject}, not this wallet's certificate ({})", self.emails.join(", "))));
+        }
+        if !body.assertions.iter().any(|a| a.label == cawg_consent_test::CONSENT_LABEL) {
+            return Err(tampered("consent is attached but `cawg.consent` is not announced".into()));
+        }
+        if let Some(revealed) = agreement {
+            let salt = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, revealed["salt"].as_str().unwrap_or_default())
+                .map_err(|e| tampered(format!("agreement salt: {e}")))?;
+            let digest = cawg_consent_test::private_terms_digest(&salt, &revealed["agreement"]).map_err(|e| tampered(format!("{e:#}")))?;
+            if credential["credentialSubject"]["privateTermsDigest"]["digest"] != digest.as_str() {
+                return Err(tampered("the private agreement does not match the credential's privateTermsDigest".into()));
+            }
         }
         Ok(())
     }

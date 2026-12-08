@@ -11,6 +11,7 @@ name = "test-agent"
 path = "src/bin/test-agent.rs"
 
 [dependencies]
+cawg-consent-test.workspace = true
 anyhow.workspace = true
 async-trait = "0.1"
 base64 = "0.22"

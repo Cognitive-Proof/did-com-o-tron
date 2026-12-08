@@ -177,8 +177,12 @@ did-com-o-tron hosts the status list.
 `did:key` is derived from the same Ed25519 key as its cert's SPKI. That ties the connection, the DID,
 the cert and the consent/participant proof to one key.
 
-**Issuer of the consent credential:** the producer. In v1, did-com-o-tron's `did:web` issues on the
-producer's behalf (it needs a TRQP `issue` grant). Later, A can connect their own wallet over the same
+**Issuer of the consent credential:** the producer. In v1, did-com-o-tron issues on the producer's
+behalf (it needs a TRQP `issue` grant). Decided in milestone 5: the issuer is did-com-o-tron's Ed25519
+service key as a **`did:key`**, because consent-a-tron's verifier resolves proofs by `did:key`. The
+`did:web` document lists that `did:key` in `alsoKnownAs`. Guild templates are issued under
+consent-a-tron's example governance framework with no status entry until status lists exist
+(milestone 8). Later, A can connect their own wallet over the same
 DIDComm protocol and sign as issuer, as in consent-a-tron.
 
 ---

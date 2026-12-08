@@ -283,7 +283,22 @@ impl Engine {
     /// against the CAWG root first, and its signature against its leaf key.
     /// Blocks while the wallet signs.
     pub fn sign_edit_with_identity(&self, format: &str, asset: &[u8], title: Option<&str>, identity: Option<IdentityRequest>) -> Result<Vec<u8>> {
-        let mut builder = self.edit_builder(format, asset, title)?;
+        self.sign_edit_with_assertions(format, asset, title, identity, &[])
+    }
+
+    /// As [`Engine::sign_edit_with_identity`], adding JSON assertions
+    /// (label, data) to the manifest, e.g. `cawg.consent`. To have the
+    /// identity assertion cover one, list its label in
+    /// [`IdentityRequest::referenced`].
+    pub fn sign_edit_with_assertions(
+        &self,
+        format: &str,
+        asset: &[u8],
+        title: Option<&str>,
+        identity: Option<IdentityRequest>,
+        assertions: &[(String, Value)],
+    ) -> Result<Vec<u8>> {
+        let mut builder = self.edit_builder(format, asset, title, assertions)?;
         let mut out = Cursor::new(Vec::new());
         match identity {
             None => {
@@ -318,10 +333,14 @@ impl Engine {
         Ok(out.into_inner())
     }
 
-    fn edit_builder(&self, format: &str, asset: &[u8], title: Option<&str>) -> Result<Builder> {
+    fn edit_builder(&self, format: &str, asset: &[u8], title: Option<&str>, assertions: &[(String, Value)]) -> Result<Builder> {
         let mut definition = json!({
             "claim_generator_info": [{ "name": GENERATOR, "version": env!("CARGO_PKG_VERSION") }],
         });
+        if !assertions.is_empty() {
+            definition["assertions"] =
+                assertions.iter().map(|(label, data)| json!({ "label": label, "kind": "Json", "created": true, "data": data })).collect();
+        }
         if let Some(title) = title {
             definition["title"] = json!(title);
         }

@@ -14,7 +14,8 @@
 //! mode (flow 1), holding the test PKI's participant certificate
 //! (`participant.key`, `participant.chain.pem`, `cawg-root.pem` in `--pki`,
 //! default `pki`). It approves the request (or declines with `--decline`),
-//! sends a signed `consent`, checks the `sign-request` and signs.
+//! sends a signed `consent` (cosigning the consent credential, if the
+//! request carries one), checks the `sign-request` and signs.
 
 use std::time::Duration;
 
@@ -66,6 +67,13 @@ async fn main() -> Result<()> {
                         println!("  covers      {}: {}", a.label, a.summary);
                     }
                     println!("  roles       {}", req.body.role.join(", "));
+                    if let Some(c) = &req.consent {
+                        println!("  consent     {} → {}", c["issuer"].as_str().unwrap_or("?"), c["credentialSubject"]["id"].as_str().unwrap_or("?"));
+                        println!("  terms       {}", c["credentialSubject"]["consent"]);
+                    }
+                    if let Some(text) = req.agreement.as_ref().and_then(|a| a["agreement"]["text"].as_str()) {
+                        println!("  agreement   {}", text.lines().find(|l| !l.trim().is_empty()).unwrap_or_default());
+                    }
                     println!("  → {}", if decline { "declining" } else { "approving" });
                     !decline
                 },

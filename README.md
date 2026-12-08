@@ -4,7 +4,7 @@ A C2PA signer that gets CAWG identity (and consent) assertions signed by people'
 DIDComm v2. See [PLAN.md](PLAN.md) for the design and milestones, and
 [docs/protocols/cawg-signoff-1.0.md](docs/protocols/cawg-signoff-1.0.md) for the protocol.
 
-**Status: milestone 4.** You can upload an image, see its Content Credentials, re-sign it as an
+**Status: milestone 5.** You can upload an image, see its Content Credentials, re-sign it as an
 edit by did-com-o-tron (the upload and any manifest it already had become the parent ingredient),
 and download the result. You can also add a CAWG identity assertion (`cawg.x509.cose`) signed by a
 **test wallet**, a local stand-in for the person's wallet. did-com-o-tron checks the wallet's
@@ -24,7 +24,22 @@ challenge, that the `did:key` is the certificate's key, and the chain to the CAW
 c2pa-rs asks for the identity signature mid-signing, which goes to the wallet as a `sign-request`.
 The wallet decodes it, checks it covers exactly what was announced plus the hard binding, and
 returns the `signature`. did-com-o-tron verifies it against the certificate, validates the result
-and sends an `ack`. The page follows each step live. Consent assertions come in milestone 5.
+and sends an `ack`. The page follows each step live.
+
+**Milestone 5** adds consent to flow 1. The request can carry a consent credential in
+consent-a-tron's model: one of its templates (in `templates/`), the person's email, and the public
+and private terms. did-com-o-tron issues it with its own proof. The credential is bound to the hash
+the signed image's C2PA hard binding will have, and the private terms appear only as a salted
+digest. The wallet checks the issuer proof, that the subject is its certificate's email, and the
+digest against the agreement it was sent, then cosigns. did-com-o-tron checks that only the
+participant proof was added, by the certificate's key, puts the credential in a `cawg.consent`
+assertion that the identity assertion references, and runs consent-a-tron's `verify_asset` on the
+result before accepting it.
+
+Consent uses consent-a-tron's library (`cawg-consent-test`) from a sibling checkout at
+`../consent-a-tron`, which must be present to build. The schemas and templates are copied into
+`schemas/` and `templates/`. Credentials from the guild templates can't be withdrawn yet: status
+lists come in milestone 8.
 
 ## Run locally
 
@@ -53,7 +68,7 @@ certificate (Pat Participant, `participant@example.com`), approves, and signs:
 cargo run -p didcomm_agent --bin test-agent -- '<invitation-url>' --sign
 ```
 
-Add `--decline` to decline instead, or `--pki DIR` for another PKI directory. Without `--sign` it
+If the request carries consent, the test agent cosigns it. Add `--decline` to decline instead, or `--pki DIR` for another PKI directory. Without `--sign` it
 only connects and pings: over HTTP, or over a WebSocket with `--ws` (`--listen SECS` prints what the
 server pushes).
 
@@ -71,7 +86,10 @@ refusing plaintext and a second wallet, and an end-to-end run against the real s
 the invitation, SSE status updates and both transports. The sign-off tests run flow 1 end to end
 against the real server (the result is Trusted, with the participant's identity assertion, and the
 SSE statuses arrive in order), plus a decline, a `consent` signed by a key that isn't the
-certificate's, and a certificate from outside the CAWG root.
+certificate's, and a certificate from outside the CAWG root. The consent tests check the signed
+asset with consent-a-tron's `verify_asset` (schema, both proofs, binding to the hard-binding hash,
+participant = identity signer), and that did-com-o-tron refuses consent with tampered terms or for
+an email that isn't the certificate's, and bad consent forms.
 
 ## Configuration
 
@@ -83,6 +101,7 @@ certificate's, and a certificate from outside the CAWG root.
 | `WEB_DIST` | `web/dist` | Built UI |
 | `TSA_URL` | unset | Optional RFC 3161 time-stamp authority for the claim signature |
 | `SESSION_TTL_SECS` | `3600` | Uploads are kept in memory only |
+| `CONSENT_ROOT` | `.` | Directory with `templates/` and `schemas/` for consent. Consent verification also reads `pki/` there unless `PKI_*` variables are set. |
 | `STUB_WALLET` | on | Set to `0` to turn off the test wallet. It is also off when `participant.*` is missing from the PKI. |
 
 The PKI is **test-only**. Its keys are git-ignored, and signed output is only trusted by validators
@@ -103,9 +122,10 @@ Identity-signed assets are not time-stamped yet, even when `TSA_URL` is set.
 server/crates/signer   C2PA pipeline (inspect, sign as edit, wallet-signed CAWG identity, X.509 checks)
 server/crates/didcomm_agent  did:peer:2, did:web, did:key, OOB 2.0, pack/unpack (+ signed), connections,
                        trust ping, CAWG Sign-off messages and the wallet side; test-agent binary
-server/crates/api      axum server: /api/sessions…, /signoff (flow 1 requester), /didcomm (+ /ws),
+server/crates/api      axum server: /api/sessions…, /signoff (flow 1 requester, consent), /didcomm (+ /ws),
                        /.well-known/did.json, serves web/dist
 web/                   Vite + React UI
 scripts/make-pki.sh    test PKI (claim signer, CAWG participant/agent certs, did:web service keys)
 fixtures/              test images
+schemas/, templates/   consent credential schemas and templates (from consent-a-tron)
 ```

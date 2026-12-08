@@ -115,13 +115,21 @@ parties later and bind a long-lived key to the connection.
   },
   "attachments": [
     { "id": "thumb",   "media_type": "image/jpeg",       "data": { "base64": "…" } },
-    { "id": "consent", "media_type": "application/vc",   "data": { "json": { /* consent VC */ } } }
+    { "id": "consent", "media_type": "application/vc",   "data": { "json": { /* consent VC */ } } },
+    // with consent: the private agreement, so the wallet can show it and check the digest
+    { "id": "agreement", "media_type": "application/json", "data": { "json": { "salt": "b64", "agreement": { } } } }
   ]
 }
 ```
 
 Rules:
 - `challenge` is fresh and single-use.
+- The **issuer** of the consent VC is the requester's Ed25519 key as a `did:key` (verifiers resolve
+  `eddsa-jcs-2022` proofs by `did:key`). The requester's `did:web` lists it in `alsoKnownAs`.
+- The `agreement` attachment carries the salt and private agreement behind `privateTermsDigest`.
+  The wallet MUST show the agreement and refuse if `SHA-256(salt ‖ JCS(agreement))` doesn't match.
+- In `direct` mode the wallet MUST refuse consent whose subject isn't `mailto:` its certificate's
+  email (`…email-mismatch`).
 - The **consent VC** follows consent-a-tron's schema (`https://cawg.io/consent/schemas/…`). It is
   bound to the asset's **expected C2PA hard-binding hash**, its subject is the principal (e.g.
   `mailto:`), and it already carries the issuer's `eddsa-jcs-2022` proof.

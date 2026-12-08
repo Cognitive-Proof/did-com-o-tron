@@ -25,6 +25,13 @@ pub const ALG_ED25519: &str = "Ed25519";
 /// Attachment ids used by the protocol.
 pub const ATTACH_THUMB: &str = "thumb";
 pub const ATTACH_X5C: &str = "x5c";
+/// The consent credential (issuer proof in `request`; plus the participant
+/// proof in `consent`).
+pub const ATTACH_CONSENT: &str = "consent";
+/// `{ salt, agreement }`: the private agreement, so the participant can
+/// check the credential's `privateTermsDigest`.
+pub const ATTACH_AGREEMENT: &str = "agreement";
+pub const MEDIA_TYPE_VC: &str = "application/vc";
 
 /// Problem codes (Report Problem 2.0).
 pub mod problem {
@@ -32,6 +39,8 @@ pub mod problem {
     pub const INVALID_CHALLENGE: &str = "e.p.msg.cawg-signoff.invalid-challenge";
     pub const UNTRUSTED_CERT: &str = "e.p.msg.cawg-signoff.untrusted-cert";
     pub const KEY_BINDING: &str = "e.p.msg.cawg-signoff.key-binding";
+    pub const EMAIL_MISMATCH: &str = "e.p.msg.cawg-signoff.email-mismatch";
+    pub const CONSENT_TAMPERED: &str = "e.p.msg.cawg-signoff.consent-tampered";
     pub const PAYLOAD_MISMATCH: &str = "e.p.msg.cawg-signoff.payload-mismatch";
     pub const UNSUPPORTED_MODE: &str = "e.p.msg.cawg-signoff.unsupported-mode";
     pub const TIMEOUT: &str = "e.p.msg.cawg-signoff.timeout";
@@ -57,6 +66,9 @@ pub struct RequestBody {
     #[serde(default)]
     pub role: Vec<String>,
     pub x509: X509Params,
+    /// `#consent` when a consent credential to cosign is attached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consent: Option<String>,
 }
 
 impl RequestBody {
@@ -149,6 +161,18 @@ pub fn base64_attachment(id: &str, media_type: &str, bytes: &[u8]) -> Attachment
 pub fn x5c_attachment(chain: &[Vec<u8>]) -> Attachment {
     let certs: Vec<String> = chain.iter().map(|c| STANDARD.encode(c)).collect();
     Attachment::json(serde_json::json!(certs)).id(ATTACH_X5C.into()).media_type("application/pkix-cert".into()).finalize()
+}
+
+/// A JSON attachment (e.g. the consent credential).
+pub fn json_attachment(id: &str, media_type: &str, value: Value) -> Attachment {
+    Attachment::json(value).id(id.into()).media_type(media_type.into()).finalize()
+}
+
+/// The value of a JSON attachment.
+pub fn json_data(msg: &Message, id: &str) -> Option<Value> {
+    let a = attachment(msg, id)?;
+    let AttachmentData::Json { value } = &a.data else { return None };
+    Some(value.json.clone())
 }
 
 fn attachment<'a>(msg: &'a Message, id: &str) -> Option<&'a Attachment> {

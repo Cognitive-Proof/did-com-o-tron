@@ -84,6 +84,10 @@ impl WebDid {
                 "https://w3id.org/security/suites/x25519-2020/v1"
             ],
             "id": self.did,
+            // The same Ed25519 key as a did:key: did-com-o-tron issues
+            // consent credentials under it, since verifiers resolve proofs
+            // by did:key.
+            "alsoKnownAs": [crate::keys::did_key(&self.keys.ed25519_public())],
             "verificationMethod": [
                 { "id": self.x25519_kid(), "type": "X25519KeyAgreementKey2020", "controller": self.did, "publicKeyMultibase": self.keys.x25519_multibase() },
                 { "id": self.ed25519_kid(), "type": "Ed25519VerificationKey2020", "controller": self.did, "publicKeyMultibase": self.keys.ed25519_multibase() }

@@ -4,7 +4,9 @@
 //! the DIDComm v2 agent: did:web document, `/didcomm` (HTTP and WebSocket),
 //! OOB invitations with a QR code, and live connection status over SSE.
 //! Milestone 4 runs flow 1 over DIDComm: CAWG Sign-off 1.0 `direct` mode
-//! ([`signoff`]).
+//! ([`signoff`]). Milestone 5 adds consent: a consent credential
+//! (consent-a-tron's model, [`consent`]) cosigned by the person and
+//! carried in `cawg.consent`, which the identity assertion references.
 //! Assets are held in memory only and expire after `SESSION_TTL_SECS`.
 
 use std::{
@@ -41,6 +43,7 @@ use tower_http::{
 };
 use uuid::Uuid;
 
+mod consent;
 mod signoff;
 
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024;
@@ -55,6 +58,7 @@ struct Session {
     active_manifest: Option<String>,
     signed: Option<Arc<Vec<u8>>>,
     signoff: Option<signoff::SignoffStatus>,
+    consent: Option<consent::ConsentView>,
 }
 
 #[derive(Clone)]
@@ -62,6 +66,11 @@ struct AppState {
     engine: Arc<Engine>,
     agent: Arc<Agent>,
     sessions: Arc<Mutex<HashMap<Uuid, Session>>>,
+    /// Consent templates (consent-a-tron's), from `<consent_root>/templates`.
+    templates: Arc<Vec<consent::Template>>,
+    /// Holds `schemas/` (and `pki/` unless `PKI_*` is set) for consent
+    /// verification.
+    consent_root: PathBuf,
     /// Test participant wallet (flow 1 offline, milestone 2). Present when
     /// the test PKI has `participant.*` and `STUB_WALLET` isn't `0`.
     stub_wallet: Option<Arc<StubKeys>>,
@@ -89,6 +98,8 @@ struct SessionView {
     connection: Option<ConnectionInfo>,
     /// Sign-off progress (flow 1 over DIDComm), once requested.
     signoff: Option<signoff::SignoffStatus>,
+    /// The consent credential requested with the sign-off, if any.
+    consent: Option<consent::ConsentView>,
     /// Whether `inspection` is of the signed asset.
     signed: bool,
 }
@@ -104,6 +115,8 @@ pub struct Config {
     pub tsa_url: Option<String>,
     pub session_ttl: Duration,
     pub stub_wallet: bool,
+    /// Directory with consent `templates/` and `schemas/` (consent-a-tron's).
+    pub consent_root: PathBuf,
 }
 
 impl Config {
@@ -118,6 +131,7 @@ impl Config {
             tsa_url: env("TSA_URL"),
             session_ttl: Duration::from_secs(env("SESSION_TTL_SECS").and_then(|s| s.parse().ok()).unwrap_or(3600)),
             stub_wallet: env("STUB_WALLET").as_deref() != Some("0"),
+            consent_root: env("CONSENT_ROOT").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".")),
         }
     }
 }
@@ -143,7 +157,16 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
     };
     let agent = Agent::new(&config.public_origin, service_keys);
     tracing::info!("service DID: {}", agent.web_did().did);
-    let state = AppState { engine: Arc::new(engine), agent: Arc::new(agent), sessions: Arc::default(), stub_wallet };
+    let templates = consent::load_templates(&config.consent_root.join("templates"))?;
+    tracing::info!("consent templates: {}", templates.iter().map(|t| t.id.as_str()).collect::<Vec<_>>().join(", "));
+    let state = AppState {
+        engine: Arc::new(engine),
+        agent: Arc::new(agent),
+        sessions: Arc::default(),
+        stub_wallet,
+        templates: Arc::new(templates),
+        consent_root: config.consent_root.clone(),
+    };
 
     // Evict expired sessions and their DIDComm connections.
     let (sessions, agent, ttl) = (state.sessions.clone(), state.agent.clone(), config.session_ttl);
@@ -174,6 +197,7 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
         .route("/api/sessions/{id}/asset", get(signed_asset))
         .route("/api/sessions/{id}/invitation", post(create_invitation))
         .route("/api/sessions/{id}/signoff", post(request_signoff))
+        .route("/api/consent/templates", get(consent_templates))
         .route("/api/sessions/{id}/events", get(events))
         .route("/.well-known/did.json", get(did_json))
         .route("/didcomm", post(didcomm_http))
@@ -222,27 +246,51 @@ async fn upload(State(state): State<AppState>, mut multipart: Multipart) -> Resu
         let active_manifest = inspection.active_manifest.clone();
         sessions.insert(
             id,
-            Session { created: Instant::now(), filename: filename.clone(), format, original: original.clone(), active_manifest, signed: None, signoff: None },
+            Session {
+                created: Instant::now(),
+                filename: filename.clone(),
+                format,
+                original: original.clone(),
+                active_manifest,
+                signed: None,
+                signoff: None,
+                consent: None,
+            },
         );
     }
     Ok((
         StatusCode::CREATED,
-        Json(SessionView { session_id: id, filename, format, size: original.len(), inspection, connection: None, signoff: None, signed: false }),
+        Json(SessionView {
+            session_id: id,
+            filename,
+            format,
+            size: original.len(),
+            inspection,
+            connection: None,
+            signoff: None,
+            consent: None,
+            signed: false,
+        }),
     ))
 }
 
 /// `GET /api/sessions/{id}` — the session's current asset (signed if available).
 async fn session(State(state): State<AppState>, Path(id): Path<Uuid>) -> Result<Json<SessionView>, ApiError> {
-    let (filename, format, data, signed, signoff) = {
+    let (filename, format, data, signed, signoff, consent) = {
         let sessions = state.sessions.lock().unwrap();
         let s = sessions.get(&id).ok_or_else(ApiError::not_found)?;
-        (s.filename.clone(), s.format, s.signed.clone().unwrap_or_else(|| s.original.clone()), s.signed.is_some(), s.signoff.clone())
+        (s.filename.clone(), s.format, s.signed.clone().unwrap_or_else(|| s.original.clone()), s.signed.is_some(), s.signoff.clone(), s.consent.clone())
     };
     let engine = state.engine.clone();
     let d = data.clone();
     let inspection = tokio::task::spawn_blocking(move || engine.inspect(format, &d)).await??;
     let connection = state.agent.connection(&id.to_string());
-    Ok(Json(SessionView { session_id: id, filename, format, size: data.len(), inspection, connection, signoff, signed }))
+    Ok(Json(SessionView { session_id: id, filename, format, size: data.len(), inspection, connection, signoff, consent, signed }))
+}
+
+/// `GET /api/consent/templates` — consent templates the person can be asked to cosign.
+async fn consent_templates(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(json!({ "templates": *state.templates }))
 }
 
 /// `GET /api/config` — what this deployment offers.
@@ -285,8 +333,8 @@ async fn sign(State(state): State<AppState>, Path(id): Path<Uuid>, options: Opti
         s.signed = Some(Arc::new(signed));
     }
     let connection = state.agent.connection(&id.to_string());
-    let signoff = state.sessions.lock().unwrap().get(&id).and_then(|s| s.signoff.clone());
-    Ok(Json(SessionView { session_id: id, filename, format, size, inspection, connection, signoff, signed: true }))
+    let (signoff, consent) = state.sessions.lock().unwrap().get(&id).map(|s| (s.signoff.clone(), s.consent.clone())).unwrap_or_default();
+    Ok(Json(SessionView { session_id: id, filename, format, size, inspection, connection, signoff, consent, signed: true }))
 }
 
 /// `GET /api/sessions/{id}/original` — the uploaded bytes (for preview).
@@ -334,11 +382,30 @@ async fn request_signoff(
 ) -> Result<Json<InvitationView>, ApiError> {
     let options = options.map(|Json(o)| o).unwrap_or_default();
     options.validate().map_err(ApiError::bad_request)?;
-    if !state.sessions.lock().unwrap().contains_key(&id) {
-        return Err(ApiError::not_found());
+    let (format, original) = {
+        let sessions = state.sessions.lock().unwrap();
+        let s = sessions.get(&id).ok_or_else(ApiError::not_found)?;
+        (s.format, s.original.clone())
+    };
+    // Issue the consent credential (did-com-o-tron's proof) up front, so
+    // bad terms are reported now rather than after the wallet connects.
+    let issued = match options.consent.clone() {
+        None => None,
+        Some(form) => {
+            let templates = state.templates.clone();
+            let key = state.agent.web_did().keys.ed25519.clone();
+            let producer = format!("did-com-o-tron ({})", state.agent.web_did().did);
+            let issued = tokio::task::spawn_blocking(move || consent::issue(&templates, &form, format, &original, &key, &producer))
+                .await?
+                .map_err(|e| ApiError::bad_request(format!("consent: {e:#}")))?;
+            Some(issued)
+        }
+    };
+    if let Some(s) = state.sessions.lock().unwrap().get_mut(&id) {
+        s.consent = issued.as_ref().map(consent::ConsentView::new);
     }
     let view = new_invitation(&state, id)?;
-    signoff::spawn(state.clone(), id, view.our_did.clone(), options);
+    signoff::spawn(state.clone(), id, view.our_did.clone(), options, issued);
     Ok(Json(view))
 }
 

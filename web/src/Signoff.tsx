@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { ConsentFields } from "./Consent";
 import {
   AgentEventView,
   ConnectionInfo,
+  ConsentForm,
   getSession,
   InvitationView,
   requestSignoff,
@@ -28,6 +30,7 @@ const STEPS: { key: SignoffState; label: string }[] = [
 export function Signoff({ session, onSigned }: { session: SessionView; onSigned: (s: SessionView) => void }) {
   const sessionId = session.session_id;
   const [purpose, setPurpose] = useState("");
+  const [consent, setConsent] = useState<ConsentForm | null>(null);
   const [invitation, setInvitation] = useState<InvitationView | null>(null);
   const [connection, setConnection] = useState<ConnectionInfo | null>(null);
   const [signoff, setSignoff] = useState<SignoffStatus | null>(null);
@@ -62,7 +65,7 @@ export function Signoff({ session, onSigned }: { session: SessionView; onSigned:
     setLog([]);
     setSignoff(null);
     try {
-      const inv = await requestSignoff(sessionId, { purpose: purpose.trim() || undefined });
+      const inv = await requestSignoff(sessionId, { purpose: purpose.trim() || undefined, consent: consent ?? undefined });
       setInvitation(inv);
       setConnection(inv.connection);
     } catch (e) {
@@ -93,6 +96,7 @@ export function Signoff({ session, onSigned }: { session: SessionView; onSigned:
             <span>What they are confirming</span>
             <input value={purpose} maxLength={500} onChange={(e) => setPurpose(e.target.value)} />
           </label>
+          <ConsentFields onChange={setConsent} />
           <div className="actions">
             <button onClick={onRequest}>Create invitation</button>
           </div>

@@ -36,7 +36,10 @@ use signer::{wallet::Wallet, IdentityRequest};
 use tokio::sync::{broadcast, mpsc};
 use uuid::Uuid;
 
-use crate::AppState;
+use crate::{
+    consent::{self, ConsentForm, ConsentView, Issued},
+    AppState,
+};
 
 /// How long a wallet has to connect after the invitation is created.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15 * 60);
@@ -49,11 +52,21 @@ const MAX_THUMBNAIL_BYTES: usize = 256 * 1024;
 /// Why a message was refused: (problem code, explanation).
 type Refusal = (&'static str, String);
 
+/// What a verified `consent` gives the requester.
+struct Consented {
+    chain: Vec<Vec<u8>>,
+    signer: SignerView,
+    /// The consent credential with both proofs, when consent was requested.
+    cosigned: Option<serde_json::Value>,
+}
+
 /// Options for a sign-off request (`POST /api/sessions/{id}/signoff`).
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct SignoffOptions {
     pub purpose: Option<String>,
     pub roles: Option<Vec<String>>,
+    /// Consent for the person to cosign; it goes into `cawg.consent`.
+    pub consent: Option<ConsentForm>,
 }
 
 /// A session's sign-off progress, as the UI sees it.
@@ -90,11 +103,11 @@ impl SignoffOptions {
 
 /// Starts the requester side for a new invitation. Subscribes to agent
 /// events before returning, so a wallet that connects at once isn't missed.
-pub fn spawn(state: AppState, session: Uuid, our_did: String, options: SignoffOptions) {
+pub fn spawn(state: AppState, session: Uuid, our_did: String, options: SignoffOptions, issued: Option<Issued>) {
     let events = state.agent.subscribe();
     set_status(&state, session, "waiting", Some("waiting for the wallet to connect".into()), None);
     tokio::spawn(async move {
-        let exchange = Exchange { state: state.clone(), session, our_did, options };
+        let exchange = Exchange { state: state.clone(), session, our_did, options, issued };
         if let Err(e) = exchange.run(events).await {
             tracing::warn!(%session, "sign-off failed: {e:#}");
             set_status(&state, session, "failed", Some(format!("{e:#}")), None);
@@ -107,6 +120,8 @@ struct Exchange {
     session: Uuid,
     our_did: String,
     options: SignoffOptions,
+    /// The consent credential with did-com-o-tron's issuer proof, if any.
+    issued: Option<Issued>,
 }
 
 impl Exchange {
@@ -126,10 +141,13 @@ impl Exchange {
         };
         let data = original.clone();
         let thumbnail = tokio::task::spawn_blocking(move || thumbnail(&data)).await?;
-        let announced = vec![AssertionSummary {
+        let mut announced = vec![AssertionSummary {
             label: "c2pa.actions.v2".into(),
             summary: "Opened and signed off by did-com-o-tron (edit of the uploaded image)".into(),
         }];
+        if let Some(issued) = &self.issued {
+            announced.push(AssertionSummary { label: consent::CONSENT_LABEL.into(), summary: consent::summary(issued) });
+        }
         let roles = self.options.roles.clone().unwrap_or_else(|| vec!["cawg.creator".into()]);
         let mut challenge = [0u8; 32];
         rand_core::OsRng.fill_bytes(&mut challenge);
@@ -150,21 +168,30 @@ impl Exchange {
             assertions: announced.clone(),
             role: roles.clone(),
             x509: X509Params { accepted_roots: vec![signoff::b64url(&Sha256::digest(&root))], alg: vec![signoff::ALG_ED25519.into()] },
+            consent: self.issued.as_ref().map(|_| format!("#{}", signoff::ATTACH_CONSENT)),
         };
         let connection = agent.connection_by_did(&self.our_did).context("connection gone")?;
         let mut request = Message::build(new_id(), signoff::REQUEST.into(), serde_json::to_value(&body)?)
             .pthid(connection.invitation_id.clone())
             .expires_time(now() + REQUEST_TTL.as_secs())
             .finalize();
+        let mut attachments = Vec::new();
         if let Some(thumb) = &thumbnail {
-            request.attachments = Some(vec![signoff::base64_attachment(signoff::ATTACH_THUMB, "image/jpeg", thumb)]);
+            attachments.push(signoff::base64_attachment(signoff::ATTACH_THUMB, "image/jpeg", thumb));
+        }
+        if let Some(issued) = &self.issued {
+            attachments.push(signoff::json_attachment(signoff::ATTACH_CONSENT, signoff::MEDIA_TYPE_VC, issued.credential.clone()));
+            attachments.push(signoff::json_attachment(signoff::ATTACH_AGREEMENT, "application/json", issued.private_agreement.clone()));
+        }
+        if !attachments.is_empty() {
+            request.attachments = Some(attachments);
         }
         let request_id = agent.send_on(&self.our_did, request).await?;
         self.status("requested", Some("waiting for the person to approve in their wallet".into()), None);
 
         // consent (or decline / problem report)
         let deadline = Instant::now() + REQUEST_TTL;
-        let (chain, signer) = loop {
+        let Consented { chain, signer, cosigned } = loop {
             let Some(inbound) = recv_until(&mut inbox, deadline).await? else { return Ok(None) };
             let msg = &inbound.message;
             match msg.type_.as_str() {
@@ -203,14 +230,25 @@ impl Exchange {
             },
         });
         let identity = IdentityRequest { wallet: wallet.clone(), referenced: announced.iter().map(|a| a.label.clone()).collect(), roles };
+        let assertions: Vec<(String, serde_json::Value)> =
+            cosigned.iter().map(|c| (consent::CONSENT_LABEL.to_string(), json!({ "credentials": [c] }))).collect();
         let engine = self.state.engine.clone();
+        let consent_root = self.state.consent_root.clone();
+        let with_consent = cosigned.is_some();
         let result = tokio::task::spawn_blocking(move || -> Result<_> {
-            let signed = engine.sign_edit_with_identity(format, &original, Some(&filename), Some(identity))?;
+            let signed = engine.sign_edit_with_assertions(format, &original, Some(&filename), Some(identity), &assertions)?;
             let inspection = engine.inspect(format, &signed)?;
-            Ok((signed, inspection))
+            // consent-a-tron's verifier, offline: schema, proof set, binding
+            // to the hard-binding hash, participant = identity signer.
+            let report = if with_consent {
+                Some(cawg_consent_test::verify::verify_asset(&consent_root, format, &signed, &Default::default()).context("consent verification")?)
+            } else {
+                None
+            };
+            Ok((signed, inspection, report))
         })
         .await?;
-        let (signed, inspection) = match result {
+        let (signed, inspection, report) = match result {
             Ok(ok) => ok,
             Err(e) => {
                 self.problem(&request_id, problem::SIGNING_FAILED, &format!("{e:#}")).await;
@@ -224,6 +262,21 @@ impl Exchange {
             let e = "the signed asset did not validate";
             self.problem(&request_id, problem::SIGNING_FAILED, e).await;
             bail!(e);
+        }
+        if let Some(report) = &report {
+            let view = ConsentView::verified(report);
+            let valid = report.valid;
+            if let Some(s) = self.state.sessions.lock().unwrap().get_mut(&self.session) {
+                if let Some(c) = &mut s.consent {
+                    c.verification = view;
+                    c.valid = Some(valid);
+                }
+            }
+            if !valid {
+                let e = "the consent credential did not verify in the signed asset";
+                self.problem(&request_id, problem::SIGNING_FAILED, e).await;
+                bail!(e);
+            }
         }
         let asset_sha256 = signoff::b64url(&Sha256::digest(&signed));
         let manifest_label = inspection.active_manifest.clone();
@@ -261,7 +314,7 @@ impl Exchange {
     }
 
     /// Checks a `consent`: challenge, key binding, certificate chain.
-    fn check_consent(&self, inbound: &Inbound, challenge: &str) -> std::result::Result<(Vec<Vec<u8>>, SignerView), Refusal> {
+    fn check_consent(&self, inbound: &Inbound, challenge: &str) -> std::result::Result<Consented, Refusal> {
         let msg = &inbound.message;
         let body: ConsentBody = signoff::body(msg).map_err(|e| (problem::KEY_BINDING, format!("{e:#}")))?;
         if body.challenge != challenge {
@@ -277,7 +330,15 @@ impl Exchange {
         if leaf.ed25519_key != key {
             return Err((problem::KEY_BINDING, "signer_key is not the certificate's key".into()));
         }
-        Ok((chain, SignerView { common_name: leaf.common_name, emails: leaf.emails, did_key: body.signer_key }))
+        let cosigned = match &self.issued {
+            None => None,
+            Some(issued) => {
+                let returned = signoff::json_data(msg, signoff::ATTACH_CONSENT)
+                    .ok_or((problem::CONSENT_TAMPERED, "the consent credential was not returned".to_string()))?;
+                Some(consent::check_cosigned(&issued.credential, &returned, &body.signer_key, &leaf.emails)?)
+            }
+        };
+        Ok(Consented { chain, signer: SignerView { common_name: leaf.common_name, emails: leaf.emails, did_key: body.signer_key }, cosigned })
     }
 
     async fn problem(&self, request_id: &str, code: &str, comment: &str) {

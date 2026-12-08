@@ -42,8 +42,52 @@ export interface SessionView {
   inspection: Inspection;
   connection: ConnectionInfo | null;
   signoff: SignoffStatus | null;
+  consent: ConsentView | null;
   /** Whether `inspection` is of the signed asset. */
   signed: boolean;
+}
+
+export interface ConsentView {
+  template: string;
+  subject: string;
+  credential_id: string;
+  public_terms: Record<string, string | string[]> | null;
+  valid_from: string;
+  valid_until: string | null;
+  agreement_text: string;
+  verification: { code: string; pass: boolean; explanation: string }[];
+  valid: boolean | null;
+}
+
+export interface TemplateField {
+  name: string;
+  label: string;
+  type: "text" | "select" | "multiselect" | string;
+  options: string[];
+  default: string | string[] | null;
+}
+
+export interface ConsentTemplate {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  public: TemplateField[];
+  private: TemplateField[];
+  expiry: boolean;
+  credentialType?: string;
+}
+
+export interface ConsentForm {
+  template: string;
+  subject_email: string;
+  public: Record<string, string | string[]>;
+  private: Record<string, string | string[]>;
+  valid_until?: string;
+}
+
+export async function getTemplates(): Promise<ConsentTemplate[]> {
+  return (await call<{ templates: ConsentTemplate[] }>("/api/consent/templates")).templates;
 }
 
 export type SignoffState = "waiting" | "requested" | "consented" | "signing" | "signed" | "declined" | "failed";
@@ -86,7 +130,10 @@ export interface ConnectionUpdate {
 }
 
 /** Flow 1 over DIDComm: an invitation, then a CAWG Sign-off request once the wallet connects. */
-export function requestSignoff(sessionId: string, options: { purpose?: string; roles?: string[] } = {}): Promise<InvitationView> {
+export function requestSignoff(
+  sessionId: string,
+  options: { purpose?: string; roles?: string[]; consent?: ConsentForm } = {},
+): Promise<InvitationView> {
   return call(`/api/sessions/${sessionId}/signoff`, {
     method: "POST",
     headers: { "content-type": "application/json" },
