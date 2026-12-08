@@ -3,6 +3,7 @@
 //! ```text
 //! cargo run -p didcomm_agent --bin test-agent -- '<invitation-url>' [--ws] [--listen SECS]
 //! cargo run -p didcomm_agent --bin test-agent -- '<invitation-url>' --sign [--pki DIR] [--decline]
+//!         [--listen SECS] [--revoke-after SECS]
 //! ```
 //!
 //! By default it accepts the invitation, sends a trust ping (over HTTP with
@@ -16,13 +17,18 @@
 //! default `pki`). It approves the request (or declines with `--decline`),
 //! sends a signed `consent` (cosigning the consent credential, if the
 //! request carries one), checks the `sign-request` and signs.
+//!
+//! The same `--sign` answers a `delegate` request (flow 2) with a `grant`.
+//! It then stays connected (for `--listen` seconds, default until closed),
+//! printing each `notice` of an asset signed under the grant, and with
+//! `--revoke-after N` revokes the grant itself after N seconds.
 
 use std::time::Duration;
 
 use anyhow::{bail, Context as _, Result};
 use didcomm_agent::{
     client::WalletClient,
-    signoff_wallet::{Outcome, SignoffWallet},
+    signoff_wallet::{GrantEvent, Outcome, SignoffWallet},
 };
 use ed25519_dalek::{pkcs8::DecodePrivateKey, SigningKey};
 
@@ -61,7 +67,14 @@ async fn main() -> Result<()> {
                 |req| {
                     println!("request:      {}", req.body.purpose);
                     println!("  from        {}", req.body.requester_did);
-                    println!("  asset       {} {} (sha256 {})", req.body.asset.title.as_deref().unwrap_or("?"), req.body.asset.format, req.body.asset.sha256);
+                    if let Some(asset) = &req.body.asset {
+                        println!("  asset       {} {} (sha256 {})", asset.title.as_deref().unwrap_or("?"), asset.format, asset.sha256);
+                    }
+                    if let Some(d) = &req.body.delegation {
+                        println!("  delegate to {}", d.agent);
+                        println!("  scope       {} / {} / uses {}", d.scope.domain, d.scope.production, d.scope.uses.join(", "));
+                        println!("  window      {} → {}", d.valid_from, d.valid_until);
+                    }
                     println!("  thumbnail   {}", req.thumbnail.as_ref().map_or("none".into(), |(t, b)| format!("{t}, {} bytes", b.len())));
                     for a in &req.body.assertions {
                         println!("  covers      {}: {}", a.label, a.summary);
@@ -87,6 +100,40 @@ async fn main() -> Result<()> {
                 ack.asset_sha256.unwrap_or_default()
             ),
             Outcome::Declined => println!("declined"),
+            Outcome::Granted { grant_id, credential } => {
+                println!("granted:      {grant_id} (valid until {})", credential["validUntil"].as_str().unwrap_or("?"));
+                let revoke_after = value("--revoke-after").and_then(|s| s.parse::<u64>().ok()).map(Duration::from_secs);
+                let started = tokio::time::Instant::now();
+                let end = listen.map(|s| started + Duration::from_secs(s));
+                let mut revoked = false;
+                loop {
+                    let revoke_at = revoke_after.filter(|_| !revoked).map(|d| started + d);
+                    let wake = [end, revoke_at].into_iter().flatten().min();
+                    let next = async {
+                        match wake {
+                            Some(t) => tokio::time::timeout_at(t, signoff.next_event(&mut session)).await.ok(),
+                            None => Some(signoff.next_event(&mut session).await),
+                        }
+                    };
+                    match next.await {
+                        Some(Ok(GrantEvent::Notice(n))) => println!("notice:       signed {} (sha256 {}) at {}", n.manifest_label, n.asset_sha256, n.signed_at),
+                        Some(Ok(GrantEvent::Revoked(r))) => {
+                            println!("revoked by did-com-o-tron: {}", r.reason.unwrap_or_default());
+                            break;
+                        }
+                        Some(Err(e)) => {
+                            println!("closed: {e}");
+                            break;
+                        }
+                        None if revoke_at.is_some_and(|t| tokio::time::Instant::now() >= t) => {
+                            signoff.revoke(&mut session, &grant_id, Some("revoked from the test wallet")).await?;
+                            println!("revoked:      {grant_id}");
+                            revoked = true;
+                        }
+                        None => break,
+                    }
+                }
+            }
         }
     } else if flag("--ws") {
         let mut session = wallet.connect_ws(&inviter).await?;

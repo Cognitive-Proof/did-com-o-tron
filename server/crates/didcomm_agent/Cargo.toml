@@ -16,6 +16,7 @@ anyhow.workspace = true
 async-trait = "0.1"
 base64 = "0.22"
 bs58 = "0.5"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # `uniffi` only switches the resolver traits to Send + Sync, which axum needs.
 didcomm = { version = "0.4.1", features = ["uniffi"] }
 ed25519-dalek = { version = "2", features = ["pkcs8", "pem", "rand_core"] }

@@ -6,3 +6,5 @@ node_modules/
 .env
 .DS_Store
 /.claude/launch.json
+# Grants, status list and signing log (DATA_DIR)
+/data

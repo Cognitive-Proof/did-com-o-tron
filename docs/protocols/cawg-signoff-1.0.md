@@ -102,7 +102,7 @@ parties later and bind a long-lived key to the connection.
 
     // delegate: what is being granted; delegated: what the agent must hold
     "delegation": {
-      "agent": "did:web:did-tron.cognitive-proof.com#agent-1",   // delegate only; or a remote did:key
+      "agent": "did:key:z6Mk…agent",       // delegate only: the agent certificate's key
       "principal": "mailto:b@example.com",                        // delegated only: whose grant
       "scope": {
         "domain": "asset",                 // or "identity"
@@ -110,7 +110,11 @@ parties later and bind a long-lived key to the connection.
         "uses": ["sign-off.photography", "consent.editorial"]
       },
       "valid_from": "2026-12-08T00:00:00Z",                       // delegate only
-      "valid_until": "2027-01-08T00:00:00Z"                       // ≤ 1 calendar month
+      "valid_until": "2027-01-08T00:00:00Z",                      // ≤ 31 days
+      "status": {                                                  // delegate only: assigned entry
+        "statusListCredential": "https://did-tron.cognitive-proof.com/status/delegations-1",
+        "statusListIndex": "4821"
+      }
     }
   },
   "attachments": [
@@ -204,12 +208,13 @@ the principal's `did:key`:
   "validFrom": "2026-12-08T00:00:00Z",
   "validUntil": "2027-01-08T00:00:00Z",
   "credentialSubject": {
-    "id": "did:web:did-tron.cognitive-proof.com#agent-1",   // the agent
+    "id": "did:key:z6Mk…agent",                             // the agent certificate's key
     "principal": "mailto:b@example.com",                    // must match the principal's cert email
     "scope": { "domain": "asset", "production": "urn:…", "uses": ["…"] },
     "onwardDelegation": false
   },
   "credentialStatus": {
+    "id": "https://did-tron.cognitive-proof.com/status/delegations-1#4821",
     "type": "BitstringStatusListEntry", "statusPurpose": "revocation",
     "statusListCredential": "https://did-tron.cognitive-proof.com/status/delegations-1",
     "statusListIndex": "4821"
@@ -221,10 +226,17 @@ the principal's `did:key`:
 The `grant` message also carries the principal's `x5c` (same key-binding rule as `consent`), so the
 grant can be tied to a verified identity.
 
-The requester checks the proof, the exact scope and window it asked for, the challenge, and the key
-binding. It then adds the **agent's proof** (proof set). For a remote agent (flow 3), the agent adds
+The credential is fully determined by the `delegate` request: the wallet fills in only `id` (a fresh
+`urn:uuid`), `issuer` (its `did:key`), `principal` (`mailto:` its certificate's email) and the
+`evidence` (the request id and challenge). The wallet MUST refuse (`…delegation-invalid`) a request
+whose window is longer than 31 days or already over, whose scope is malformed, or that carries an
+`asset` or `consent`.
+
+The requester checks the proof, that the credential is exactly the one it asked for (scope, window,
+agent, status entry, evidence), the challenge, the key binding and the principal's email. It then adds the **agent's proof** (proof set). For a remote agent (flow 3), the agent adds
 its proof in its first `delegated` exchange, or the requester relays the VC to it. The status list is
-hosted by the requester. Only `ack` returns the countersigned VC.
+hosted by the requester as a `BitstringStatusListCredential` signed by its `did:key`. Only `ack`
+returns the countersigned VC.
 
 ### `notice` (requester → principal)
 `type: …/notice`. Body: `{ "grant_id", "asset_sha256", "manifest_label", "signed_at", "agent" }`.
@@ -232,8 +244,11 @@ Sent for every asset signed under a grant, so the principal can audit and revoke
 informational and needs no reply.
 
 ### `revoke` (*signed*; either party)
-`type: …/revoke`. Body: `{ "grant_id", "reason"? }`. The requester sets the status bit and keeps the
-signed message. Assets already signed are not withdrawn.
+`type: …/revoke`. Body: `{ "grant_id", "reason"? }`. From the principal it MUST be signed by the
+grant's issuer `did:key` (else `…key-binding`); the requester sets the status bit, keeps the signed
+message and replies `ack` (`status: "revoked"`). From the requester it tells the principal the grant
+was revoked on its side (the status bit is already set) and needs no reply. Assets already signed
+are not withdrawn.
 
 ### `withdraw` (*signed*; either party)
 `type: …/withdraw`. Body: `{ "consent_id", "reason"? }`. Withdraws a consent credential by setting
@@ -244,8 +259,9 @@ An agent may withdraw only if its scope includes `consent.withdraw`.
 `type: …/decline`. Body: `{ "reason"? }`.
 
 ### `ack`
-`type: …/ack`. Body: `{ "status": "signed" | "granted", "manifest_label"?, "asset_sha256"? }`. For
-`granted`, the attachment is the countersigned delegation VC.
+`type: …/ack`. Body: `{ "status": "signed" | "granted" | "revoked", "grant_id"?, "manifest_label"?,
+"asset_sha256"? }`. For `granted`, `grant_id` is the credential `id` and the `delegation` attachment
+is the countersigned delegation VC.
 
 ### Errors (Report Problem 2.0)
 `e.p.msg.cawg-signoff.expired`, `…invalid-challenge`, `…untrusted-cert`, `…key-binding`,
@@ -263,12 +279,13 @@ An agent may withdraw only if its scope includes `consent.withdraw`.
     "checked_at": "2026-12-09T14:03:11Z",
     "result": "active",
     "checked_by": "did:web:did-tron.cognitive-proof.com"
-  }
+  },
+  "use": { "domain": "identity", "production": "urn:…", "uses": ["editorial"] }  // what this asset is for
 }
 ```
 
 Verifier: the identity assertion (`cawg.x509.cose`) signer key = `delegation.credentialSubject.id`.
-The delegation proofs verify. The asset's use is within the scope. The current status is checked
+The delegation proofs verify (principal, then agent). `use` is within the scope. The current status is checked
 live. `status_check` is the signer's claim. Without a trusted timestamp, authority *at signing time*
 is reported as undetermined.
 

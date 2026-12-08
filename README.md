@@ -4,7 +4,7 @@ A C2PA signer that gets CAWG identity (and consent) assertions signed by people'
 DIDComm v2. See [PLAN.md](PLAN.md) for the design and milestones, and
 [docs/protocols/cawg-signoff-1.0.md](docs/protocols/cawg-signoff-1.0.md) for the protocol.
 
-**Status: milestone 5.** You can upload an image, see its Content Credentials, re-sign it as an
+**Status: milestone 6.** You can upload an image, see its Content Credentials, re-sign it as an
 edit by did-com-o-tron (the upload and any manifest it already had become the parent ingredient),
 and download the result. You can also add a CAWG identity assertion (`cawg.x509.cose`) signed by a
 **test wallet**, a local stand-in for the person's wallet. did-com-o-tron checks the wallet's
@@ -38,8 +38,23 @@ result before accepting it.
 
 Consent uses consent-a-tron's library (`cawg-consent-test`) from a sibling checkout at
 `../consent-a-tron`, which must be present to build. The schemas and templates are copied into
-`schemas/` and `templates/`. Credentials from the guild templates can't be withdrawn yet: status
-lists come in milestone 8.
+`schemas/` and `templates/`. Consent credentials from the guild templates can't be withdrawn yet
+(no consent status list).
+
+**Milestone 6** adds flow 2: the person delegates to did-com-o-tron, which then signs many images
+for them. Under **Delegations**, pick a production (a URI), the allowed uses and up to 31 days, and
+create an invitation. The person's wallet gets a `delegate` request and answers with a signed
+`grant`: a `CawgDelegationCredential` it issues from its `did:key` to did-com-o-tron's agent
+certificate key, with a revocation entry in did-com-o-tron's status list. did-com-o-tron checks the
+credential is exactly what it asked for, the key binding and the certificate email, adds the
+agent's proof and returns it in `ack`. After that, **Sign under a delegation** signs an upload with
+no one in the loop: did-com-o-tron checks the grant's window, its status bit and that the
+production and uses are in scope, then signs the identity assertion with its agent certificate,
+covering a `cawg.delegation` assertion (the credential, the status check and the use). Each signed
+image is logged and the person's wallet gets a `notice`, straight away if it is connected or when it
+next connects. Either side can revoke: from the page, or with a `revoke` the wallet signs. The status
+list is served at `/status/delegations-1`. Grants and the signing log are kept in
+`$DATA_DIR/grants.json` (Firestore once deployed).
 
 ## Run locally
 
@@ -68,7 +83,10 @@ certificate (Pat Participant, `participant@example.com`), approves, and signs:
 cargo run -p didcomm_agent --bin test-agent -- '<invitation-url>' --sign
 ```
 
-If the request carries consent, the test agent cosigns it. Add `--decline` to decline instead, or `--pki DIR` for another PKI directory. Without `--sign` it
+If the request carries consent, the test agent cosigns it. For a delegation, use **Create
+delegation invitation** and the same `--sign`: the test agent grants, then stays connected and
+prints each `notice` (`--listen SECS` to stop after a while, `--revoke-after SECS` to revoke the
+grant from the wallet). Add `--decline` to decline instead, or `--pki DIR` for another PKI directory. Without `--sign` it
 only connects and pings: over HTTP, or over a WebSocket with `--ws` (`--listen SECS` prints what the
 server pushes).
 
@@ -89,7 +107,12 @@ SSE statuses arrive in order), plus a decline, a `consent` signed by a key that 
 certificate's, and a certificate from outside the CAWG root. The consent tests check the signed
 asset with consent-a-tron's `verify_asset` (schema, both proofs, binding to the hard-binding hash,
 participant = identity signer), and that did-com-o-tron refuses consent with tampered terms or for
-an email that isn't the certificate's, and bad consent forms.
+an email that isn't the certificate's, and bad consent forms. The delegation tests grant once and
+sign three images under it (each Trusted, signed by the agent certificate, carrying
+`cawg.delegation`, with both proofs valid and a live `notice` per image), and check that requests
+for another production or an extra use are refused, that revoking from the page or from the wallet
+sets the status bit and refuses further signing, that notices wait for a disconnected wallet, and
+that bad grant forms are rejected.
 
 ## Configuration
 
@@ -102,6 +125,7 @@ an email that isn't the certificate's, and bad consent forms.
 | `TSA_URL` | unset | Optional RFC 3161 time-stamp authority for the claim signature |
 | `SESSION_TTL_SECS` | `3600` | Uploads are kept in memory only |
 | `CONSENT_ROOT` | `.` | Directory with `templates/` and `schemas/` for consent. Consent verification also reads `pki/` there unless `PKI_*` variables are set. |
+| `DATA_DIR` | `data` | Grants, the delegation status list and the signing log (`grants.json`). Git-ignored. |
 | `STUB_WALLET` | on | Set to `0` to turn off the test wallet. It is also off when `participant.*` is missing from the PKI. |
 
 The PKI is **test-only**. Its keys are git-ignored, and signed output is only trusted by validators
@@ -122,7 +146,8 @@ Identity-signed assets are not time-stamped yet, even when `TSA_URL` is set.
 server/crates/signer   C2PA pipeline (inspect, sign as edit, wallet-signed CAWG identity, X.509 checks)
 server/crates/didcomm_agent  did:peer:2, did:web, did:key, OOB 2.0, pack/unpack (+ signed), connections,
                        trust ping, CAWG Sign-off messages and the wallet side; test-agent binary
-server/crates/api      axum server: /api/sessions…, /signoff (flow 1 requester, consent), /didcomm (+ /ws),
+server/crates/api      axum server: /api/sessions…, /signoff (flow 1 requester, consent), /api/grants…
+                       and /sign-under-grant (flow 2), /status/{list}, /didcomm (+ /ws),
                        /.well-known/did.json, serves web/dist
 web/                   Vite + React UI
 scripts/make-pki.sh    test PKI (claim signer, CAWG participant/agent certs, did:web service keys)

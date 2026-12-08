@@ -27,10 +27,15 @@ async fn start() -> Server {
         session_ttl: Duration::from_secs(600),
         stub_wallet: true,
         consent_root: root.clone(),
+        data_dir: std::env::temp_dir().join(format!("did-com-o-tron-test-{port}-{}", uuid_like())),
     };
     let app = api::app(&config).expect("run scripts/make-pki.sh first");
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     Server { origin: config.public_origin, http: reqwest::Client::new() }
+}
+
+fn uuid_like() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
 }
 
 impl Server {
@@ -226,7 +231,7 @@ async fn wallet_signs_off_over_didcomm() {
     let req = seen_request.lock().unwrap().clone().unwrap();
     let original = std::fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/sample.jpg")).unwrap();
     assert_eq!(req.body.mode, "direct");
-    assert_eq!(req.body.asset.sha256, didcomm_agent::signoff::b64url(&Sha256::digest(&original)));
+    assert_eq!(req.body.asset.as_ref().unwrap().sha256, didcomm_agent::signoff::b64url(&Sha256::digest(&original)));
     assert!(req.thumbnail.as_ref().is_some_and(|(t, b)| t == "image/jpeg" && b.len() <= 256 * 1024));
     assert_eq!(req.body.announced_labels(), vec!["c2pa.actions.v2".to_string()]);
     assert!(req.body.requester_did.starts_with("did:web:127.0.0.1"));
@@ -395,4 +400,202 @@ async fn bad_consent_forms_are_rejected_up_front() {
     let templates = server.get_json("/api/consent/templates").await;
     let ids: Vec<&str> = templates["templates"].as_array().unwrap().iter().filter_map(|t| t["id"].as_str()).collect();
     assert!(ids.contains(&"minimal") && ids.contains(&"editorial-release") && !ids.contains(&"creative-commons"), "{ids:?}");
+}
+
+// ---- Milestone 6: flow 2, delegation to did-com-o-tron ----
+
+use didcomm_agent::{
+    client::WsSession,
+    signoff::problem,
+    signoff_wallet::GrantEvent,
+};
+
+const SHOOT: &str = "urn:example:production:summer-shoot";
+
+/// Runs a grant exchange; returns the grant id, the countersigned
+/// credential and the wallet's open WebSocket (for notices and revoke).
+async fn grant(server: &Server, wallet: &SignoffWallet, form: Value) -> (String, Value, WsSession) {
+    let res = server.post_with("/api/grants", form).await.error_for_status().unwrap();
+    let view: Value = res.json().await.unwrap();
+    let client = WalletClient::new();
+    let inviter = client.accept(view["invitation"]["invitation_url"].as_str().unwrap()).unwrap();
+    let mut ws = client.connect_ws(&inviter).await.unwrap();
+    ws.ping().await.unwrap();
+    let outcome = tokio::time::timeout(Duration::from_secs(60), wallet.run(&mut ws, |_| true, |_: &str| {})).await.expect("grant timed out").unwrap();
+    let Outcome::Granted { grant_id, credential } = outcome else { panic!("expected a grant, got {outcome:?}") };
+    (grant_id, credential, ws)
+}
+
+fn shoot_form() -> Value {
+    serde_json::json!({ "production": SHOOT, "uses": ["editorial", "social"], "days": 30 })
+}
+
+async fn sign_under(server: &Server, session: &str, grant_id: &str, production: &str, uses: &[&str]) -> reqwest::Response {
+    let body = serde_json::json!({ "grant_id": grant_id, "production": production, "uses": uses, "roles": ["cawg.creator"] });
+    server.post_with(&format!("/api/sessions/{session}/sign-under-grant"), body).await
+}
+
+async fn next_event(wallet: &SignoffWallet, ws: &mut WsSession) -> GrantEvent {
+    tokio::time::timeout(Duration::from_secs(10), wallet.next_event(ws)).await.expect("no event from did-com-o-tron").unwrap()
+}
+
+#[tokio::test]
+async fn many_assets_are_signed_under_one_grant() {
+    let server = start().await;
+    let wallet = participant_wallet();
+    let (grant_id, credential, mut ws) = grant(&server, &wallet, shoot_form()).await;
+
+    // The delegation: issued by the participant's did:key to the agent's,
+    // with a status entry, proofs by both.
+    assert_eq!(credential["type"][1], "CawgDelegationCredential");
+    assert_eq!(credential["issuer"], wallet.did_key());
+    assert_eq!(credential["credentialSubject"]["principal"], "mailto:participant@example.com");
+    assert_eq!(credential["credentialSubject"]["scope"]["production"], SHOOT);
+    assert_eq!(credential["credentialSubject"]["onwardDelegation"], false);
+    assert!(credential["credentialStatus"]["statusListCredential"].as_str().unwrap().ends_with("/status/delegations-1"));
+    let proofs = cawg_consent_test::verify_proofs(&credential).unwrap();
+    let signers: Vec<String> = proofs.iter().map(|p| cawg_consent_test::did_of_vm(&p.verification_method).to_string()).collect();
+    assert!(proofs.iter().all(|p| p.valid));
+    assert_eq!(signers[0], wallet.did_key());
+    assert_eq!(signers[1], credential["credentialSubject"]["id"].as_str().unwrap());
+
+    let mut labels = vec![];
+    for uses in [&["editorial"][..], &["social"], &["editorial", "social"]] {
+        let session = server.upload().await;
+        let res = sign_under(&server, &session, &grant_id, SHOOT, uses).await;
+        assert_eq!(res.status(), 200, "{}", res.text().await.unwrap());
+        let view: Value = res.json().await.unwrap();
+        assert_eq!(view["grant"], grant_id.as_str());
+        assert_eq!(view["inspection"]["validation_state"], "Trusted");
+        let identity = &view["inspection"]["identities"][0];
+        assert_eq!(identity["status"], "trusted", "{identity}");
+        assert_eq!(identity["chain_ok"], true);
+        let referenced = identity["referenced"].as_array().unwrap();
+        assert!(referenced.iter().any(|r| r == "cawg.delegation"), "{identity}");
+        let store = view["inspection"]["manifest_store"].to_string();
+        assert!(store.contains("cawg.delegation") && store.contains(&grant_id), "no cawg.delegation in the manifest");
+        let label = view["inspection"]["active_manifest"].as_str().unwrap().to_string();
+
+        // The person is told, live.
+        let GrantEvent::Notice(notice) = next_event(&wallet, &mut ws).await else { panic!("expected a notice") };
+        assert_eq!(notice.grant_id, grant_id);
+        assert_eq!(notice.manifest_label, label);
+        let signed = server.http.get(format!("{}/api/sessions/{session}/asset", server.origin)).send().await.unwrap().bytes().await.unwrap();
+        assert_eq!(notice.asset_sha256, didcomm_agent::signoff::b64url(&Sha256::digest(&signed)));
+        labels.push(label);
+    }
+
+    let detail = server.get_json(&format!("/api/grants/{grant_id}")).await;
+    assert_eq!(detail["grant"]["status"], "active");
+    let log: Vec<&str> = detail["log"].as_array().unwrap().iter().map(|l| l["manifest_label"].as_str().unwrap()).collect();
+    assert_eq!(log, labels);
+    assert!(detail["log"].as_array().unwrap().iter().all(|l| l["notice_delivered"] == true));
+    let list = server.get_json("/api/grants").await;
+    assert_eq!(list["grants"][0]["signed"], 3);
+}
+
+#[tokio::test]
+async fn out_of_scope_requests_are_refused() {
+    let server = start().await;
+    let (grant_id, _, _ws) = grant(&server, &participant_wallet(), shoot_form()).await;
+    let session = server.upload().await;
+    for (production, uses) in [("urn:example:production:other-shoot", &["editorial"][..]), (SHOOT, &["editorial", "advertising"])] {
+        let res = sign_under(&server, &session, &grant_id, production, uses).await;
+        assert_eq!(res.status(), 403);
+        assert!(res.text().await.unwrap().contains(problem::OUT_OF_SCOPE));
+    }
+    let res = sign_under(&server, &session, "urn:uuid:00000000-0000-0000-0000-000000000000", SHOOT, &["editorial"]).await;
+    assert_eq!(res.status(), 403);
+    let view = server.get_json(&format!("/api/sessions/{session}")).await;
+    assert_eq!(view["signed"], false);
+}
+
+async fn status_bit(server: &Server, credential: &Value) -> bool {
+    let list = server.get_json("/status/delegations-1").await;
+    let proofs = cawg_consent_test::verify_proofs(&list).unwrap();
+    assert!(proofs.len() == 1 && proofs[0].valid);
+    let index: usize = credential["credentialStatus"]["statusListIndex"].as_str().unwrap().parse().unwrap();
+    cawg_consent_test::status_bit(list["credentialSubject"]["encodedList"].as_str().unwrap(), index).unwrap()
+}
+
+#[tokio::test]
+async fn revoked_from_the_ui_is_refused_and_the_wallet_is_told() {
+    let server = start().await;
+    let wallet = participant_wallet();
+    let (grant_id, credential, mut ws) = grant(&server, &wallet, shoot_form()).await;
+    let session = server.upload().await;
+    assert_eq!(sign_under(&server, &session, &grant_id, SHOOT, &["editorial"]).await.status(), 200);
+    assert!(matches!(next_event(&wallet, &mut ws).await, GrantEvent::Notice(_)));
+    assert!(!status_bit(&server, &credential).await);
+
+    let res = server.post_with(&format!("/api/grants/{grant_id}/revoke"), serde_json::json!({ "reason": "shoot cancelled" })).await;
+    assert_eq!(res.status(), 200);
+    let GrantEvent::Revoked(r) = next_event(&wallet, &mut ws).await else { panic!("expected a revoke") };
+    assert_eq!(r.grant_id, grant_id);
+    assert_eq!(r.reason.as_deref(), Some("shoot cancelled"));
+    assert!(status_bit(&server, &credential).await);
+
+    let res = sign_under(&server, &server.upload().await, &grant_id, SHOOT, &["editorial"]).await;
+    assert_eq!(res.status(), 403);
+    assert!(res.text().await.unwrap().contains(problem::DELEGATION_REVOKED));
+    let detail = server.get_json(&format!("/api/grants/{grant_id}")).await;
+    assert_eq!(detail["grant"]["revoked_by"], "did-com-o-tron");
+}
+
+#[tokio::test]
+async fn revoked_from_the_wallet_is_refused() {
+    let server = start().await;
+    let wallet = participant_wallet();
+    let (grant_id, credential, mut ws) = grant(&server, &wallet, shoot_form()).await;
+    wallet.revoke(&mut ws, &grant_id, Some("changed my mind")).await.unwrap();
+    assert!(status_bit(&server, &credential).await);
+    let res = sign_under(&server, &server.upload().await, &grant_id, SHOOT, &["editorial"]).await;
+    assert_eq!(res.status(), 403);
+    assert!(res.text().await.unwrap().contains(problem::DELEGATION_REVOKED));
+    let detail = server.get_json(&format!("/api/grants/{grant_id}")).await;
+    assert_eq!(detail["grant"]["revoked_by"], "principal");
+    assert_eq!(detail["grant"]["revoke_reason"], "changed my mind");
+}
+
+#[tokio::test]
+async fn notices_wait_until_the_wallet_reconnects() {
+    let server = start().await;
+    let wallet = participant_wallet();
+    let form = shoot_form();
+    let res = server.post_with("/api/grants", form).await.error_for_status().unwrap();
+    let view: Value = res.json().await.unwrap();
+    let client = WalletClient::new();
+    let inviter = client.accept(view["invitation"]["invitation_url"].as_str().unwrap()).unwrap();
+    let mut ws = client.connect_ws(&inviter).await.unwrap();
+    ws.ping().await.unwrap();
+    let Outcome::Granted { grant_id, .. } = wallet.run(&mut ws, |_| true, |_: &str| {}).await.unwrap() else { panic!("no grant") };
+    drop(ws);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    let session = server.upload().await;
+    assert_eq!(sign_under(&server, &session, &grant_id, SHOOT, &["social"]).await.status(), 200);
+    let detail = server.get_json(&format!("/api/grants/{grant_id}")).await;
+    assert_eq!(detail["log"][0]["notice_delivered"], false);
+
+    let mut ws = client.connect_ws(&inviter).await.unwrap();
+    ws.ping().await.unwrap();
+    let GrantEvent::Notice(notice) = next_event(&wallet, &mut ws).await else { panic!("expected the queued notice") };
+    assert_eq!(notice.grant_id, grant_id);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let detail = server.get_json(&format!("/api/grants/{grant_id}")).await;
+    assert_eq!(detail["log"][0]["notice_delivered"], true);
+    assert!(detail["grant"]["pending_notices"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn bad_grant_forms_are_rejected_up_front() {
+    let server = start().await;
+    for form in [
+        serde_json::json!({ "production": SHOOT, "uses": ["editorial"], "days": 40 }),
+        serde_json::json!({ "production": "not a uri", "uses": ["editorial"] }),
+        serde_json::json!({ "production": SHOOT, "uses": [] }),
+        serde_json::json!({ "production": SHOOT, "uses": ["editorial"], "domain": "everything" }),
+    ] {
+        assert_eq!(server.post_with("/api/grants", form.clone()).await.status(), 400, "{form}");
+    }
 }

@@ -1,7 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { ConsentSummary } from "./Consent";
+import { Delegations, SignUnderGrant } from "./Delegations";
 import { Signoff } from "./Signoff";
-import { assetUrl, Config, getConfig, IdentitySummary, Inspection, Manifest, originalUrl, SessionView, sign, upload } from "./api";
+import {
+  assetUrl,
+  Config,
+  getConfig,
+  GrantList,
+  IdentitySummary,
+  Inspection,
+  listGrants,
+  Manifest,
+  originalUrl,
+  SessionView,
+  sign,
+  upload,
+} from "./api";
 
 export default function App() {
   const [session, setSession] = useState<SessionView | null>(null);
@@ -11,9 +25,20 @@ export default function App() {
   const [config, setConfig] = useState<Config>({ stub_wallet: false });
   const [withIdentity, setWithIdentity] = useState(true);
 
+  const [grants, setGrants] = useState<GrantList | null>(null);
+  const refreshGrants = () => {
+    listGrants().then(setGrants).catch(() => {});
+  };
+
   useEffect(() => {
     getConfig().then(setConfig).catch(() => {});
+    refreshGrants();
   }, []);
+
+  function onSigned(s: SessionView) {
+    setSigned(s);
+    if (s.grant) refreshGrants();
+  }
 
   async function onFile(file: File) {
     setError(null);
@@ -80,10 +105,17 @@ export default function App() {
 
       {session && <Signoff session={session} onSigned={setSigned} />}
 
+      {session && <SignUnderGrant session={session} grants={grants} onSigned={onSigned} />}
+
       {signed && (
         <section className="card">
           <Credentials inspection={signed.inspection} heading="Signed" />
           {signed.consent && <ConsentSummary consent={signed.consent} />}
+          {signed.grant && (
+            <p className="muted">
+              Signed by did-com-o-tron's agent under delegation <code>{signed.grant}</code> (in <code>cawg.delegation</code>).
+            </p>
+          )}
           <div className="actions">
             <a className="button" href={assetUrl(signed.session_id)} download>
               Download signed image ({formatBytes(signed.size)})
@@ -97,6 +129,8 @@ export default function App() {
           )}
         </section>
       )}
+
+      <Delegations grants={grants} refresh={refreshGrants} />
     </main>
   );
 }

@@ -1,11 +1,14 @@
-//! The wallet side of CAWG Sign-off 1.0 `direct` mode, for tests and the
-//! `test-agent` binary. A real wallet (milestone 7) runs the same checks
+//! The wallet side of CAWG Sign-off 1.0 (`direct` and `delegate` modes),
+//! for tests and the `test-agent` binary. A real wallet (milestone 11) runs the same checks
 //! with a person approving each request.
 //!
 //! It holds a CAWG X.509 certificate with an Ed25519 key (the test PKI's
 //! participant cert, issued like consent-a-tron's). It answers `request`
 //! with a signed `consent` carrying its chain, checks every `sign-request`
-//! against what the request announced, and signs.
+//! against what the request announced, and signs. In `delegate` mode it
+//! checks the scope and window and answers with a signed `grant` carrying a
+//! delegation credential it issues; afterwards it can receive `notice`s and
+//! revoke.
 
 use anyhow::{anyhow, bail, Result};
 use didcomm::Message;
@@ -18,7 +21,7 @@ use crate::{
     agent::{new_id, now, PROBLEM_REPORT, TRUST_PING_RESPONSE},
     client::WsSession,
     keys,
-    signoff::{self, problem, AckBody, ConsentBody, RequestBody, SignRequestBody, SignatureBody},
+    signoff::{self, problem, AckBody, ConsentBody, GrantBody, NoticeBody, RequestBody, RevokeBody, SignRequestBody, SignatureBody},
 };
 
 /// What the wallet shows its user before approving.
@@ -38,7 +41,19 @@ pub struct RequestView {
 #[derive(Debug, Clone)]
 pub enum Outcome {
     Signed(AckBody),
+    /// A delegation was granted: its id and the credential as
+    /// countersigned by the agent.
+    Granted { grant_id: String, credential: Value },
     Declined,
+}
+
+/// Something did-com-o-tron sent about a grant after it was made.
+#[derive(Debug, Clone)]
+pub enum GrantEvent {
+    /// An asset was signed under the grant.
+    Notice(NoticeBody),
+    /// did-com-o-tron revoked the grant.
+    Revoked(RevokeBody),
 }
 
 /// Progress callbacks, e.g. for printing.
@@ -109,11 +124,31 @@ impl SignoffWallet {
                         self.problem(session, &msg, code, &e).await?;
                         bail!("refused the request: {e}");
                     }
+                    let delegate = view.body.mode == signoff::MODE_DELEGATE;
                     if !approve(&view) {
                         let decline = reply(&msg, signoff::DECLINE, json!({ "reason": "declined by the wallet user" }));
                         session.send(&decline).await?;
                         observer.on("declined");
                         return Ok(Outcome::Declined);
+                    }
+                    if delegate {
+                        let credential = match self.issue_delegation(&msg, &view) {
+                            Ok(c) => c,
+                            Err(e) => {
+                                self.problem(session, &msg, problem::DELEGATION_INVALID, &format!("{e:#}")).await?;
+                                bail!("could not issue the delegation: {e:#}");
+                            }
+                        };
+                        let grant = GrantBody { challenge: view.body.challenge.clone(), signer_key: self.did_key.clone() };
+                        let mut out = reply(&msg, signoff::GRANT, serde_json::to_value(grant)?);
+                        out.attachments = Some(vec![
+                            signoff::x5c_attachment(&self.chain),
+                            signoff::json_attachment(signoff::ATTACH_DELEGATION, signoff::MEDIA_TYPE_VC, credential),
+                        ]);
+                        session.send_signed(&out, &keys::did_key_kid(&self.did_key)?).await?;
+                        observer.on(&format!("grant sent, signed by {}", self.did_key));
+                        request = Some(view);
+                        continue;
                     }
                     let consent = ConsentBody { challenge: view.body.challenge.clone(), signer_key: self.did_key.clone() };
                     let mut msg_out = reply(&msg, signoff::CONSENT, serde_json::to_value(consent)?);
@@ -164,6 +199,16 @@ impl SignoffWallet {
                 signoff::ACK => {
                     let ack: AckBody = signoff::body(&msg)?;
                     observer.on(&format!("ack: {}", ack.status));
+                    let delegated = request.as_ref().is_some_and(|r| r.body.mode == signoff::MODE_DELEGATE && signoff::thread_of(&msg) == r.id);
+                    if delegated {
+                        let grant_id = ack.grant_id.clone().ok_or_else(|| anyhow!("ack without grant_id"))?;
+                        let credential = signoff::json_data(&msg, signoff::ATTACH_DELEGATION).ok_or_else(|| anyhow!("ack without the countersigned delegation"))?;
+                        let proofs = cawg_consent_test::verify_proofs(&credential)?;
+                        if proofs.len() != 2 || !proofs.iter().all(|p| p.valid) {
+                            bail!("the countersigned delegation does not carry two valid proofs");
+                        }
+                        return Ok(Outcome::Granted { grant_id, credential });
+                    }
                     return Ok(Outcome::Signed(ack));
                 }
                 other => observer.on(&format!("ignored {other}")),
@@ -171,10 +216,56 @@ impl SignoffWallet {
         }
     }
 
+    /// Waits for the next `notice` or `revoke` about a grant.
+    pub async fn next_event(&self, session: &mut WsSession) -> Result<GrantEvent> {
+        loop {
+            let msg = session.recv().await?;
+            match msg.type_.as_str() {
+                signoff::NOTICE => return Ok(GrantEvent::Notice(signoff::body(&msg)?)),
+                signoff::REVOKE => return Ok(GrantEvent::Revoked(signoff::body(&msg)?)),
+                _ => {}
+            }
+        }
+    }
+
+    /// Revokes a grant this wallet issued: a `revoke` signed with the
+    /// principal's key. Waits for did-com-o-tron's ack.
+    pub async fn revoke(&self, session: &mut WsSession, grant_id: &str, reason: Option<&str>) -> Result<()> {
+        session.client().add_signing_key(&self.key);
+        let body = RevokeBody { grant_id: grant_id.into(), reason: reason.map(str::to_string) };
+        let msg = Message::build(new_id(), signoff::REVOKE.into(), serde_json::to_value(body)?).created_time(now()).finalize();
+        session.send_signed(&msg, &keys::did_key_kid(&self.did_key)?).await?;
+        loop {
+            let reply = session.recv().await?;
+            match reply.type_.as_str() {
+                signoff::ACK if signoff::thread_of(&reply) == msg.id => return Ok(()),
+                PROBLEM_REPORT if reply.pthid.as_deref() == Some(&msg.id) => {
+                    let (code, comment) = signoff::problem_of(&reply);
+                    bail!("revoke refused: {code}: {comment}");
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The delegation credential this wallet issues for a `delegate`
+    /// request, with its proof.
+    fn issue_delegation(&self, msg: &Message, view: &RequestView) -> Result<Value> {
+        let delegation = view.body.delegation.as_ref().ok_or_else(|| anyhow!("no delegation"))?;
+        let email = self.emails.first().ok_or_else(|| anyhow!("this wallet's certificate has no email"))?;
+        let id = format!("urn:uuid:{}", uuid::Uuid::new_v4());
+        let mut credential = signoff::delegation_credential(&id, &self.did_key, &format!("mailto:{email}"), &msg.id, &view.body.challenge, delegation);
+        cawg_consent_test::add_proof(&mut credential, &self.key, &cawg_consent_test::now())?;
+        Ok(credential)
+    }
+
     fn check_request(&self, msg: &Message, view: &RequestView, session: &WsSession) -> std::result::Result<(), (&'static str, String)> {
         let body = &view.body;
-        if body.mode != signoff::MODE_DIRECT {
-            return Err((problem::UNSUPPORTED_MODE, format!("mode `{}` is not supported", body.mode)));
+        match body.mode.as_str() {
+            signoff::MODE_DIRECT if body.asset.is_none() => return Err((problem::PAYLOAD_MISMATCH, "a direct request needs an asset".into())),
+            signoff::MODE_DIRECT => {}
+            signoff::MODE_DELEGATE => check_delegation(body)?,
+            other => return Err((problem::UNSUPPORTED_MODE, format!("mode `{other}` is not supported"))),
         }
         if msg.expires_time.is_some_and(|t| t < now()) {
             return Err((problem::EXPIRED, "the request has expired".into()));
@@ -235,6 +326,33 @@ impl SignoffWallet {
         msg.pthid = Some(signoff::thread_of(to).to_string());
         session.send(&msg).await
     }
+}
+
+/// What a wallet checks before granting a delegation: a sane scope, a
+/// window of at most [`signoff::MAX_DELEGATION_DAYS`] that hasn't ended, an
+/// agent did:key, and a status entry.
+fn check_delegation(body: &RequestBody) -> std::result::Result<(), (&'static str, String)> {
+    let invalid = |e: String| (problem::DELEGATION_INVALID, e);
+    let d = body.delegation.as_ref().ok_or_else(|| invalid("a delegate request needs `delegation`".into()))?;
+    if body.asset.is_some() || body.consent.is_some() {
+        return Err(invalid("a delegate request carries no asset or consent".into()));
+    }
+    d.scope.validate().map_err(|e| invalid(format!("{e:#}")))?;
+    let parse = |t: &str| chrono::DateTime::parse_from_rfc3339(t).map_err(|e| invalid(format!("bad time {t}: {e}")));
+    let (from, until) = (parse(&d.valid_from)?, parse(&d.valid_until)?);
+    if until <= from || until - from > chrono::Duration::days(signoff::MAX_DELEGATION_DAYS) {
+        return Err(invalid(format!("the window must be at most {} days", signoff::MAX_DELEGATION_DAYS)));
+    }
+    if until < chrono::Utc::now() {
+        return Err(invalid("the window has already ended".into()));
+    }
+    if keys::did_key_ed25519(&d.agent).is_err() {
+        return Err(invalid("the agent must be an Ed25519 did:key".into()));
+    }
+    if !(d.status.list.starts_with("https://") || d.status.list.starts_with("http://")) || d.status.index.parse::<u64>().is_err() {
+        return Err(invalid("the status entry needs a list URL and a numeric index".into()));
+    }
+    Ok(())
 }
 
 /// A reply in `to`'s thread. `from`/`to` are filled in by [`WsSession::send`].

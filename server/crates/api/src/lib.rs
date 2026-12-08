@@ -7,6 +7,9 @@
 //! ([`signoff`]). Milestone 5 adds consent: a consent credential
 //! (consent-a-tron's model, [`consent`]) cosigned by the person and
 //! carried in `cawg.consent`, which the identity assertion references.
+//! Milestone 6 adds flow 2 ([`grants`]): the person delegates to
+//! did-com-o-tron, which then signs many images with its agent
+//! certificate under that grant, with a hosted status list for revocation.
 //! Assets are held in memory only and expire after `SESSION_TTL_SECS`.
 
 use std::{
@@ -44,6 +47,7 @@ use tower_http::{
 use uuid::Uuid;
 
 mod consent;
+mod grants;
 mod signoff;
 
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024;
@@ -59,6 +63,8 @@ struct Session {
     signed: Option<Arc<Vec<u8>>>,
     signoff: Option<signoff::SignoffStatus>,
     consent: Option<consent::ConsentView>,
+    /// The grant the signed asset was signed under (flow 2).
+    grant: Option<String>,
 }
 
 #[derive(Clone)]
@@ -71,6 +77,9 @@ struct AppState {
     /// Holds `schemas/` (and `pki/` unless `PKI_*` is set) for consent
     /// verification.
     consent_root: PathBuf,
+    /// Delegations held, the status list and the signing log (flow 2).
+    grants: Arc<grants::Grants>,
+    grant_requests: grants::GrantRequests,
     /// Test participant wallet (flow 1 offline, milestone 2). Present when
     /// the test PKI has `participant.*` and `STUB_WALLET` isn't `0`.
     stub_wallet: Option<Arc<StubKeys>>,
@@ -100,6 +109,8 @@ struct SessionView {
     signoff: Option<signoff::SignoffStatus>,
     /// The consent credential requested with the sign-off, if any.
     consent: Option<consent::ConsentView>,
+    /// The grant the signed asset was signed under (flow 2).
+    grant: Option<String>,
     /// Whether `inspection` is of the signed asset.
     signed: bool,
 }
@@ -117,6 +128,9 @@ pub struct Config {
     pub stub_wallet: bool,
     /// Directory with consent `templates/` and `schemas/` (consent-a-tron's).
     pub consent_root: PathBuf,
+    /// Where grants, the status list and the signing log are kept
+    /// (`grants.json`).
+    pub data_dir: PathBuf,
 }
 
 impl Config {
@@ -132,6 +146,7 @@ impl Config {
             session_ttl: Duration::from_secs(env("SESSION_TTL_SECS").and_then(|s| s.parse().ok()).unwrap_or(3600)),
             stub_wallet: env("STUB_WALLET").as_deref() != Some("0"),
             consent_root: env("CONSENT_ROOT").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".")),
+            data_dir: env("DATA_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("data")),
         }
     }
 }
@@ -155,7 +170,29 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
             KeyPair::generate()
         }
     };
+    let service_key = service_keys.ed25519.clone();
     let agent = Agent::new(&config.public_origin, service_keys);
+    let agent_keys = match (pki.get("agent.key"), pki.get("agent.chain.pem")) {
+        (Ok(key_pem), Ok(chain_pem)) => {
+            use ed25519_dalek::pkcs8::DecodePrivateKey as _;
+            let key = ed25519_dalek::SigningKey::from_pkcs8_pem(&key_pem).map_err(|e| anyhow::anyhow!("agent.key: {e}"))?;
+            let chain = signer::x509::pem_chain_to_der(&chain_pem)?;
+            let leaf = signer::x509::verify_chain(&chain, &pki.cawg_root)?;
+            anyhow::ensure!(leaf.ed25519_key == key.verifying_key().to_bytes(), "agent.key does not match agent.chain.pem");
+            let did_key = didcomm_agent::keys::did_key(&leaf.ed25519_key);
+            Some(grants::AgentKeys { key, key_pem, chain, did_key })
+        }
+        _ => {
+            tracing::warn!("agent certificate missing from the PKI; flow 2 (delegation) is off");
+            None
+        }
+    };
+    let grants = grants::Grants::new(
+        Box::new(grants::JsonFile(config.data_dir.join("grants.json"))),
+        agent_keys,
+        service_key,
+        &config.public_origin,
+    )?;
     tracing::info!("service DID: {}", agent.web_did().did);
     let templates = consent::load_templates(&config.consent_root.join("templates"))?;
     tracing::info!("consent templates: {}", templates.iter().map(|t| t.id.as_str()).collect::<Vec<_>>().join(", "));
@@ -166,10 +203,13 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
         stub_wallet,
         templates: Arc::new(templates),
         consent_root: config.consent_root.clone(),
+        grants: Arc::new(grants),
+        grant_requests: Arc::default(),
     };
+    grants::spawn_notice_flusher(state.clone());
 
     // Evict expired sessions and their DIDComm connections.
-    let (sessions, agent, ttl) = (state.sessions.clone(), state.agent.clone(), config.session_ttl);
+    let (sessions, agent, ttl, grant_requests) = (state.sessions.clone(), state.agent.clone(), config.session_ttl, state.grant_requests.clone());
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(60));
         loop {
@@ -183,6 +223,7 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
             for id in expired {
                 agent.remove_session(&id.to_string());
             }
+            grant_requests.lock().unwrap().retain(|_, (created, _)| created.elapsed() < grants::GRANT_REQUEST_TTL);
         }
     });
 
@@ -198,6 +239,12 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
         .route("/api/sessions/{id}/invitation", post(create_invitation))
         .route("/api/sessions/{id}/signoff", post(request_signoff))
         .route("/api/consent/templates", get(consent_templates))
+        .route("/api/sessions/{id}/sign-under-grant", post(sign_under_grant))
+        .route("/api/grants", post(create_grant).get(list_grants))
+        .route("/api/grants/{id}", get(grant_detail))
+        .route("/api/grants/{id}/revoke", post(revoke_grant))
+        .route("/api/grant-requests/{id}/events", get(grant_request_events))
+        .route("/status/{list}", get(status_list))
         .route("/api/sessions/{id}/events", get(events))
         .route("/.well-known/did.json", get(did_json))
         .route("/didcomm", post(didcomm_http))
@@ -255,6 +302,7 @@ async fn upload(State(state): State<AppState>, mut multipart: Multipart) -> Resu
                 signed: None,
                 signoff: None,
                 consent: None,
+                grant: None,
             },
         );
     }
@@ -269,6 +317,7 @@ async fn upload(State(state): State<AppState>, mut multipart: Multipart) -> Resu
             connection: None,
             signoff: None,
             consent: None,
+            grant: None,
             signed: false,
         }),
     ))
@@ -276,16 +325,24 @@ async fn upload(State(state): State<AppState>, mut multipart: Multipart) -> Resu
 
 /// `GET /api/sessions/{id}` — the session's current asset (signed if available).
 async fn session(State(state): State<AppState>, Path(id): Path<Uuid>) -> Result<Json<SessionView>, ApiError> {
-    let (filename, format, data, signed, signoff, consent) = {
+    let (filename, format, data, signed, signoff, consent, grant) = {
         let sessions = state.sessions.lock().unwrap();
         let s = sessions.get(&id).ok_or_else(ApiError::not_found)?;
-        (s.filename.clone(), s.format, s.signed.clone().unwrap_or_else(|| s.original.clone()), s.signed.is_some(), s.signoff.clone(), s.consent.clone())
+        (
+            s.filename.clone(),
+            s.format,
+            s.signed.clone().unwrap_or_else(|| s.original.clone()),
+            s.signed.is_some(),
+            s.signoff.clone(),
+            s.consent.clone(),
+            s.grant.clone(),
+        )
     };
     let engine = state.engine.clone();
     let d = data.clone();
     let inspection = tokio::task::spawn_blocking(move || engine.inspect(format, &d)).await??;
     let connection = state.agent.connection(&id.to_string());
-    Ok(Json(SessionView { session_id: id, filename, format, size: data.len(), inspection, connection, signoff, consent, signed }))
+    Ok(Json(SessionView { session_id: id, filename, format, size: data.len(), inspection, connection, signoff, consent, grant, signed }))
 }
 
 /// `GET /api/consent/templates` — consent templates the person can be asked to cosign.
@@ -333,8 +390,16 @@ async fn sign(State(state): State<AppState>, Path(id): Path<Uuid>, options: Opti
         s.signed = Some(Arc::new(signed));
     }
     let connection = state.agent.connection(&id.to_string());
-    let (signoff, consent) = state.sessions.lock().unwrap().get(&id).map(|s| (s.signoff.clone(), s.consent.clone())).unwrap_or_default();
-    Ok(Json(SessionView { session_id: id, filename, format, size, inspection, connection, signoff, consent, signed: true }))
+    let (signoff, consent) = {
+        let mut sessions = state.sessions.lock().unwrap();
+        let s = sessions.get_mut(&id);
+        s.map(|s| {
+            s.grant = None;
+            (s.signoff.clone(), s.consent.clone())
+        })
+        .unwrap_or_default()
+    };
+    Ok(Json(SessionView { session_id: id, filename, format, size, inspection, connection, signoff, consent, grant: None, signed: true }))
 }
 
 /// `GET /api/sessions/{id}/original` — the uploaded bytes (for preview).
@@ -410,8 +475,13 @@ async fn request_signoff(
 }
 
 fn new_invitation(state: &AppState, id: Uuid) -> anyhow::Result<InvitationView> {
-    let session = id.to_string();
-    let (invitation, url) = state.agent.create_invitation(&session);
+    invitation_for(state, &id.to_string(), didcomm_agent::agent::GOAL_SIGNOFF, "Sign off on an image with did-com-o-tron")
+}
+
+/// An invitation (and QR code) for an agent session key.
+fn invitation_for(state: &AppState, session: &str, goal_code: &str, goal: &str) -> anyhow::Result<InvitationView> {
+    let session = session.to_string();
+    let (invitation, url) = state.agent.create_invitation_for(&session, goal_code, goal);
     let qr = qrcode::QrCode::with_error_correction_level(url.as_bytes(), qrcode::EcLevel::L)
         .map_err(|e| anyhow::anyhow!("QR code: {e}"))?
         .render::<qrcode::render::svg::Color>()
@@ -450,6 +520,146 @@ async fn events(State(state): State<AppState>, Path(id): Path<Uuid>) -> Result<S
         }
     });
     Ok(Sse::new(first.chain(rest)).keep_alive(KeepAlive::default()))
+}
+
+/// `POST /api/grants` — start flow 2a: an invitation, and once the
+/// person's wallet connects, a `delegate` request for this scope.
+async fn create_grant(State(state): State<AppState>, Json(form): Json<grants::GrantForm>) -> Result<Json<serde_json::Value>, ApiError> {
+    let delegation = grants::plan(&state.grants, &form).map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    let request = Uuid::new_v4();
+    let view = invitation_for(&state, &grants::session_key(request), didcomm_agent::agent::GOAL_DELEGATE, "Let did-com-o-tron sign images for you")?;
+    grants::spawn_exchange(state.clone(), request, view.our_did.clone(), delegation.clone());
+    Ok(Json(json!({ "request_id": request, "invitation": view, "delegation": delegation })))
+}
+
+/// `GET /api/grant-requests/{id}/events` — SSE for a grant request:
+/// `grant` events with the connection and the request's status.
+async fn grant_request_events(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
+    if !state.grant_requests.lock().unwrap().contains_key(&id) {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "grant request not found or expired"));
+    }
+    let session = grants::session_key(id);
+    let updates = BroadcastStream::new(state.agent.subscribe());
+    let (agent, requests) = (state.agent.clone(), state.grant_requests.clone());
+    let status_of = move |id: &Uuid| requests.lock().unwrap().get(id).map(|(_, s)| s.clone());
+    let initial = json!({ "event": null, "connection": agent.connection(&session), "request": status_of(&id) });
+    let first = futures_util::stream::once(async move { Ok(Event::default().event("grant").data(initial.to_string())) });
+    let rest = updates.filter_map(move |event| {
+        let (agent, session, status_of) = (agent.clone(), session.clone(), status_of.clone());
+        async move {
+            let event = event.ok().filter(|e| e.session == session)?;
+            let data = json!({ "event": event, "connection": agent.connection(&session), "request": status_of(&id) });
+            Some(Ok(Event::default().event("grant").data(data.to_string())))
+        }
+    });
+    Ok(Sse::new(first.chain(rest)).keep_alive(KeepAlive::default()))
+}
+
+/// `GET /api/grants` — delegations held, newest first, with how many
+/// assets each has signed.
+async fn list_grants(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let data = state.grants.snapshot();
+    let mut out: Vec<serde_json::Value> = data
+        .grants
+        .iter()
+        .map(|g| {
+            let signed = data.log.iter().filter(|l| l.grant_id == g.id).count();
+            json!({ "grant": g, "signed": signed })
+        })
+        .collect();
+    out.reverse();
+    Json(json!({ "grants": out, "agent": state.grants.agent.as_ref().map(|a| a.did_key.clone()), "status_list": state.grants.list_url() }))
+}
+
+/// `GET /api/grants/{id}` — a grant and the assets signed under it.
+async fn grant_detail(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<serde_json::Value>, ApiError> {
+    let data = state.grants.snapshot();
+    let grant = data.grants.iter().find(|g| g.id == id).ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "no such grant"))?;
+    let log: Vec<_> = data.log.iter().filter(|l| l.grant_id == id).collect();
+    Ok(Json(json!({ "grant": grant, "log": log })))
+}
+
+#[derive(Deserialize, Default)]
+struct RevokeForm {
+    reason: Option<String>,
+}
+
+/// `POST /api/grants/{id}/revoke` — revoke a grant (sets its status bit)
+/// and tell the person's wallet if it is connected.
+async fn revoke_grant(State(state): State<AppState>, Path(id): Path<String>, form: Option<Json<RevokeForm>>) -> Result<Json<serde_json::Value>, ApiError> {
+    let reason = form.and_then(|Json(f)| f.reason).filter(|r| !r.trim().is_empty());
+    if state.grants.get(&id).is_none() {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "no such grant"));
+    }
+    if state.grants.revoke(&id, "did-com-o-tron", reason.clone())? {
+        if let Some(grant) = state.grants.get(&id) {
+            grants::notify_revoked(&state.agent, &grant, reason).await;
+        }
+    }
+    Ok(Json(json!({ "grant": state.grants.get(&id) })))
+}
+
+/// `POST /api/sessions/{id}/sign-under-grant` — flow 2b: sign with
+/// did-com-o-tron's agent certificate under a grant, after checking the
+/// grant's window, status and scope.
+async fn sign_under_grant(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<grants::SignUnderGrant>,
+) -> Result<Json<SessionView>, ApiError> {
+    let (filename, format, original) = {
+        let sessions = state.sessions.lock().unwrap();
+        let s = sessions.get(&id).ok_or_else(ApiError::not_found)?;
+        (s.filename.clone(), s.format, s.original.clone())
+    };
+    let agent_keys = state.grants.agent.as_ref().ok_or_else(|| ApiError::bad_request("flow 2 is off: no agent certificate"))?;
+    let (grant, status_check) = grants::authorize(&state.grants, &req, &state.agent.web_did().did)
+        .map_err(|(code, e)| ApiError::new(StatusCode::FORBIDDEN, format!("{code}: {e}")))?;
+    if req.roles.len() > 5 || req.roles.iter().any(|r| r.is_empty() || r.len() > 64) {
+        return Err(ApiError::bad_request("up to 5 roles of 1–64 characters"));
+    }
+    let referenced = vec!["c2pa.actions.v2".to_string(), grants::DELEGATION_LABEL.to_string()];
+    let wallet = StubWallet::new(&agent_keys.key_pem, agent_keys.chain.clone(), referenced.clone())?;
+    let identity = IdentityRequest { wallet: Arc::new(wallet), referenced, roles: req.roles.clone() };
+    let assertions = vec![(grants::DELEGATION_LABEL.to_string(), grants::delegation_assertion(&grant, status_check, &req))];
+    let engine = state.engine.clone();
+    let title = filename.clone();
+    let (signed, inspection) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let signed = engine.sign_edit_with_assertions(format, &original, Some(&title), Some(identity), &assertions)?;
+        let inspection = engine.inspect(format, &signed)?;
+        Ok((signed, inspection))
+    })
+    .await?
+    .map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, format!("signing failed: {e:#}")))?;
+    let identity_ok = !inspection.identities.is_empty() && inspection.identities.iter().all(|i| i.chain_ok && i.status != "invalid");
+    if inspection.validation_state.as_deref() == Some("Invalid") || !identity_ok {
+        return Err(ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "the signed asset did not validate"));
+    }
+    let label = inspection.active_manifest.clone().unwrap_or_default();
+    grants::record(&state, &grant, &filename, &signed, &label, &req.uses).await;
+    let size = signed.len();
+    let (signoff, consent) = {
+        let mut sessions = state.sessions.lock().unwrap();
+        let s = sessions.get_mut(&id).ok_or_else(ApiError::not_found)?;
+        s.signed = Some(Arc::new(signed));
+        s.grant = Some(grant.id.clone());
+        (s.signoff.clone(), s.consent.clone())
+    };
+    let connection = state.agent.connection(&id.to_string());
+    Ok(Json(SessionView { session_id: id, filename, format, size, inspection, connection, signoff, consent, grant: Some(grant.id), signed: true }))
+}
+
+/// `GET /status/{list}` — the delegation status list (Bitstring Status
+/// List credential, signed by did-com-o-tron's did:key).
+async fn status_list(State(state): State<AppState>, Path(list): Path<String>) -> Result<Response, ApiError> {
+    if list != grants::STATUS_LIST_ID {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "no such status list"));
+    }
+    let credential = state.grants.status_list()?;
+    Ok(([(header::CONTENT_TYPE, "application/vc+json"), (header::CACHE_CONTROL, "no-store")], credential.to_string()).into_response())
 }
 
 /// `GET /.well-known/did.json` — did-com-o-tron's did:web document.

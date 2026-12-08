@@ -7,5 +7,5 @@ consent library is extracted into a shared crate.
 
 Templates with `credentialType` add the example actors' guild layer (governance framework
 `https://guild.example/gf/likeness-consent/v1`, as consent-a-tron's `mint` tool does). Until
-did-com-o-tron hosts status lists (milestone 8) their credentials carry no status entry, so the
+did-com-o-tron hosts status lists (milestone 6) their credentials carry no status entry, so the
 consent can't be withdrawn.

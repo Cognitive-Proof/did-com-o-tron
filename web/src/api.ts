@@ -43,6 +43,8 @@ export interface SessionView {
   connection: ConnectionInfo | null;
   signoff: SignoffStatus | null;
   consent: ConsentView | null;
+  /** The delegation the asset was signed under (flow 2). */
+  grant: string | null;
   /** Whether `inspection` is of the signed asset. */
   signed: boolean;
 }
@@ -192,3 +194,106 @@ export function sign(sessionId: string, options: { identity?: "stub" } = {}): Pr
 
 export const originalUrl = (id: string) => `/api/sessions/${id}/original`;
 export const assetUrl = (id: string) => `/api/sessions/${id}/asset`;
+
+// ---- Flow 2: delegation to did-com-o-tron ----
+
+export interface Scope {
+  domain: string;
+  production: string;
+  uses: string[];
+}
+
+export interface Grant {
+  id: string;
+  status: "active" | "revoked";
+  credential: Record<string, unknown>;
+  principal: string;
+  principal_name: string | null;
+  principal_key: string;
+  scope: Scope;
+  valid_from: string;
+  valid_until: string;
+  status_index: number;
+  created: string;
+  revoked_at: string | null;
+  revoked_by: string | null;
+  revoke_reason: string | null;
+  pending_notices: unknown[];
+}
+
+export interface GrantList {
+  grants: { grant: Grant; signed: number }[];
+  /** The agent certificate's did:key, or null when flow 2 is off. */
+  agent: string | null;
+  status_list: string;
+}
+
+export interface LogEntry {
+  grant_id: string;
+  filename: string;
+  asset_sha256: string;
+  manifest_label: string;
+  signed_at: string;
+  uses: string[];
+  notice_delivered: boolean;
+}
+
+export type GrantRequestState = "waiting" | "requested" | "granted" | "declined" | "failed";
+
+export interface GrantRequestStatus {
+  status: GrantRequestState;
+  detail: string | null;
+  grant_id: string | null;
+  scope: Scope;
+  valid_until: string;
+}
+
+export interface GrantRequestUpdate {
+  event: AgentEventView | null;
+  connection: ConnectionInfo | null;
+  request: GrantRequestStatus | null;
+}
+
+export interface GrantRequestView {
+  request_id: string;
+  invitation: InvitationView;
+}
+
+/** Flow 2a: an invitation, then a `delegate` request once the wallet connects. */
+export function createGrant(form: { production: string; uses: string[]; days: number }): Promise<GrantRequestView> {
+  return call("/api/grants", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(form) });
+}
+
+export function listGrants(): Promise<GrantList> {
+  return call("/api/grants");
+}
+
+export function getGrant(id: string): Promise<{ grant: Grant; log: LogEntry[] }> {
+  return call(`/api/grants/${encodeURIComponent(id)}`);
+}
+
+export function revokeGrant(id: string, reason?: string): Promise<{ grant: Grant }> {
+  return call(`/api/grants/${encodeURIComponent(id)}/revoke`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function watchGrantRequest(requestId: string, onUpdate: (u: GrantRequestUpdate) => void): () => void {
+  const source = new EventSource(`/api/grant-requests/${requestId}/events`);
+  source.addEventListener("grant", (e) => onUpdate(JSON.parse((e as MessageEvent).data)));
+  return () => source.close();
+}
+
+/** Flow 2b: sign with did-com-o-tron's agent certificate under a grant. */
+export function signUnderGrant(
+  sessionId: string,
+  body: { grant_id: string; production: string; uses: string[]; roles?: string[] },
+): Promise<SessionView> {
+  return call(`/api/sessions/${sessionId}/sign-under-grant`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}

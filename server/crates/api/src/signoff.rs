@@ -103,7 +103,7 @@ impl SignoffOptions {
 
 /// Starts the requester side for a new invitation. Subscribes to agent
 /// events before returning, so a wallet that connects at once isn't missed.
-pub fn spawn(state: AppState, session: Uuid, our_did: String, options: SignoffOptions, issued: Option<Issued>) {
+pub(crate) fn spawn(state: AppState, session: Uuid, our_did: String, options: SignoffOptions, issued: Option<Issued>) {
     let events = state.agent.subscribe();
     set_status(&state, session, "waiting", Some("waiting for the wallet to connect".into()), None);
     tokio::spawn(async move {
@@ -158,17 +158,18 @@ impl Exchange {
             purpose: self.options.purpose.clone().unwrap_or_else(|| format!("Confirm that you created {filename}")),
             requester_did: agent.web_did().did.clone(),
             challenge: challenge.clone(),
-            asset: AssetInfo {
+            asset: Some(AssetInfo {
                 format: format.into(),
                 sha256: signoff::b64url(&Sha256::digest(original.as_slice())),
                 thumbnail: thumbnail.as_ref().map(|_| format!("#{}", signoff::ATTACH_THUMB)),
                 active_manifest,
                 title: Some(filename.clone()),
-            },
+            }),
             assertions: announced.clone(),
             role: roles.clone(),
             x509: X509Params { accepted_roots: vec![signoff::b64url(&Sha256::digest(&root))], alg: vec![signoff::ALG_ED25519.into()] },
             consent: self.issued.as_ref().map(|_| format!("#{}", signoff::ATTACH_CONSENT)),
+            delegation: None,
         };
         let connection = agent.connection_by_did(&self.our_did).context("connection gone")?;
         let mut request = Message::build(new_id(), signoff::REQUEST.into(), serde_json::to_value(&body)?)
@@ -285,7 +286,7 @@ impl Exchange {
             let Some(s) = sessions.get_mut(&self.session) else { return Ok(None) };
             s.signed = Some(Arc::new(signed));
         }
-        let ack = AckBody { status: "signed".into(), manifest_label, asset_sha256: Some(asset_sha256) };
+        let ack = AckBody { status: "signed".into(), grant_id: None, manifest_label, asset_sha256: Some(asset_sha256) };
         let ack = Message::build(new_id(), signoff::ACK.into(), serde_json::to_value(ack)?).thid(request_id.clone()).finalize();
         if let Err(e) = agent.send_on(&self.our_did, ack).await {
             tracing::warn!(session = %self.session, "ack not delivered: {e:#}");
@@ -296,40 +297,15 @@ impl Exchange {
 
     /// Waits until the connection has a WebSocket. `false` if the
     /// invitation was replaced or the session ended.
-    async fn wait_for_websocket(&self, mut events: broadcast::Receiver<AgentEvent>) -> Result<bool> {
-        let deadline = tokio::time::Instant::now() + CONNECT_TIMEOUT;
-        loop {
-            match self.state.agent.connection_by_did(&self.our_did) {
-                None => return Ok(false),
-                Some(c) if c.websocket => return Ok(true),
-                Some(_) => {}
-            }
-            match tokio::time::timeout_at(deadline, events.recv()).await {
-                Err(_) => bail!("no wallet connected within {} minutes", CONNECT_TIMEOUT.as_secs() / 60),
-                Ok(Err(broadcast::error::RecvError::Closed)) => return Ok(false),
-                // Any event (or a lag) is a cue to check the connection again.
-                Ok(Err(broadcast::error::RecvError::Lagged(_)) | Ok(_)) => {}
-            }
-        }
+    async fn wait_for_websocket(&self, events: broadcast::Receiver<AgentEvent>) -> Result<bool> {
+        wait_for_websocket(&self.state.agent, &self.our_did, events).await
     }
 
     /// Checks a `consent`: challenge, key binding, certificate chain.
     fn check_consent(&self, inbound: &Inbound, challenge: &str) -> std::result::Result<Consented, Refusal> {
         let msg = &inbound.message;
         let body: ConsentBody = signoff::body(msg).map_err(|e| (problem::KEY_BINDING, format!("{e:#}")))?;
-        if body.challenge != challenge {
-            return Err((problem::INVALID_CHALLENGE, "the challenge does not match the request".into()));
-        }
-        let signed_by = inbound.signed_by.as_deref().ok_or((problem::KEY_BINDING, "consent must be signed by `signer_key`".to_string()))?;
-        if signed_by.split_once('#').map_or(signed_by, |(d, _)| d) != body.signer_key {
-            return Err((problem::KEY_BINDING, format!("consent is signed by {signed_by}, not the signer_key {}", body.signer_key)));
-        }
-        let key = keys::did_key_ed25519(&body.signer_key).map_err(|e| (problem::KEY_BINDING, format!("{e:#}")))?;
-        let chain = signoff::x5c(msg).map_err(|e| (problem::UNTRUSTED_CERT, format!("{e:#}")))?;
-        let leaf = signer::x509::verify_chain(&chain, self.state.engine.cawg_root()).map_err(|e| (problem::UNTRUSTED_CERT, format!("{e:#}")))?;
-        if leaf.ed25519_key != key {
-            return Err((problem::KEY_BINDING, "signer_key is not the certificate's key".into()));
-        }
+        let (chain, leaf) = verify_signer(&self.state, inbound, &body.challenge, challenge, &body.signer_key)?;
         let cosigned = match &self.issued {
             None => None,
             Some(issued) => {
@@ -340,6 +316,54 @@ impl Exchange {
         };
         Ok(Consented { chain, signer: SignerView { common_name: leaf.common_name, emails: leaf.emails, did_key: body.signer_key }, cosigned })
     }
+}
+
+/// Key binding for a signed `consent` or `grant`: the echoed challenge,
+/// the message signed by `signer_key` (a did:key), that key being the leaf
+/// certificate's, and the chain to the CAWG root (our own check).
+pub(crate) fn verify_signer(
+    state: &AppState,
+    inbound: &Inbound,
+    echoed: &str,
+    challenge: &str,
+    signer_key: &str,
+) -> std::result::Result<(Vec<Vec<u8>>, signer::x509::LeafCert), Refusal> {
+    if echoed != challenge {
+        return Err((problem::INVALID_CHALLENGE, "the challenge does not match the request".into()));
+    }
+    let signed_by = inbound.signed_by.as_deref().ok_or((problem::KEY_BINDING, "the message must be signed by `signer_key`".to_string()))?;
+    if signed_by.split_once('#').map_or(signed_by, |(d, _)| d) != signer_key {
+        return Err((problem::KEY_BINDING, format!("signed by {signed_by}, not the signer_key {signer_key}")));
+    }
+    let key = keys::did_key_ed25519(signer_key).map_err(|e| (problem::KEY_BINDING, format!("{e:#}")))?;
+    let chain = signoff::x5c(&inbound.message).map_err(|e| (problem::UNTRUSTED_CERT, format!("{e:#}")))?;
+    let leaf = signer::x509::verify_chain(&chain, state.engine.cawg_root()).map_err(|e| (problem::UNTRUSTED_CERT, format!("{e:#}")))?;
+    if leaf.ed25519_key != key {
+        return Err((problem::KEY_BINDING, "signer_key is not the certificate's key".into()));
+    }
+    Ok((chain, leaf))
+}
+
+/// Waits until the connection `our_did` has a WebSocket. `false` if the
+/// connection was dropped (a new invitation, or the session ended).
+pub(crate) async fn wait_for_websocket(agent: &Agent, our_did: &str, mut events: broadcast::Receiver<AgentEvent>) -> Result<bool> {
+    let deadline = tokio::time::Instant::now() + CONNECT_TIMEOUT;
+    loop {
+        match agent.connection_by_did(our_did) {
+            None => return Ok(false),
+            Some(c) if c.websocket => return Ok(true),
+            Some(_) => {}
+        }
+        match tokio::time::timeout_at(deadline, events.recv()).await {
+            Err(_) => bail!("no wallet connected within {} minutes", CONNECT_TIMEOUT.as_secs() / 60),
+            Ok(Err(broadcast::error::RecvError::Closed)) => return Ok(false),
+            // Any event (or a lag) is a cue to check the connection again.
+            Ok(Err(broadcast::error::RecvError::Lagged(_)) | Ok(_)) => {}
+        }
+    }
+}
+
+impl Exchange {
 
     async fn problem(&self, request_id: &str, code: &str, comment: &str) {
         let msg = Message::build(new_id(), PROBLEM_REPORT.into(), json!({ "code": code, "comment": comment })).pthid(request_id.into()).finalize();
@@ -363,7 +387,7 @@ fn set_status(state: &AppState, session: Uuid, status: &str, detail: Option<Stri
 }
 
 /// The next inbound message, `Ok(None)` if the connection is gone.
-async fn recv_until(inbox: &mut mpsc::UnboundedReceiver<Inbound>, deadline: Instant) -> Result<Option<Inbound>> {
+pub(crate) async fn recv_until(inbox: &mut mpsc::UnboundedReceiver<Inbound>, deadline: Instant) -> Result<Option<Inbound>> {
     match tokio::time::timeout_at(deadline.into(), inbox.recv()).await {
         Ok(m) => Ok(m),
         Err(_) => bail!("the wallet did not answer in time"),

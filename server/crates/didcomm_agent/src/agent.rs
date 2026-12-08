@@ -35,6 +35,8 @@ pub const PROBLEM_REPORT: &str = "https://didcomm.org/report-problem/2.0/problem
 
 /// Goal code for sign-off invitations (protocol spec).
 pub const GOAL_SIGNOFF: &str = "cawg.signoff";
+/// Goal code for delegation (grant) invitations.
+pub const GOAL_DELEGATE: &str = "cawg.delegate";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -132,6 +134,12 @@ impl Agent {
     /// Creates an OOB 2.0 invitation for `session` from a fresh did:peer:2.
     /// Returns the invitation and its URL (`<origin>/oob?_oob=…`).
     pub fn create_invitation(&self, session: &str) -> (Invitation, String) {
+        self.create_invitation_for(session, GOAL_SIGNOFF, "Sign off on an image with did-com-o-tron")
+    }
+
+    /// As [`Agent::create_invitation`], with the invitation's `goal_code`
+    /// and human-readable `goal`.
+    pub fn create_invitation_for(&self, session: &str, goal_code: &str, goal: &str) -> (Invitation, String) {
         let keys = KeyPair::generate();
         let our_did = peer::create(&keys, &endpoints_for(&self.origin));
         let (x_kid, ed_kid) = peer::kids(&our_did);
@@ -142,8 +150,8 @@ impl Agent {
             id: uuid::Uuid::new_v4().to_string(),
             from: our_did.clone(),
             body: json!({
-                "goal_code": GOAL_SIGNOFF,
-                "goal": "Sign off on an image with did-com-o-tron",
+                "goal_code": goal_code,
+                "goal": goal,
                 "accept": ["didcomm/v2"],
             }),
         };

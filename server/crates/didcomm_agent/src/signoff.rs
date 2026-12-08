@@ -18,8 +18,18 @@ pub const SIGN_REQUEST: &str = "https://cawg.io/protocols/cawg-signoff/1.0/sign-
 pub const SIGNATURE: &str = "https://cawg.io/protocols/cawg-signoff/1.0/signature";
 pub const ACK: &str = "https://cawg.io/protocols/cawg-signoff/1.0/ack";
 pub const DECLINE: &str = "https://cawg.io/protocols/cawg-signoff/1.0/decline";
+pub const GRANT: &str = "https://cawg.io/protocols/cawg-signoff/1.0/grant";
+pub const NOTICE: &str = "https://cawg.io/protocols/cawg-signoff/1.0/notice";
+pub const REVOKE: &str = "https://cawg.io/protocols/cawg-signoff/1.0/revoke";
 
 pub const MODE_DIRECT: &str = "direct";
+pub const MODE_DELEGATE: &str = "delegate";
+
+/// The delegation credential's type and context.
+pub const DELEGATION_TYPE: &str = "CawgDelegationCredential";
+pub const DELEGATION_CONTEXT: &str = "https://cawg.io/delegation/v1";
+/// Longest delegation window: one calendar month (31 days).
+pub const MAX_DELEGATION_DAYS: i64 = 31;
 pub const ALG_ED25519: &str = "Ed25519";
 
 /// Attachment ids used by the protocol.
@@ -32,6 +42,8 @@ pub const ATTACH_CONSENT: &str = "consent";
 /// check the credential's `privateTermsDigest`.
 pub const ATTACH_AGREEMENT: &str = "agreement";
 pub const MEDIA_TYPE_VC: &str = "application/vc";
+/// The delegation credential (principal's proof in `grant`; both proofs in `ack`).
+pub const ATTACH_DELEGATION: &str = "delegation";
 
 /// Problem codes (Report Problem 2.0).
 pub mod problem {
@@ -45,6 +57,9 @@ pub mod problem {
     pub const UNSUPPORTED_MODE: &str = "e.p.msg.cawg-signoff.unsupported-mode";
     pub const TIMEOUT: &str = "e.p.msg.cawg-signoff.timeout";
     pub const SIGNING_FAILED: &str = "e.p.me.cawg-signoff.signing-failed";
+    pub const DELEGATION_INVALID: &str = "e.p.msg.cawg-signoff.delegation-invalid";
+    pub const DELEGATION_REVOKED: &str = "e.p.msg.cawg-signoff.delegation-revoked";
+    pub const OUT_OF_SCOPE: &str = "e.p.msg.cawg-signoff.out-of-scope";
 }
 
 /// Whether `type_` belongs to this protocol.
@@ -59,9 +74,12 @@ pub struct RequestBody {
     pub requester_did: String,
     /// base64url of 32 random bytes; single use.
     pub challenge: String,
-    pub asset: AssetInfo,
+    /// The asset to sign (`direct`, `delegated`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset: Option<AssetInfo>,
     /// Labels the identity assertion will reference (besides the hard
     /// binding), with a human summary of each.
+    #[serde(default)]
     pub assertions: Vec<AssertionSummary>,
     #[serde(default)]
     pub role: Vec<String>,
@@ -69,6 +87,123 @@ pub struct RequestBody {
     /// `#consent` when a consent credential to cosign is attached.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub consent: Option<String>,
+    /// `delegate`: what is being granted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delegation: Option<DelegationRequest>,
+}
+
+/// What a `delegate` request asks the principal to grant.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DelegationRequest {
+    /// The agent's did:key (its CAWG certificate's key).
+    pub agent: String,
+    pub scope: Scope,
+    /// RFC 3339, whole seconds, UTC (`…Z`).
+    pub valid_from: String,
+    pub valid_until: String,
+    /// The status list entry the requester assigned to this grant.
+    pub status: StatusEntry,
+}
+
+/// What a delegation allows: one domain and production, a set of uses.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Scope {
+    /// `identity` or `asset`.
+    pub domain: String,
+    /// A URI naming the production, e.g. `urn:example:production:summer-shoot`.
+    pub production: String,
+    pub uses: Vec<String>,
+}
+
+impl Scope {
+    pub fn validate(&self) -> Result<()> {
+        if !["identity", "asset"].contains(&self.domain.as_str()) {
+            return Err(anyhow!("domain must be `identity` or `asset`"));
+        }
+        if self.production.trim() != self.production || !self.production.contains(':') || self.production.len() > 512 {
+            return Err(anyhow!("production must be a URI, e.g. urn:example:production:summer-shoot"));
+        }
+        if self.uses.is_empty() || self.uses.len() > 50 {
+            return Err(anyhow!("between 1 and 50 uses"));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for u in &self.uses {
+            if u.is_empty() || u.trim() != u || u.len() > 128 || !seen.insert(u) {
+                return Err(anyhow!("invalid or duplicate use `{u}`"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether this (granted) scope covers `requested`: same domain and
+    /// production, and every requested use is granted.
+    pub fn permits(&self, requested: &Scope) -> bool {
+        self.domain == requested.domain && self.production == requested.production && requested.uses.iter().all(|u| self.uses.contains(u))
+    }
+}
+
+/// A Bitstring Status List entry (`credentialStatus`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StatusEntry {
+    #[serde(rename = "statusListCredential")]
+    pub list: String,
+    #[serde(rename = "statusListIndex")]
+    pub index: String,
+}
+
+impl StatusEntry {
+    pub fn credential_status(&self) -> Value {
+        serde_json::json!({
+            "id": format!("{}#{}", self.list, self.index),
+            "type": "BitstringStatusListEntry",
+            "statusPurpose": "revocation",
+            "statusListIndex": self.index,
+            "statusListCredential": self.list,
+        })
+    }
+}
+
+/// The delegation credential a principal issues in `grant`, before proofs.
+pub fn delegation_credential(id: &str, principal_did_key: &str, principal: &str, request_id: &str, challenge: &str, d: &DelegationRequest) -> Value {
+    serde_json::json!({
+        "@context": ["https://www.w3.org/ns/credentials/v2", DELEGATION_CONTEXT],
+        "type": ["VerifiableCredential", DELEGATION_TYPE],
+        "id": id,
+        "issuer": principal_did_key,
+        "validFrom": d.valid_from,
+        "validUntil": d.valid_until,
+        "credentialSubject": {
+            "id": d.agent,
+            "principal": principal,
+            "scope": d.scope,
+            "onwardDelegation": false,
+        },
+        "credentialStatus": d.status.credential_status(),
+        "evidence": [{ "type": "CawgSignoffRequest", "request": request_id, "challenge": challenge }],
+    })
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GrantBody {
+    pub challenge: String,
+    /// The principal's did:key; must be the leaf certificate's key.
+    pub signer_key: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NoticeBody {
+    pub grant_id: String,
+    pub asset_sha256: String,
+    pub manifest_label: String,
+    pub signed_at: String,
+    pub agent: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RevokeBody {
+    pub grant_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 impl RequestBody {
@@ -126,7 +261,10 @@ pub struct SignatureBody {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AckBody {
+    /// `signed`, `granted` or `revoked`.
     pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manifest_label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

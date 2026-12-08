@@ -111,11 +111,17 @@ allowed uses, optional consent template and terms constraints) and validity (≤
 
 ```
  did-com-o-tron                                              B (wallet)
- request (mode: delegate, agent = did:web:…#agent-1, scope) ─▶ show scope, period
+ request (mode: delegate, agent = agent cert's did:key, scope) ─▶ show scope, period
  ◀──────────────────────────────────── grant (signed) ──────── delegation VC, B's did:key proof
  verify; add agent proof (proof set); store; status bit
  ack (countersigned VC) ─────────────────────────────────────▶
 ```
+
+Decided in milestone 6: the agent is named by its CAWG agent certificate's key as a `did:key`
+(proofs resolve by `did:key`, and the identity assertion's signer key must equal
+`credentialSubject.id`). The `delegate` request fixes the whole credential, including the status
+entry did-com-o-tron assigns, so the wallet adds only its id, issuer, principal email and evidence,
+and did-com-o-tron accepts only an exact match. Grant invitations use `goal_code: "cawg.delegate"`.
 
 **2b. Sign (many times).** A uploads an image and picks an active grant. did-com-o-tron then does
 the following with no human round trip:
@@ -181,8 +187,8 @@ the cert and the consent/participant proof to one key.
 behalf (it needs a TRQP `issue` grant). Decided in milestone 5: the issuer is did-com-o-tron's Ed25519
 service key as a **`did:key`**, because consent-a-tron's verifier resolves proofs by `did:key`. The
 `did:web` document lists that `did:key` in `alsoKnownAs`. Guild templates are issued under
-consent-a-tron's example governance framework with no status entry until status lists exist
-(milestone 8). Later, A can connect their own wallet over the same
+consent-a-tron's example governance framework with no status entry until consent status lists
+exist (milestone 6 added the list for delegations only). Later, A can connect their own wallet over the same
 DIDComm protocol and sign as issuer, as in consent-a-tron.
 
 ---
@@ -199,7 +205,7 @@ DIDComm protocol and sign as issuer, as in consent-a-tron.
 | DIDComm v2 | `didcomm` crate (pack/unpack, authcrypt, signed) |
 | DIDs | `did:peer:2` per connection; `did:key` (Ed25519) for wallets and agents; `did:web:did-tron.cognitive-proof.com` for the service |
 | Trust | TRQP client → `registry.cognitive-proof.com`; pinned C2PA and CAWG roots; `x509-parser` chain checks |
-| Storage | Sessions and assets in memory with a TTL. **Grants, status lists, revocations and the signing log in Firestore** (needed from flow 2 on). |
+| Storage | Sessions and assets in memory with a TTL. **Grants, status lists, revocations and the signing log** need durable storage from flow 2 on: a local store behind a trait while everything runs locally, Firestore once deployed (milestone 10). |
 | Keys | Claim signer (ES256), agent key + CAWG agent cert (Ed25519), DIDComm keys, status-list signer. GCP Secret Manager in deployed environments. |
 
 **Frontend: Vite + React + TypeScript**
@@ -278,6 +284,9 @@ did-com-o-tron/
 
 ## 5. Milestones
 
+Everything is built and tested locally with scripted agents first. Deployment and the phone wallet
+come once all three flows work (decided after milestone 5).
+
 | # | Milestone | Done when |
 |---|---|---|
 | 0 | Scaffold: workspace, Vite, PKI (with agent cert), `cawg-consent-test` dependency | upload round-trips; UI shows the manifest |
@@ -286,12 +295,12 @@ did-com-o-tron/
 | 3 | DIDComm core: `did:web`, `did:peer:2`, `/didcomm` + WS, OOB, trust ping | a test agent connects from the QR |
 | 4 | **Flow 1 over DIDComm** (`direct`) | a scripted agent with a consent-a-tron CAWG cert signs end-to-end |
 | 5 | **Consent in flow 1**: issuer proof, B's cosign in `consent`, `cawg.consent` referenced | `verify_asset` passes; tampered terms / wrong email fail |
-| 6 | Deploy test env at `did-tron.cognitive-proof.com` | the hosted QR works with the hosted endpoint |
-| 7 | Reference wallet: DIDComm v2 + CAWG Sign-off in `wallet.cognitive-proof.com` | flow 1 (+ consent) from a phone |
-| 8 | **Flow 2**: grant exchange, Firestore grants, status list, agent signing, `cawg.delegation`, notices, revoke | many assets under one grant; revoked or out-of-scope requests are refused |
-| 9 | **Consent under delegation** (flows 2 and 3): agent participant proof + delegation evidence | uses ⊄ scope is refused; the verifier checks the chain human → agent → consent |
-| 10 | **Flow 3** (`delegated`): remote agent wallet | a scripted agent, then the reference wallet, signs under B's grant |
-| 11 | Verify page + `verify_asset` extension for `cawg.delegation` | all case logs (consent-a-tron style `out/cases`) pass or fail as expected |
+| 6 | **Flow 2**: grant exchange, grant store, status list, agent signing, `cawg.delegation`, notices, revoke | many assets under one grant; revoked or out-of-scope requests are refused |
+| 7 | **Consent under delegation** (flows 2 and 3): agent participant proof + delegation evidence | uses ⊄ scope is refused; the verifier checks the chain human → agent → consent |
+| 8 | **Flow 3** (`delegated`): remote agent wallet | a scripted agent signs under B's grant |
+| 9 | Verify page + `verify_asset` extension for `cawg.delegation` | all case logs (consent-a-tron style `out/cases`) pass or fail as expected |
+| 10 | Deploy test env at `did-tron.cognitive-proof.com` (including the consent library, now a sibling path dependency) | the hosted QR works with the hosted endpoint |
+| 11 | Reference wallet: DIDComm v2 + CAWG Sign-off in `wallet.cognitive-proof.com` | flows 1–3 (+ consent) from a phone |
 | 12 | Hardening: limits, replay, logs, trusted TSA | threat-model checklist done |
 | 13 | Later: A signs as issuer from their own wallet; Credo-ts mobile module; `ica` mode; Present Proof fallback; KMS | — |
 
