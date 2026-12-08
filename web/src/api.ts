@@ -27,6 +27,7 @@ export interface IdentitySummary {
 
 export interface Config {
   stub_wallet: boolean;
+  service_did?: string;
 }
 
 export function getConfig(): Promise<Config> {
@@ -39,6 +40,40 @@ export interface SessionView {
   format: string;
   size: number;
   inspection: Inspection;
+  connection: ConnectionInfo | null;
+}
+
+export interface ConnectionInfo {
+  session: string;
+  invitation_id: string;
+  our_did: string;
+  their_did: string | null;
+  state: "invited" | "connected";
+  websocket: boolean;
+}
+
+export interface InvitationView {
+  invitation_id: string;
+  invitation_url: string;
+  our_did: string;
+  qr_svg: string;
+  connection: ConnectionInfo | null;
+}
+
+export interface ConnectionUpdate {
+  event: { event: string; their_did?: string; message_type?: string } | null;
+  connection: ConnectionInfo | null;
+}
+
+export function createInvitation(sessionId: string): Promise<InvitationView> {
+  return call(`/api/sessions/${sessionId}/invitation`, { method: "POST" });
+}
+
+/** Subscribes to a session's connection updates (SSE). Returns an unsubscribe function. */
+export function watchConnection(sessionId: string, onUpdate: (u: ConnectionUpdate) => void): () => void {
+  const source = new EventSource(`/api/sessions/${sessionId}/events`);
+  source.addEventListener("connection", (e) => onUpdate(JSON.parse((e as MessageEvent).data)));
+  return () => source.close();
 }
 
 export interface ManifestStore {

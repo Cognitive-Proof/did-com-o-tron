@@ -1,0 +1,74 @@
+//! DID and secrets resolvers for the didcomm crate.
+
+use std::{
+    collections::HashMap,
+    sync::{Arc, RwLock},
+};
+
+use async_trait::async_trait;
+use didcomm::{
+    did::{DIDDoc, DIDResolver},
+    error::{Error as DcError, ErrorKind, Result as DcResult},
+    secrets::{Secret, SecretsResolver},
+};
+
+use crate::peer;
+
+/// Resolves did:peer:2 from the DID itself, and DIDs registered locally
+/// (did-com-o-tron's own did:web). Remote did:web is a later milestone.
+#[derive(Clone, Default)]
+pub struct Resolver {
+    local: Arc<RwLock<HashMap<String, DIDDoc>>>,
+}
+
+impl Resolver {
+    pub fn register(&self, doc: DIDDoc) {
+        self.local.write().unwrap().insert(doc.id.clone(), doc);
+    }
+}
+
+#[async_trait]
+impl DIDResolver for Resolver {
+    async fn resolve(&self, did: &str) -> DcResult<Option<DIDDoc>> {
+        if let Some(doc) = self.local.read().unwrap().get(did) {
+            return Ok(Some(doc.clone()));
+        }
+        if did.starts_with(peer::PREFIX) {
+            return peer::resolve(did).map(Some).map_err(|e| DcError::msg(ErrorKind::DIDNotResolved, format!("{did}: {e:#}")));
+        }
+        Ok(None)
+    }
+}
+
+/// In-memory private keys, by kid.
+#[derive(Clone, Default)]
+pub struct SecretStore {
+    secrets: Arc<RwLock<HashMap<String, Secret>>>,
+}
+
+impl SecretStore {
+    pub fn insert(&self, secrets: Vec<Secret>) {
+        let mut map = self.secrets.write().unwrap();
+        for s in secrets {
+            map.insert(s.id.clone(), s);
+        }
+    }
+
+    /// Removes every secret belonging to `did`.
+    pub fn remove_did(&self, did: &str) {
+        let prefix = format!("{did}#");
+        self.secrets.write().unwrap().retain(|kid, _| !kid.starts_with(&prefix));
+    }
+}
+
+#[async_trait]
+impl SecretsResolver for SecretStore {
+    async fn get_secret(&self, secret_id: &str) -> DcResult<Option<Secret>> {
+        Ok(self.secrets.read().unwrap().get(secret_id).cloned())
+    }
+
+    async fn find_secrets<'a>(&self, secret_ids: &'a [&'a str]) -> DcResult<Vec<&'a str>> {
+        let map = self.secrets.read().unwrap();
+        Ok(secret_ids.iter().filter(|id| map.contains_key(**id)).copied().collect())
+    }
+}

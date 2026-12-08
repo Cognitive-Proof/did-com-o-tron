@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Signoff } from "./Signoff";
 import { assetUrl, Config, getConfig, IdentitySummary, Inspection, Manifest, originalUrl, SessionView, sign, upload } from "./api";
 
 export default function App() {
@@ -75,6 +76,8 @@ export default function App() {
           </div>
         </section>
       )}
+
+      {session && <Signoff sessionId={session.session_id} />}
 
       {signed && (
         <section className="card">

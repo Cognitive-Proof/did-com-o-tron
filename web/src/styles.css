@@ -126,3 +126,10 @@ pre {
   padding: 12px;
   font-size: 0.8rem;
 }
+
+.invite { display: grid; grid-template-columns: 280px 1fr; gap: 20px; align-items: start; }
+@media (max-width: 600px) { .invite { grid-template-columns: 1fr; } }
+.qr { background: #fff; border-radius: 8px; line-height: 0; }
+.qr svg { width: 100%; height: auto; }
+button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+.log { margin: 12px 0 0; padding-left: 18px; color: var(--muted); }

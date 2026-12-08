@@ -60,6 +60,11 @@ leaf agent "$O/CN=did-com-o-tron Agent" cawg-root \
 leaf remote-agent "$O/CN=Riley Remote Agent" cawg-root \
   "emailProtection,1.3.6.1.5.5.7.3.36" "email:agent@example.com" -algorithm ED25519
 
+# did-com-o-tron's own DID keys (did:web document): Ed25519 for
+# authentication/assertion, X25519 for DIDComm key agreement.
+"$OPENSSL" genpkey -algorithm ED25519 -out service-ed25519.key
+"$OPENSSL" genpkey -algorithm X25519 -out service-x25519.key
+
 rm -f ./*.srl
 chmod 600 ./*.key
 
