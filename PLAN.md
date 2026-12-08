@@ -129,7 +129,12 @@ the following with no human round trip:
    status check is recorded.
 2. **[consent]** builds the consent VC (subject = B; issuer proof by the producer), adds the
    **participant proof by the agent key** with the delegation VC as `evidence`, and checks
-   consent uses ⊆ delegated uses.
+   consent uses ⊆ delegated uses. Decided in milestone 7: the evidence is
+   `{type: "DelegationEvidence", delegationCredential}` (as in delegate), added before the issuer
+   proof; consent uses are `permittedUses` plus `aiTraining` / `digitalReplica` when allowed;
+   `cawg.delegation` also carries the principal's cert chain (`principal_x5c`) so a verifier can tie
+   the delegation's issuer key to the person. consent-a-tron's participant check is superseded by
+   the chain check, until milestone 9 extends `verify_asset`.
 3. Builds the manifest: `cawg.delegation` (the delegation VC + status check), `cawg.consent` (if any),
    and an identity assertion `cawg.x509.cose` signed by **did-com-o-tron's agent cert**, referencing
    both.

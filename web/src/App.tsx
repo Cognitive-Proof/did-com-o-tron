@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ConsentSummary } from "./Consent";
-import { Delegations, SignUnderGrant } from "./Delegations";
+import { DelegationSummary, Delegations, SignUnderGrant } from "./Delegations";
 import { Signoff } from "./Signoff";
 import {
   assetUrl,
@@ -37,7 +37,7 @@ export default function App() {
 
   function onSigned(s: SessionView) {
     setSigned(s);
-    if (s.grant) refreshGrants();
+    if (s.delegation) refreshGrants();
   }
 
   async function onFile(file: File) {
@@ -111,11 +111,7 @@ export default function App() {
         <section className="card">
           <Credentials inspection={signed.inspection} heading="Signed" />
           {signed.consent && <ConsentSummary consent={signed.consent} />}
-          {signed.grant && (
-            <p className="muted">
-              Signed by did-com-o-tron's agent under delegation <code>{signed.grant}</code> (in <code>cawg.delegation</code>).
-            </p>
-          )}
+          {signed.delegation && <DelegationSummary delegation={signed.delegation} />}
           <div className="actions">
             <a className="button" href={assetUrl(signed.session_id)} download>
               Download signed image ({formatBytes(signed.size)})

@@ -99,7 +99,17 @@ pub struct Issued {
 }
 
 /// Builds and signs (issuer proof) a consent credential for `asset`.
-pub fn issue(templates: &[Template], form: &ConsentForm, format: &str, asset: &[u8], issuer: &SigningKey, producer: &str) -> Result<Issued> {
+/// `evidence`, if given, is added as the credential's `evidence` before
+/// the issuer signs (consent under a delegation: the delegation).
+pub fn issue(
+    templates: &[Template],
+    form: &ConsentForm,
+    format: &str,
+    asset: &[u8],
+    issuer: &SigningKey,
+    producer: &str,
+    evidence: Option<Value>,
+) -> Result<Issued> {
     let t = templates.iter().find(|t| t.id == form.template).ok_or_else(|| anyhow!("unknown consent template `{}`", form.template))?;
     let email = form.subject_email.trim().to_lowercase();
     if email.len() > 254 || email.split('@').count() != 2 || email.starts_with('@') || email.ends_with('@') || email.contains(char::is_whitespace) {
@@ -157,6 +167,9 @@ pub fn issue(templates: &[Template], form: &ConsentForm, format: &str, asset: &[
         valid_from: &valid_from,
         valid_until: valid_until.as_deref(),
     })?;
+    if let Some(evidence) = evidence {
+        credential["evidence"] = evidence;
+    }
     add_proof(&mut credential, issuer, &valid_from)?;
     Ok(Issued {
         credential,

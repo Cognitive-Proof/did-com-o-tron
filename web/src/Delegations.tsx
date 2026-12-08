@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
+import { ConsentFields } from "./Consent";
 import {
+  ConsentForm,
+  DelegationView,
   ConnectionInfo,
   createGrant,
   getGrant,
@@ -14,7 +17,9 @@ import {
   watchGrantRequest,
 } from "./api";
 
-const USES = ["editorial", "social", "advertising", "archival", "internal"];
+// The consent templates' permitted uses, plus the two an agent may only
+// consent to if the grant names them.
+const USES = ["editorial", "promotional", "commercial", "archival", "aiTraining", "digitalReplica"];
 
 /**
  * Flow 2a: the person delegates to did-com-o-tron. A grant invitation (QR
@@ -25,7 +30,7 @@ const USES = ["editorial", "social", "advertising", "archival", "internal"];
  */
 export function Delegations({ grants, refresh }: { grants: GrantList | null; refresh: () => void }) {
   const [production, setProduction] = useState("urn:example:production:summer-shoot");
-  const [uses, setUses] = useState<string[]>(["editorial", "social"]);
+  const [uses, setUses] = useState<string[]>(["editorial", "archival"]);
   const [days, setDays] = useState(30);
   const [request, setRequest] = useState<GrantRequestView | null>(null);
   const [status, setStatus] = useState<GrantRequestStatus | null>(null);
@@ -238,6 +243,7 @@ export function SignUnderGrant({
   const [uses, setUses] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [consent, setConsent] = useState<ConsentForm | null>(null);
   const grant = active.find((g) => g.id === grantId) ?? active[0];
 
   useEffect(() => {
@@ -255,7 +261,15 @@ export function SignUnderGrant({
     setError(null);
     setBusy(true);
     try {
-      onSigned(await signUnderGrant(session.session_id, { grant_id: grant!.id, production: production.trim(), uses, roles: ["cawg.creator"] }));
+      onSigned(
+        await signUnderGrant(session.session_id, {
+          grant_id: grant!.id,
+          production: production.trim(),
+          uses,
+          roles: ["cawg.creator"],
+          consent: consent ?? undefined,
+        }),
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -295,6 +309,12 @@ export function SignUnderGrant({
           ))}
         </div>
       </fieldset>
+      <ConsentFields
+        key={grant.id}
+        onChange={setConsent}
+        fixedEmail={grant.principal.replace(/^mailto:/, "")}
+        label="Also give consent on their behalf (did-com-o-tron's agent cosigns, within the grant's uses)"
+      />
       <div className="actions">
         <button onClick={onSign} disabled={busy || uses.length === 0}>
           {busy ? "Signing…" : "Sign under delegation"}
@@ -319,4 +339,35 @@ function grantMessage(status: GrantRequestStatus): string {
     default:
       return `The delegation failed${status.detail ? `: ${status.detail}` : "."}`;
   }
+}
+
+/** The chain human → agent → consent, as verified in a signed asset. */
+export function DelegationSummary({ delegation }: { delegation: DelegationView }) {
+  return (
+    <div className="identity">
+      <h4>
+        CAWG delegation{" "}
+        <span className={`badge ${delegation.valid ? "trusted" : "invalid"}`}>{delegation.valid ? "verified" : "failed"}</span>
+      </h4>
+      <dl>
+        <dt>Principal</dt>
+        <dd>{delegation.principal}</dd>
+        <dt>Agent</dt>
+        <dd>
+          <code>{delegation.agent}</code>
+        </dd>
+        <dt>Delegation</dt>
+        <dd>
+          <code>{delegation.grant_id}</code>
+        </dd>
+      </dl>
+      <ul className="checks">
+        {delegation.verification.map((o) => (
+          <li key={o.code} className={o.pass ? "ok" : "error"} title={o.code}>
+            {o.pass ? "✓" : "✗"} {o.explanation}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }

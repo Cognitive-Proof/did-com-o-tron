@@ -126,6 +126,9 @@ pub struct IdentitySummary {
     /// Our own X.509 chain check against the CAWG root.
     pub chain_ok: bool,
     pub chain_error: Option<String>,
+    /// The leaf certificate's Ed25519 key, when the chain checked out.
+    #[serde(skip)]
+    pub ed25519_key: Option<[u8; 32]>,
 }
 
 /// A request to add a wallet-signed CAWG identity assertion.
@@ -244,9 +247,9 @@ impl Engine {
             let signature = &detailed["manifests"][active]["assertion_store"][label]["signature"];
             let chain = json_bytes(signature).and_then(|cose| sig_structure::cose_x5chain(&cose));
             let checked = chain.and_then(|c| x509::verify_chain(&c, &self.cawg_root));
-            let (emails, chain_ok, chain_error) = match checked {
-                Ok(leaf) => (leaf.emails, true, None),
-                Err(e) => (vec![], false, Some(format!("{e:#}"))),
+            let (emails, chain_ok, chain_error, ed25519_key) = match checked {
+                Ok(leaf) => (leaf.emails, true, None, Some(leaf.ed25519_key)),
+                Err(e) => (vec![], false, Some(format!("{e:#}")), None),
             };
 
             out.push(IdentitySummary {
@@ -266,6 +269,7 @@ impl Engine {
                 codes: failures.into_iter().chain(successes).collect(),
                 chain_ok,
                 chain_error,
+                ed25519_key,
             });
         }
         out

@@ -68,6 +68,11 @@ pub struct Grant {
     pub principal_name: Option<String>,
     /// The principal's did:key (their certificate's key).
     pub principal_key: String,
+    /// The principal's CAWG certificate chain (base64 DER, leaf first), as
+    /// sent with the grant. Carried in `cawg.delegation` so verifiers can
+    /// tie the delegation's issuer key to a person.
+    #[serde(default)]
+    pub principal_x5c: Vec<String>,
     pub scope: Scope,
     pub valid_from: String,
     pub valid_until: String,
@@ -391,7 +396,7 @@ impl GrantExchange {
     fn check_grant(&self, inbound: &Inbound, request_id: &str, challenge: &str) -> std::result::Result<Grant, (&'static str, String)> {
         let invalid = |e: &str| (problem::DELEGATION_INVALID, e.to_string());
         let body: GrantBody = signoff::body(&inbound.message).map_err(|e| invalid(&format!("{e:#}")))?;
-        let (_, leaf) = verify_signer(&self.state, inbound, &body.challenge, challenge, &body.signer_key)?;
+        let (chain, leaf) = verify_signer(&self.state, inbound, &body.challenge, challenge, &body.signer_key)?;
         let mut vc = signoff::json_data(&inbound.message, signoff::ATTACH_DELEGATION).ok_or_else(|| invalid("no delegation credential"))?;
         let id = vc["id"].as_str().unwrap_or_default().to_string();
         if !id.starts_with("urn:uuid:") || self.state.grants.get(&id).is_some() {
@@ -419,6 +424,7 @@ impl GrantExchange {
             principal,
             principal_name: leaf.common_name,
             principal_key: body.signer_key,
+            principal_x5c: chain.iter().map(|c| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, c)).collect(),
             scope: self.delegation.scope.clone(),
             valid_from: self.delegation.valid_from.clone(),
             valid_until: self.delegation.valid_until.clone(),
@@ -487,6 +493,11 @@ pub struct SignUnderGrant {
     pub uses: Vec<String>,
     #[serde(default)]
     pub roles: Vec<String>,
+    /// Consent to give on the principal's behalf (milestone 7): did-com-o-tron
+    /// issues it and its agent adds the participant proof, with the
+    /// delegation as evidence. The consent's uses must be within the grant.
+    #[serde(default)]
+    pub consent: Option<crate::consent::ConsentForm>,
 }
 
 /// Why a grant can't be used, as (problem code, explanation).
@@ -525,6 +536,7 @@ pub fn authorize(grants: &Grants, req: &SignUnderGrant, origin_did: &str) -> std
 pub fn delegation_assertion(grant: &Grant, status_check: Value, req: &SignUnderGrant) -> Value {
     json!({
         "delegation": grant.credential,
+        "principal_x5c": grant.principal_x5c,
         "status_check": status_check,
         "use": { "domain": grant.scope.domain, "production": req.production.trim(), "uses": req.uses },
     })

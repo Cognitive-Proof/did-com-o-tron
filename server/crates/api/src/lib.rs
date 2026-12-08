@@ -47,6 +47,7 @@ use tower_http::{
 use uuid::Uuid;
 
 mod consent;
+mod delegated;
 mod grants;
 mod signoff;
 
@@ -63,8 +64,9 @@ struct Session {
     signed: Option<Arc<Vec<u8>>>,
     signoff: Option<signoff::SignoffStatus>,
     consent: Option<consent::ConsentView>,
-    /// The grant the signed asset was signed under (flow 2).
-    grant: Option<String>,
+    /// The delegation the signed asset was signed under (flow 2), and the
+    /// human → agent → consent chain as verified in it.
+    delegation: Option<delegated::DelegationView>,
 }
 
 #[derive(Clone)]
@@ -109,8 +111,9 @@ struct SessionView {
     signoff: Option<signoff::SignoffStatus>,
     /// The consent credential requested with the sign-off, if any.
     consent: Option<consent::ConsentView>,
-    /// The grant the signed asset was signed under (flow 2).
-    grant: Option<String>,
+    /// The delegation the signed asset was signed under (flow 2), and the
+    /// human → agent → consent chain as verified in it.
+    delegation: Option<delegated::DelegationView>,
     /// Whether `inspection` is of the signed asset.
     signed: bool,
 }
@@ -302,7 +305,7 @@ async fn upload(State(state): State<AppState>, mut multipart: Multipart) -> Resu
                 signed: None,
                 signoff: None,
                 consent: None,
-                grant: None,
+                delegation: None,
             },
         );
     }
@@ -317,7 +320,7 @@ async fn upload(State(state): State<AppState>, mut multipart: Multipart) -> Resu
             connection: None,
             signoff: None,
             consent: None,
-            grant: None,
+            delegation: None,
             signed: false,
         }),
     ))
@@ -325,7 +328,7 @@ async fn upload(State(state): State<AppState>, mut multipart: Multipart) -> Resu
 
 /// `GET /api/sessions/{id}` — the session's current asset (signed if available).
 async fn session(State(state): State<AppState>, Path(id): Path<Uuid>) -> Result<Json<SessionView>, ApiError> {
-    let (filename, format, data, signed, signoff, consent, grant) = {
+    let (filename, format, data, signed, signoff, consent, delegation) = {
         let sessions = state.sessions.lock().unwrap();
         let s = sessions.get(&id).ok_or_else(ApiError::not_found)?;
         (
@@ -335,14 +338,14 @@ async fn session(State(state): State<AppState>, Path(id): Path<Uuid>) -> Result<
             s.signed.is_some(),
             s.signoff.clone(),
             s.consent.clone(),
-            s.grant.clone(),
+            s.delegation.clone(),
         )
     };
     let engine = state.engine.clone();
     let d = data.clone();
     let inspection = tokio::task::spawn_blocking(move || engine.inspect(format, &d)).await??;
     let connection = state.agent.connection(&id.to_string());
-    Ok(Json(SessionView { session_id: id, filename, format, size: data.len(), inspection, connection, signoff, consent, grant, signed }))
+    Ok(Json(SessionView { session_id: id, filename, format, size: data.len(), inspection, connection, signoff, consent, delegation, signed }))
 }
 
 /// `GET /api/consent/templates` — consent templates the person can be asked to cosign.
@@ -394,12 +397,12 @@ async fn sign(State(state): State<AppState>, Path(id): Path<Uuid>, options: Opti
         let mut sessions = state.sessions.lock().unwrap();
         let s = sessions.get_mut(&id);
         s.map(|s| {
-            s.grant = None;
+            s.delegation = None;
             (s.signoff.clone(), s.consent.clone())
         })
         .unwrap_or_default()
     };
-    Ok(Json(SessionView { session_id: id, filename, format, size, inspection, connection, signoff, consent, grant: None, signed: true }))
+    Ok(Json(SessionView { session_id: id, filename, format, size, inspection, connection, signoff, consent, delegation: None, signed: true }))
 }
 
 /// `GET /api/sessions/{id}/original` — the uploaded bytes (for preview).
@@ -460,7 +463,7 @@ async fn request_signoff(
             let templates = state.templates.clone();
             let key = state.agent.web_did().keys.ed25519.clone();
             let producer = format!("did-com-o-tron ({})", state.agent.web_did().did);
-            let issued = tokio::task::spawn_blocking(move || consent::issue(&templates, &form, format, &original, &key, &producer))
+            let issued = tokio::task::spawn_blocking(move || consent::issue(&templates, &form, format, &original, &key, &producer, None))
                 .await?
                 .map_err(|e| ApiError::bad_request(format!("consent: {e:#}")))?;
             Some(issued)
@@ -604,7 +607,11 @@ async fn revoke_grant(State(state): State<AppState>, Path(id): Path<String>, for
 
 /// `POST /api/sessions/{id}/sign-under-grant` — flow 2b: sign with
 /// did-com-o-tron's agent certificate under a grant, after checking the
-/// grant's window, status and scope.
+/// grant's window, status and scope. With `consent`, did-com-o-tron issues
+/// the consent credential (delegation as evidence) and the agent adds the
+/// participant proof (milestone 7). The result is verified on the way out:
+/// c2pa, consent-a-tron's `verify_asset` and the human → agent → consent
+/// chain.
 async fn sign_under_grant(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
@@ -616,40 +623,105 @@ async fn sign_under_grant(
         (s.filename.clone(), s.format, s.original.clone())
     };
     let agent_keys = state.grants.agent.as_ref().ok_or_else(|| ApiError::bad_request("flow 2 is off: no agent certificate"))?;
-    let (grant, status_check) = grants::authorize(&state.grants, &req, &state.agent.web_did().did)
-        .map_err(|(code, e)| ApiError::new(StatusCode::FORBIDDEN, format!("{code}: {e}")))?;
+    let refused = |(code, e): grants::Refused| ApiError::new(StatusCode::FORBIDDEN, format!("{code}: {e}"));
+    let (grant, status_check) = grants::authorize(&state.grants, &req, &state.agent.web_did().did).map_err(refused)?;
     if req.roles.len() > 5 || req.roles.iter().any(|r| r.is_empty() || r.len() > 64) {
         return Err(ApiError::bad_request("up to 5 roles of 1–64 characters"));
     }
-    let referenced = vec!["c2pa.actions.v2".to_string(), grants::DELEGATION_LABEL.to_string()];
+
+    // Consent on the principal's behalf: issued by did-com-o-tron with the
+    // delegation as evidence, checked against the grant, then the agent's
+    // participant proof.
+    let issued = match req.consent.clone() {
+        None => None,
+        Some(form) => {
+            let templates = state.templates.clone();
+            let key = state.agent.web_did().keys.ed25519.clone();
+            let producer = format!("did-com-o-tron ({})", state.agent.web_did().did);
+            let evidence = delegated::evidence(&grant.credential);
+            let asset = original.clone();
+            let mut issued = tokio::task::spawn_blocking(move || consent::issue(&templates, &form, format, &asset, &key, &producer, Some(evidence)))
+                .await?
+                .map_err(|e| ApiError::bad_request(format!("consent: {e:#}")))?;
+            delegated::check_consent(&issued.credential, &grant).map_err(refused)?;
+            cawg_consent_test::add_proof(&mut issued.credential, &agent_keys.key, &cawg_consent_test::now())?;
+            Some(issued)
+        }
+    };
+
+    let mut referenced = vec!["c2pa.actions.v2".to_string(), grants::DELEGATION_LABEL.to_string()];
+    let mut assertions = vec![(grants::DELEGATION_LABEL.to_string(), grants::delegation_assertion(&grant, status_check, &req))];
+    if let Some(issued) = &issued {
+        referenced.push(consent::CONSENT_LABEL.to_string());
+        assertions.push((consent::CONSENT_LABEL.to_string(), json!({ "credentials": [issued.credential] })));
+    }
     let wallet = StubWallet::new(&agent_keys.key_pem, agent_keys.chain.clone(), referenced.clone())?;
     let identity = IdentityRequest { wallet: Arc::new(wallet), referenced, roles: req.roles.clone() };
-    let assertions = vec![(grants::DELEGATION_LABEL.to_string(), grants::delegation_assertion(&grant, status_check, &req))];
     let engine = state.engine.clone();
     let title = filename.clone();
-    let (signed, inspection) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+    let consent_root = state.consent_root.clone();
+    let with_consent = issued.is_some();
+    let (signed, inspection, report) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
         let signed = engine.sign_edit_with_assertions(format, &original, Some(&title), Some(identity), &assertions)?;
         let inspection = engine.inspect(format, &signed)?;
-        Ok((signed, inspection))
+        let report = if with_consent { Some(cawg_consent_test::verify::verify_asset(&consent_root, format, &signed, &Default::default())?) } else { None };
+        Ok((signed, inspection, report))
     })
     .await?
     .map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, format!("signing failed: {e:#}")))?;
+
+    // Verify on the way out.
     let identity_ok = !inspection.identities.is_empty() && inspection.identities.iter().all(|i| i.chain_ok && i.status != "invalid");
     if inspection.validation_state.as_deref() == Some("Invalid") || !identity_ok {
         return Err(ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "the signed asset did not validate"));
     }
+    let grants = state.grants.clone();
+    let list_url = grants.list_url().to_string();
+    let lookup = move |url: &str, index: usize| (url == list_url).then(|| grants.is_revoked(index));
+    let chain = delegated::verify(&inspection, state.engine.cawg_root(), Some(&lookup))
+        .ok_or_else(|| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "the signed asset has no cawg.delegation"))?;
+    if !chain.valid {
+        let failed: Vec<String> = chain.verification.iter().filter(|o| !o.pass).map(|o| format!("{}: {}", o.code, o.explanation)).collect();
+        return Err(ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, format!("the delegation chain did not verify: {}", failed.join("; "))));
+    }
+    let consent_view = match (&issued, &report) {
+        (Some(issued), Some(report)) => {
+            let mut view = consent::ConsentView::new(issued);
+            view.verification = delegated::merge_consent_outcomes(consent::ConsentView::verified(report), &chain);
+            let valid = view.verification.iter().all(|o| o.pass);
+            view.valid = Some(valid);
+            if !valid {
+                return Err(ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "the consent credential did not verify in the signed asset"));
+            }
+            Some(view)
+        }
+        _ => None,
+    };
+
     let label = inspection.active_manifest.clone().unwrap_or_default();
     grants::record(&state, &grant, &filename, &signed, &label, &req.uses).await;
     let size = signed.len();
-    let (signoff, consent) = {
+    let signoff = {
         let mut sessions = state.sessions.lock().unwrap();
         let s = sessions.get_mut(&id).ok_or_else(ApiError::not_found)?;
         s.signed = Some(Arc::new(signed));
-        s.grant = Some(grant.id.clone());
-        (s.signoff.clone(), s.consent.clone())
+        s.delegation = Some(chain.clone());
+        s.consent = consent_view.clone();
+        s.signoff.clone()
     };
     let connection = state.agent.connection(&id.to_string());
-    Ok(Json(SessionView { session_id: id, filename, format, size, inspection, connection, signoff, consent, grant: Some(grant.id), signed: true }))
+    Ok(Json(SessionView {
+        session_id: id,
+        filename,
+        format,
+        size,
+        inspection,
+        connection,
+        signoff,
+        consent: consent_view,
+        delegation: Some(chain),
+        signed: true,
+    }))
 }
 
 /// `GET /status/{list}` — the delegation status list (Bitstring Status

@@ -43,8 +43,8 @@ export interface SessionView {
   connection: ConnectionInfo | null;
   signoff: SignoffStatus | null;
   consent: ConsentView | null;
-  /** The delegation the asset was signed under (flow 2). */
-  grant: string | null;
+  /** The delegation the asset was signed under (flow 2), as verified in it. */
+  delegation: DelegationView | null;
   /** Whether `inspection` is of the signed asset. */
   signed: boolean;
 }
@@ -197,6 +197,16 @@ export const assetUrl = (id: string) => `/api/sessions/${id}/asset`;
 
 // ---- Flow 2: delegation to did-com-o-tron ----
 
+/** The human → agent → consent chain in an asset signed under a delegation. */
+export interface DelegationView {
+  grant_id: string;
+  principal: string;
+  principal_key: string;
+  agent: string;
+  verification: { code: string; pass: boolean; explanation: string }[];
+  valid: boolean;
+}
+
 export interface Scope {
   domain: string;
   production: string;
@@ -289,7 +299,7 @@ export function watchGrantRequest(requestId: string, onUpdate: (u: GrantRequestU
 /** Flow 2b: sign with did-com-o-tron's agent certificate under a grant. */
 export function signUnderGrant(
   sessionId: string,
-  body: { grant_id: string; production: string; uses: string[]; roles?: string[] },
+  body: { grant_id: string; production: string; uses: string[]; roles?: string[]; consent?: ConsentForm },
 ): Promise<SessionView> {
   return call(`/api/sessions/${sessionId}/sign-under-grant`, {
     method: "POST",

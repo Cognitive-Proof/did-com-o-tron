@@ -4,7 +4,7 @@ A C2PA signer that gets CAWG identity (and consent) assertions signed by people'
 DIDComm v2. See [PLAN.md](PLAN.md) for the design and milestones, and
 [docs/protocols/cawg-signoff-1.0.md](docs/protocols/cawg-signoff-1.0.md) for the protocol.
 
-**Status: milestone 6.** You can upload an image, see its Content Credentials, re-sign it as an
+**Status: milestone 7.** You can upload an image, see its Content Credentials, re-sign it as an
 edit by did-com-o-tron (the upload and any manifest it already had become the parent ingredient),
 and download the result. You can also add a CAWG identity assertion (`cawg.x509.cose`) signed by a
 **test wallet**, a local stand-in for the person's wallet. did-com-o-tron checks the wallet's
@@ -55,6 +55,18 @@ image is logged and the person's wallet gets a `notice`, straight away if it is 
 next connects. Either side can revoke: from the page, or with a `revoke` the wallet signs. The status
 list is served at `/status/delegations-1`. Grants and the signing log are kept in
 `$DATA_DIR/grants.json` (Firestore once deployed).
+
+**Milestone 7** adds consent under a delegation. When signing under a grant you can also give
+consent on the person's behalf: did-com-o-tron issues the consent credential as in flow 1, with the
+delegation as its `evidence`, and its agent adds the participant proof. The consent must be for the
+person who granted the delegation, and its uses (its permitted uses, plus AI training or a digital
+replica if allowed) must all be in the grant; anything else is refused before signing. The
+signed image is then checked for the whole chain, human → agent → consent: the person's CAWG
+certificate (now carried in `cawg.delegation`) holds the key that issued the delegation, both
+delegation proofs verify, the identity assertion is signed by the delegated agent, the use is in
+scope, the grant is active, and the consent carries this delegation, is cosigned by the agent and
+stays within scope. consent-a-tron's own checks (schema, proofs, binding) still run; its participant
+check, which expects the person to have signed, is marked superseded. The page shows each check.
 
 ## Run locally
 
@@ -112,7 +124,12 @@ sign three images under it (each Trusted, signed by the agent certificate, carry
 `cawg.delegation`, with both proofs valid and a live `notice` per image), and check that requests
 for another production or an extra use are refused, that revoking from the page or from the wallet
 sets the status bit and refuses further signing, that notices wait for a disconnected wallet, and
-that bad grant forms are rejected.
+that bad grant forms are rejected. The delegated-consent tests sign with consent under a grant and
+check the whole chain and consent-a-tron's checks, and refuse consent with a use outside the grant,
+with AI training allowed, for someone else, or with no uses. Unit tests sign real assets with a
+broken chain (consent beyond the scope, an identity not signed by the agent, a principal
+certificate for another key, consent without the delegation as evidence or not cosigned by the
+agent) and check that the verifier names exactly the broken link.
 
 ## Configuration
 

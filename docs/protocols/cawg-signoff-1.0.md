@@ -273,6 +273,7 @@ is the countersigned delegation VC.
 ```jsonc
 {
   "delegation": { /* CawgDelegationCredential with the proof set */ },
+  "principal_x5c": ["base64 DER", "…"],  // the principal's CAWG cert chain, as sent in `grant`
   "status_check": {
     "statusListCredential": "https://did-tron.cognitive-proof.com/status/delegations-1",
     "statusListIndex": "4821",
@@ -284,10 +285,37 @@ is the countersigned delegation VC.
 }
 ```
 
-Verifier: the identity assertion (`cawg.x509.cose`) signer key = `delegation.credentialSubject.id`.
-The delegation proofs verify (principal, then agent). `use` is within the scope. The current status is checked
-live. `status_check` is the signer's claim. Without a trusted timestamp, authority *at signing time*
-is reported as undetermined.
+### Consent under a delegation
+
+An agent may give consent on the principal's behalf. The consent credential is issued as usual (the
+requester's issuer proof) with the delegation as its `evidence`, added before the issuer signs:
+
+```jsonc
+"evidence": [{ "type": "DelegationEvidence", "delegationCredential": { /* the countersigned delegation */ } }]
+```
+
+The agent adds the participant proof. Its subject is the principal (`mailto:`). Its uses are its
+`permittedUses`, plus `aiTraining` and `digitalReplica` when it allows them, and they must all be in
+the delegation's `scope.uses`. The requester refuses anything else (`…out-of-scope`,
+`…email-mismatch`) before signing.
+
+### Verifier: human → agent → consent
+
+1. **Principal:** `principal_x5c` chains to the CAWG root; its key is the delegation's `issuer`; its
+   email is `credentialSubject.principal`.
+2. **Delegation:** the profile (type, context, no onward delegation, a window of at most 31 days) and
+   the proof set: valid proofs by the issuer, then by `credentialSubject.id`.
+3. **Agent:** the identity assertion that references `cawg.delegation` validates and its signer key
+   is `credentialSubject.id`. `use` is within the scope. `status_check` is an `active` check inside
+   the window (the signer's claim: without a trusted timestamp, authority *at signing time* is
+   undetermined). The current status is checked live where the list is reachable.
+4. **Consent** (each credential in `cawg.consent`): covered by the same identity assertion; its
+   evidence is this delegation; its subject is the principal; a valid participant proof by the agent;
+   its uses within the scope; given inside the window.
+
+When the chain holds, consent-a-tron's participant checks (which expect the participant to have signed
+the identity assertion) are superseded. did-com-o-tron reports these checks as
+`cawg.delegation.*` and `cawg.delegation.consent.*`.
 
 ## Appendix: later / not planned
 

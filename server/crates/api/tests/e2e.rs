@@ -465,7 +465,8 @@ async fn many_assets_are_signed_under_one_grant() {
         let res = sign_under(&server, &session, &grant_id, SHOOT, uses).await;
         assert_eq!(res.status(), 200, "{}", res.text().await.unwrap());
         let view: Value = res.json().await.unwrap();
-        assert_eq!(view["grant"], grant_id.as_str());
+        assert_eq!(view["delegation"]["grant_id"], grant_id.as_str());
+        assert_eq!(view["delegation"]["valid"], true, "{}", view["delegation"]);
         assert_eq!(view["inspection"]["validation_state"], "Trusted");
         let identity = &view["inspection"]["identities"][0];
         assert_eq!(identity["status"], "trusted", "{identity}");
@@ -598,4 +599,89 @@ async fn bad_grant_forms_are_rejected_up_front() {
     ] {
         assert_eq!(server.post_with("/api/grants", form.clone()).await.status(), 400, "{form}");
     }
+}
+
+// ---- Milestone 7: consent under a delegation ----
+
+async fn sign_with_consent(server: &Server, session: &str, grant_id: &str, public: Value, email: &str, template: &str) -> reqwest::Response {
+    let body = serde_json::json!({
+        "grant_id": grant_id, "production": SHOOT, "uses": ["editorial"], "roles": ["cawg.creator"],
+        "consent": { "template": template, "subject_email": email, "public": public, "private": { "fee": "500.00" } },
+    });
+    server.post_with(&format!("/api/sessions/{session}/sign-under-grant"), body).await
+}
+
+fn editorial_grant() -> Value {
+    serde_json::json!({ "production": SHOOT, "uses": ["editorial", "archival"], "days": 30 })
+}
+
+#[tokio::test]
+async fn consent_under_a_grant_carries_the_whole_chain() {
+    let server = start().await;
+    let wallet = participant_wallet();
+    let (grant_id, credential, _ws) = grant(&server, &wallet, editorial_grant()).await;
+    let session = server.upload().await;
+    let public = serde_json::json!({ "permittedUses": ["editorial", "archival"], "territory": "GB" });
+    let res = sign_with_consent(&server, &session, &grant_id, public, "participant@example.com", "editorial-release").await;
+    assert_eq!(res.status(), 200, "{}", res.text().await.unwrap());
+    let view: Value = res.json().await.unwrap();
+
+    assert_eq!(view["inspection"]["validation_state"], "Trusted");
+    let identity = &view["inspection"]["identities"][0];
+    let referenced: Vec<&str> = identity["referenced"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(referenced.contains(&"cawg.delegation") && referenced.contains(&"cawg.consent"), "{referenced:?}");
+
+    // Human → agent → consent.
+    let chain = &view["delegation"];
+    assert_eq!(chain["valid"], true, "{chain}");
+    assert_eq!(chain["principal"], "mailto:participant@example.com");
+    assert_eq!(chain["principal_key"], wallet.did_key());
+    assert_eq!(chain["agent"], credential["credentialSubject"]["id"]);
+    let passed: Vec<&str> = chain["verification"].as_array().unwrap().iter().filter(|o| o["pass"] == true).filter_map(|o| o["code"].as_str()).collect();
+    for code in ["principal_verified", "signatures_valid", "agent_match", "consent.agent_proof", "consent.uses_in_scope", "consent.delegation_evidence"] {
+        assert!(passed.contains(&format!("cawg.delegation.{code}").as_str()), "{code}: {passed:?}");
+    }
+
+    // consent-a-tron's own checks hold; its participant check is superseded.
+    let consent = &view["consent"];
+    assert_eq!(consent["valid"], true, "{consent}");
+    let outcomes = consent["verification"].as_array().unwrap();
+    for code in ["schema_valid", "signature_valid", "binding_match"] {
+        assert!(outcomes.iter().any(|o| o["code"] == format!("cawg.consent.credential.{code}") && o["pass"] == true), "{code}");
+    }
+    assert!(outcomes.iter().any(|o| o["explanation"].as_str().unwrap_or_default().starts_with("superseded")), "{outcomes:?}");
+
+    // The credential in the asset: issuer proof by did-com-o-tron, participant proof by the agent.
+    let signed = server.http.get(format!("{}/api/sessions/{session}/asset", server.origin)).send().await.unwrap().bytes().await.unwrap();
+    let report = cawg_consent_test::verify::verify_asset(&repo_root(), "image/jpeg", &signed, &Default::default()).unwrap();
+    let vc = &report.credentials[0];
+    assert_eq!(vc.subject, "mailto:participant@example.com");
+    let store = view["inspection"]["manifest_store"].to_string();
+    assert!(store.contains("DelegationEvidence"));
+}
+
+#[tokio::test]
+async fn consent_outside_the_grant_is_refused() {
+    let server = start().await;
+    let (grant_id, _, _ws) = grant(&server, &participant_wallet(), editorial_grant()).await;
+    let session = server.upload().await;
+    let cases = [
+        // A use the grant doesn't name.
+        (serde_json::json!({ "permittedUses": ["editorial", "commercial"] }), "participant@example.com", "editorial-release", problem::OUT_OF_SCOPE),
+        // AI training needs its own use.
+        (serde_json::json!({ "permittedUses": ["editorial"], "aiTraining": "allowed" }), "participant@example.com", "editorial-release", problem::OUT_OF_SCOPE),
+        // Consent for someone other than the principal.
+        (serde_json::json!({ "permittedUses": ["editorial"] }), "someone@example.com", "editorial-release", problem::EMAIL_MISMATCH),
+        // No uses stated at all.
+        (serde_json::json!({}), "participant@example.com", "minimal", problem::OUT_OF_SCOPE),
+    ];
+    for (public, email, template, code) in cases {
+        let res = sign_with_consent(&server, &session, &grant_id, public.clone(), email, template).await;
+        assert_eq!(res.status(), 403, "{public}");
+        assert!(res.text().await.unwrap().contains(code), "{public}");
+    }
+    let view = server.get_json(&format!("/api/sessions/{session}")).await;
+    assert_eq!(view["signed"], false);
+    let detail = server.get_json(&format!("/api/grants/{grant_id}")).await;
+    assert!(detail["log"].as_array().unwrap().is_empty());
 }
