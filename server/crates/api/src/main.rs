@@ -1,5 +1,6 @@
-//! did-com-o-tron server (milestone 1): upload an image, see its Content
-//! Credentials, re-sign it as an edit by did-com-o-tron, download the result.
+//! did-com-o-tron server: upload an image, see its Content Credentials,
+//! re-sign it as an edit by did-com-o-tron (optionally with a CAWG identity
+//! assertion from the test wallet), download the result.
 //! Assets are held in memory only and expire after `SESSION_TTL_SECS`.
 
 use std::{
@@ -16,9 +17,9 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
-use signer::{Engine, Inspection, Pki};
+use signer::{wallet::StubWallet, Engine, IdentityRequest, Inspection, Pki};
 use tower_http::{
     services::{ServeDir, ServeFile},
     trace::TraceLayer,
@@ -40,6 +41,20 @@ struct Session {
 struct AppState {
     engine: Arc<Engine>,
     sessions: Arc<Mutex<HashMap<Uuid, Session>>>,
+    /// Test participant wallet (flow 1 offline, milestone 2). Present when
+    /// the test PKI has `participant.*` and `STUB_WALLET` isn't `0`.
+    stub_wallet: Option<Arc<StubKeys>>,
+}
+
+struct StubKeys {
+    key_pem: String,
+    chain: Vec<Vec<u8>>,
+}
+
+#[derive(Deserialize, Default)]
+struct SignOptions {
+    /// `"stub"`: add a CAWG identity assertion signed by the test wallet.
+    identity: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -63,8 +78,16 @@ async fn main() -> anyhow::Result<()> {
     let port: u16 = env("PORT").and_then(|p| p.parse().ok()).unwrap_or(8080);
     let ttl = Duration::from_secs(env("SESSION_TTL_SECS").and_then(|s| s.parse().ok()).unwrap_or(3600));
 
-    let engine = Engine::new(&Pki::load(&pki_dir)?, env("TSA_URL"))?;
-    let state = AppState { engine: Arc::new(engine), sessions: Arc::default() };
+    let pki = Pki::load(&pki_dir)?;
+    let engine = Engine::new(&pki, env("TSA_URL"))?;
+    let stub_wallet = match (&pki.participant_key, &pki.participant_chain, env("STUB_WALLET").as_deref()) {
+        (Some(key), Some(chain), s) if s != Some("0") => {
+            Some(Arc::new(StubKeys { key_pem: key.clone(), chain: signer::x509::pem_chain_to_der(chain)? }))
+        }
+        _ => None,
+    };
+    tracing::info!("test wallet: {}", if stub_wallet.is_some() { "enabled" } else { "disabled" });
+    let state = AppState { engine: Arc::new(engine), sessions: Arc::default(), stub_wallet };
 
     // Evict expired sessions.
     let sessions = state.sessions.clone();
@@ -79,6 +102,7 @@ async fn main() -> anyhow::Result<()> {
     let index = web_dist.join("index.html");
     let app = Router::new()
         .route("/api/health", get(|| async { Json(json!({ "ok": true })) }))
+        .route("/api/config", get(config))
         .route("/api/sessions", post(upload))
         .route("/api/sessions/{id}", get(session))
         .route("/api/sessions/{id}/sign", post(sign))
@@ -148,8 +172,26 @@ async fn session(State(state): State<AppState>, Path(id): Path<Uuid>) -> Result<
     Ok(Json(SessionView { session_id: id, filename, format, size: data.len(), inspection }))
 }
 
+/// `GET /api/config` — what this deployment offers.
+async fn config(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(json!({ "stub_wallet": state.stub_wallet.is_some() }))
+}
+
 /// `POST /api/sessions/{id}/sign` — re-sign the original upload as an edit.
-async fn sign(State(state): State<AppState>, Path(id): Path<Uuid>) -> Result<Json<SessionView>, ApiError> {
+/// Optional JSON body `{"identity": "stub"}` adds a CAWG identity assertion
+/// signed by the test wallet.
+async fn sign(State(state): State<AppState>, Path(id): Path<Uuid>, options: Option<Json<SignOptions>>) -> Result<Json<SessionView>, ApiError> {
+    let options = options.map(|Json(o)| o).unwrap_or_default();
+    let identity = match options.identity.as_deref() {
+        None => None,
+        Some("stub") => {
+            let keys = state.stub_wallet.clone().ok_or_else(|| ApiError::bad_request("the test wallet is not enabled"))?;
+            let referenced: Vec<String> = signer::DEFAULT_REFERENCED.iter().map(|s| s.to_string()).collect();
+            let wallet = StubWallet::new(&keys.key_pem, keys.chain.clone(), referenced.clone())?;
+            Some(IdentityRequest { wallet: Arc::new(wallet), referenced, roles: vec!["cawg.creator".into()] })
+        }
+        Some(other) => return Err(ApiError::bad_request(format!("unknown identity option `{other}`"))),
+    };
     let (filename, format, original) = {
         let sessions = state.sessions.lock().unwrap();
         let s = sessions.get(&id).ok_or_else(ApiError::not_found)?;
@@ -158,7 +200,7 @@ async fn sign(State(state): State<AppState>, Path(id): Path<Uuid>) -> Result<Jso
     let engine = state.engine.clone();
     let title = filename.clone();
     let (signed, inspection) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
-        let signed = engine.sign_edit(format, &original, Some(&title))?;
+        let signed = engine.sign_edit_with_identity(format, &original, Some(&title), identity)?;
         let inspection = engine.inspect(format, &signed)?;
         Ok((signed, inspection))
     })

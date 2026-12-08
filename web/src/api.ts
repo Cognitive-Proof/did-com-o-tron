@@ -8,6 +8,29 @@ export interface Inspection {
   validation_state: ValidationState | null;
   manifest_store: ManifestStore | null;
   error: string | null;
+  identities: IdentitySummary[];
+}
+
+export interface IdentitySummary {
+  label: string;
+  sig_type: string;
+  signer: string | null;
+  issuer: string | null;
+  emails: string[];
+  roles: string[];
+  referenced: string[];
+  status: "trusted" | "valid" | "invalid";
+  codes: string[];
+  chain_ok: boolean;
+  chain_error: string | null;
+}
+
+export interface Config {
+  stub_wallet: boolean;
+}
+
+export function getConfig(): Promise<Config> {
+  return call("/api/config");
 }
 
 export interface SessionView {
@@ -44,8 +67,12 @@ export function upload(file: File): Promise<SessionView> {
   return call("/api/sessions", { method: "POST", body: form });
 }
 
-export function sign(sessionId: string): Promise<SessionView> {
-  return call(`/api/sessions/${sessionId}/sign`, { method: "POST" });
+export function sign(sessionId: string, options: { identity?: "stub" } = {}): Promise<SessionView> {
+  return call(`/api/sessions/${sessionId}/sign`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(options),
+  });
 }
 
 export const originalUrl = (id: string) => `/api/sessions/${id}/original`;

@@ -170,7 +170,8 @@ Body: `{ "alg": "Ed25519", "to_be_signed": "b64url(COSE Sig_structure)" }`.
 Before signing, the wallet MUST decode `["Signature1", protected, external_aad, payload]` and check:
 - `payload.sig_type == "cawg.x509.cose"`;
 - the `referenced_assertions` labels are exactly those announced in `request.body.assertions`
-  (plus `cawg.delegation` in `delegated` mode);
+  (plus `cawg.delegation` in `delegated` mode), plus the hard-binding assertion (`c2pa.hash.*`).
+  The hard binding is always referenced, need not be announced, and must be present;
 - if the wallet cosigned consent, `cawg.consent` is referenced;
 - the `x5chain` in the protected header (if present) is the chain it sent.
 

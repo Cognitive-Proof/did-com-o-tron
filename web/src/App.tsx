@@ -1,11 +1,17 @@
-import { useRef, useState } from "react";
-import { assetUrl, Inspection, Manifest, originalUrl, SessionView, sign, upload } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { assetUrl, Config, getConfig, IdentitySummary, Inspection, Manifest, originalUrl, SessionView, sign, upload } from "./api";
 
 export default function App() {
   const [session, setSession] = useState<SessionView | null>(null);
   const [signed, setSigned] = useState<SessionView | null>(null);
   const [busy, setBusy] = useState<"upload" | "sign" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [config, setConfig] = useState<Config>({ stub_wallet: false });
+  const [withIdentity, setWithIdentity] = useState(true);
+
+  useEffect(() => {
+    getConfig().then(setConfig).catch(() => {});
+  }, []);
 
   async function onFile(file: File) {
     setError(null);
@@ -25,7 +31,7 @@ export default function App() {
     setError(null);
     setBusy("sign");
     try {
-      setSigned(await sign(session.session_id));
+      setSigned(await sign(session.session_id, config.stub_wallet && withIdentity ? { identity: "stub" } : {}));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -56,6 +62,12 @@ export default function App() {
               <Credentials inspection={session.inspection} heading="Uploaded" />
             </div>
           </div>
+          {config.stub_wallet && (
+            <label className="option">
+              <input type="checkbox" checked={withIdentity} onChange={(e) => setWithIdentity(e.target.checked)} />
+              Add a CAWG identity assertion signed by the test wallet (Pat Participant)
+            </label>
+          )}
           <div className="actions">
             <button onClick={onSign} disabled={busy !== null}>
               {busy === "sign" ? "Signing…" : signed ? "Sign again" : "Sign as did-com-o-tron"}
@@ -167,6 +179,42 @@ function Credentials({ inspection, heading }: { inspection: Inspection; heading:
           <dd>{store ? Object.keys(store.manifests).length : 0}</dd>
         </dl>
       )}
+      {inspection.identities.map((id) => (
+        <Identity key={id.label} identity={id} />
+      ))}
+    </div>
+  );
+}
+
+function Identity({ identity: id }: { identity: IdentitySummary }) {
+  return (
+    <div className="identity">
+      <h4>
+        CAWG identity <span className={`badge ${id.status === "trusted" ? "trusted" : id.status === "valid" ? "valid" : "invalid"}`}>{id.status}</span>
+      </h4>
+      <dl>
+        <dt>Signed by</dt>
+        <dd>
+          {id.signer ?? "—"}
+          {id.emails.length > 0 && <span className="muted"> &lt;{id.emails.join(", ")}&gt;</span>}
+        </dd>
+        <dt>Issuer</dt>
+        <dd>{id.issuer ?? "—"}</dd>
+        <dt>Signature type</dt>
+        <dd>
+          <code>{id.sig_type}</code>
+        </dd>
+        {id.roles.length > 0 && (
+          <>
+            <dt>Roles</dt>
+            <dd>{id.roles.join(", ")}</dd>
+          </>
+        )}
+        <dt>Covers</dt>
+        <dd>{id.referenced.map((r) => <code key={r}>{r} </code>)}</dd>
+        <dt>Our chain check</dt>
+        <dd className={id.chain_ok ? "ok" : "error"}>{id.chain_ok ? "passed" : id.chain_error}</dd>
+      </dl>
     </div>
   );
 }

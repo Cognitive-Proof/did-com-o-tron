@@ -62,4 +62,28 @@ leaf remote-agent "$O/CN=Riley Remote Agent" cawg-root \
 
 rm -f ./*.srl
 chmod 600 ./*.key
+
+# c2patool settings that trust the test roots, for checking signed output:
+#   c2patool --settings pki/c2patool.toml signed.jpg
+EKU=$'1.3.6.1.5.5.7.3.4\n1.3.6.1.5.5.7.3.36'
+cat > c2patool.toml <<EOF
+version = 1
+
+[trust]
+trust_config = """
+$EKU
+"""
+trust_anchors = """
+$(cat c2pa-root.pem)
+"""
+
+[cawg_trust]
+verify_trust_list = true
+trust_config = """
+$EKU
+"""
+trust_anchors = """
+$(cat cawg-root.pem)
+"""
+EOF
 echo "Test PKI written to $(pwd)"

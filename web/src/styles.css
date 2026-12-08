@@ -104,6 +104,17 @@ button, .button {
 button:disabled { opacity: 0.6; cursor: default; }
 
 .error { color: var(--invalid); }
+.ok { color: var(--trusted); }
+
+.option { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
+
+.identity {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+h4 { margin: 0 0 8px; font-size: 0.95rem; }
+code { font-size: 0.85rem; }
 
 details { margin-top: 16px; }
 pre {

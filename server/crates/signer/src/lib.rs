@@ -1,10 +1,16 @@
 //! did-com-o-tron's C2PA pipeline.
 //!
-//! Milestone 1: read an upload's existing Content Credentials and re-sign it
-//! as an *edit* (`BuilderIntent::Edit`). The upload becomes the parent
-//! ingredient with a `c2pa.opened` action, so any manifest it already carried
-//! is preserved in the chain. CAWG identity assertions are added in later
-//! milestones.
+//! - Milestone 1: read an upload's existing Content Credentials and re-sign it
+//!   as an *edit* (`BuilderIntent::Edit`). The upload becomes the parent
+//!   ingredient with a `c2pa.opened` action, so any manifest it already
+//!   carried is preserved in the chain.
+//! - Milestone 2: optionally add a `cawg.x509.cose` identity assertion signed
+//!   by a person's wallet ([`wallet::Wallet`]), after checking the wallet's
+//!   certificate chain ourselves ([`x509::verify_chain`]).
+
+pub mod sig_structure;
+pub mod wallet;
+pub mod x509;
 
 use std::{
     io::Cursor,
@@ -13,7 +19,14 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
-use c2pa::{settings::Settings, Builder, BuilderIntent, Context, Reader, SigningAlg};
+use c2pa::{
+    identity::{
+        builder::{IdentityAssertionBuilder, IdentityAssertionSigner},
+        x509::X509CredentialHolder,
+    },
+    settings::Settings,
+    Builder, BuilderIntent, Context, Reader, SigningAlg,
+};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -37,24 +50,40 @@ pub struct Pki {
     pub cawg_root: String,
     pub claim_signer_chain: String,
     pub claim_signer_key: String,
+    /// Test participant (flow 1 stub wallet); optional.
+    pub participant_chain: Option<String>,
+    pub participant_key: Option<String>,
+    dir: PathBuf,
 }
 
 impl Pki {
     pub fn load(dir: &Path) -> Result<Self> {
-        let get = |name: &str| -> Result<String> {
-            let var = format!("PKI_{}", name.to_uppercase().replace(['-', '.'], "_"));
-            match std::env::var(&var) {
-                Ok(v) => Ok(v),
-                Err(_) => std::fs::read_to_string(dir.join(name))
-                    .with_context(|| format!("{var} is not set and {} is missing (run scripts/make-pki.sh)", dir.join(name).display())),
-            }
+        let mut pki = Self {
+            c2pa_root: String::new(),
+            cawg_root: String::new(),
+            claim_signer_chain: String::new(),
+            claim_signer_key: String::new(),
+            participant_chain: None,
+            participant_key: None,
+            dir: dir.to_path_buf(),
         };
-        Ok(Self {
-            c2pa_root: get("c2pa-root.pem")?,
-            cawg_root: get("cawg-root.pem")?,
-            claim_signer_chain: get("claim-signer.chain.pem")?,
-            claim_signer_key: get("claim-signer.key")?,
-        })
+        pki.c2pa_root = pki.get("c2pa-root.pem")?;
+        pki.cawg_root = pki.get("cawg-root.pem")?;
+        pki.claim_signer_chain = pki.get("claim-signer.chain.pem")?;
+        pki.claim_signer_key = pki.get("claim-signer.key")?;
+        pki.participant_chain = pki.get("participant.chain.pem").ok();
+        pki.participant_key = pki.get("participant.key").ok();
+        Ok(pki)
+    }
+
+    /// One PKI file, from `PKI_<NAME>` or `<dir>/<name>`.
+    pub fn get(&self, name: &str) -> Result<String> {
+        let var = format!("PKI_{}", name.to_uppercase().replace(['-', '.'], "_"));
+        match std::env::var(&var) {
+            Ok(v) => Ok(v),
+            Err(_) => std::fs::read_to_string(self.dir.join(name))
+                .with_context(|| format!("{var} is not set and {} is missing (run scripts/make-pki.sh)", self.dir.join(name).display())),
+        }
     }
 
     /// The repo's `pki/` directory, for tests and local runs.
@@ -74,13 +103,51 @@ pub struct Inspection {
     pub manifest_store: Option<Value>,
     /// Set when a manifest is present but could not be read.
     pub error: Option<String>,
+    /// CAWG identity assertions in the active manifest.
+    pub identities: Vec<IdentitySummary>,
 }
+
+/// One CAWG identity assertion, as c2pa-rs validated it and as our own
+/// chain check sees it.
+#[derive(Debug, Clone, Serialize)]
+pub struct IdentitySummary {
+    pub label: String,
+    pub sig_type: String,
+    pub signer: Option<String>,
+    pub issuer: Option<String>,
+    /// From our own chain check (rfc822Name SANs of the leaf).
+    pub emails: Vec<String>,
+    pub roles: Vec<String>,
+    pub referenced: Vec<String>,
+    /// c2pa-rs result: `trusted`, `valid` (well-formed, untrusted signer) or `invalid`.
+    pub status: String,
+    /// c2pa-rs validation codes reported against this assertion.
+    pub codes: Vec<String>,
+    /// Our own X.509 chain check against the CAWG root.
+    pub chain_ok: bool,
+    pub chain_error: Option<String>,
+}
+
+/// A request to add a wallet-signed CAWG identity assertion.
+pub struct IdentityRequest {
+    pub wallet: Arc<dyn wallet::Wallet>,
+    /// Assertion labels the identity assertion references, besides the
+    /// hard binding (always added by c2pa-rs). Must match what the wallet
+    /// was shown.
+    pub referenced: Vec<String>,
+    /// CAWG named-actor roles, e.g. `cawg.creator`.
+    pub roles: Vec<String>,
+}
+
+/// The labels an identity assertion references by default.
+pub const DEFAULT_REFERENCED: &[&str] = &["c2pa.actions.v2"];
 
 /// Holds the c2pa context (trust settings) and the claim signer's keys.
 pub struct Engine {
     context: Arc<Context>,
     claim_signer_chain: String,
     claim_signer_key: String,
+    cawg_root: String,
     tsa_url: Option<String>,
 }
 
@@ -94,26 +161,38 @@ impl Engine {
             context,
             claim_signer_chain: pki.claim_signer_chain.clone(),
             claim_signer_key: pki.claim_signer_key.clone(),
+            cawg_root: pki.cawg_root.clone(),
             tsa_url,
         })
+    }
+
+    /// The trusted CAWG root (PEM), for wallets' certificate checks.
+    pub fn cawg_root(&self) -> &str {
+        &self.cawg_root
     }
 
     /// Reads an asset's manifest store, if it has one.
     pub fn inspect(&self, format: &str, asset: &[u8]) -> Result<Inspection> {
         match Reader::from_shared_context(&self.context).with_stream(format, Cursor::new(asset)) {
-            Ok(reader) => Ok(Inspection {
-                has_manifest: true,
-                active_manifest: reader.active_label().map(str::to_string),
-                validation_state: Some(format!("{:?}", reader.validation_state())),
-                manifest_store: Some(serde_json::from_str(&reader.json())?),
-                error: None,
-            }),
+            Ok(reader) => {
+                let store: Value = serde_json::from_str(&reader.json())?;
+                let detailed: Value = serde_json::from_str(&reader.detailed_json())?;
+                Ok(Inspection {
+                    has_manifest: true,
+                    active_manifest: reader.active_label().map(str::to_string),
+                    validation_state: Some(format!("{:?}", reader.validation_state())),
+                    identities: self.identities(&store, &detailed),
+                    manifest_store: Some(store),
+                    error: None,
+                })
+            }
             Err(c2pa::Error::JumbfNotFound | c2pa::Error::ProvenanceMissing) => Ok(Inspection {
                 has_manifest: false,
                 active_manifest: None,
                 validation_state: None,
                 manifest_store: None,
                 error: None,
+                identities: vec![],
             }),
             Err(e) => Ok(Inspection {
                 has_manifest: true,
@@ -121,14 +200,125 @@ impl Engine {
                 validation_state: Some("Invalid".into()),
                 manifest_store: None,
                 error: Some(e.to_string()),
+                identities: vec![],
             }),
         }
+    }
+
+    /// Summarizes the active manifest's CAWG identity assertions.
+    fn identities(&self, store: &Value, detailed: &Value) -> Vec<IdentitySummary> {
+        let Some(active) = store["active_manifest"].as_str() else { return vec![] };
+        let results = &store["validation_results"]["activeManifest"];
+        let codes_for = |kind: &str, label: &str| -> Vec<String> {
+            let suffix = format!("c2pa.assertions/{label}");
+            results[kind]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|r| r["url"].as_str().is_some_and(|u| u.ends_with(&suffix)))
+                .filter_map(|r| r["code"].as_str().map(str::to_string))
+                .collect()
+        };
+        let strings = |v: &Value| -> Vec<String> { v.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect() };
+
+        let mut out = Vec::new();
+        for assertion in store["manifests"][active]["assertions"].as_array().into_iter().flatten() {
+            let Some(label) = assertion["label"].as_str() else { continue };
+            if !(label == "cawg.identity" || label.starts_with("cawg.identity__")) {
+                continue;
+            }
+            let data = &assertion["data"];
+            let payload = &data["signer_payload"];
+            let failures = codes_for("failure", label);
+            let successes = codes_for("success", label);
+            let status = if !failures.is_empty() {
+                "invalid"
+            } else if successes.iter().any(|c| c == "cawg.x509.credential.trusted") {
+                "trusted"
+            } else if successes.iter().any(|c| c == "cawg.identity.well-formed") {
+                "valid"
+            } else {
+                "invalid"
+            };
+
+            let signature = &detailed["manifests"][active]["assertion_store"][label]["signature"];
+            let chain = json_bytes(signature).and_then(|cose| sig_structure::cose_x5chain(&cose));
+            let checked = chain.and_then(|c| x509::verify_chain(&c, &self.cawg_root));
+            let (emails, chain_ok, chain_error) = match checked {
+                Ok(leaf) => (leaf.emails, true, None),
+                Err(e) => (vec![], false, Some(format!("{e:#}"))),
+            };
+
+            out.push(IdentitySummary {
+                label: label.to_string(),
+                sig_type: payload["sig_type"].as_str().unwrap_or_default().to_string(),
+                signer: data["signature_info"]["common_name"].as_str().map(str::to_string),
+                issuer: data["signature_info"]["issuer"].as_str().map(str::to_string),
+                emails,
+                roles: strings(&payload["role"]),
+                referenced: payload["referenced_assertions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|r| r["url"].as_str()?.rsplit_once("c2pa.assertions/").map(|(_, l)| l.to_string()))
+                    .collect(),
+                status: status.to_string(),
+                codes: failures.into_iter().chain(successes).collect(),
+                chain_ok,
+                chain_error,
+            });
+        }
+        out
     }
 
     /// Signs `asset` as an edit by did-com-o-tron. The upload becomes the
     /// parent ingredient (`c2pa.opened`), keeping any existing manifest.
     /// Blocking: call from `spawn_blocking` in async code.
     pub fn sign_edit(&self, format: &str, asset: &[u8], title: Option<&str>) -> Result<Vec<u8>> {
+        self.sign_edit_with_identity(format, asset, title, None)
+    }
+
+    /// As [`Engine::sign_edit`], plus an optional `cawg.x509.cose` identity
+    /// assertion signed by `identity.wallet`. The wallet's chain is verified
+    /// against the CAWG root first, and its signature against its leaf key.
+    /// Blocks while the wallet signs.
+    pub fn sign_edit_with_identity(&self, format: &str, asset: &[u8], title: Option<&str>, identity: Option<IdentityRequest>) -> Result<Vec<u8>> {
+        let mut builder = self.edit_builder(format, asset, title)?;
+        let mut out = Cursor::new(Vec::new());
+        match identity {
+            None => {
+                let signer = c2pa::create_signer::from_keys(
+                    self.claim_signer_chain.as_bytes(),
+                    self.claim_signer_key.as_bytes(),
+                    SigningAlg::Es256,
+                    self.tsa_url.clone(),
+                )?;
+                builder.sign(signer.as_ref(), format, &mut Cursor::new(asset), &mut out)?;
+            }
+            Some(identity) => {
+                let chain = identity.wallet.cert_chain().to_vec();
+                let leaf = x509::verify_chain(&chain, &self.cawg_root).context("identity signer certificate")?;
+                let raw = wallet::WalletRawSigner::new(identity.wallet.clone(), leaf.ed25519_key)?;
+                let mut iab = IdentityAssertionBuilder::for_credential_holder(X509CredentialHolder::from_raw_signer(Box::new(raw), chain));
+                let labels: Vec<&str> = identity.referenced.iter().map(String::as_str).collect();
+                iab.add_referenced_assertions(&labels);
+                let roles: Vec<&str> = identity.roles.iter().map(String::as_str).collect();
+                if !roles.is_empty() {
+                    iab.add_roles(&roles);
+                }
+
+                // IdentityAssertionSigner takes no TSA; claim time-stamps
+                // with identity assertions are a later milestone.
+                let claim_raw = c2pa_raw_crypto::signer_from_private_key(self.claim_signer_key.as_bytes(), SigningAlg::Es256)?;
+                let mut signer = IdentityAssertionSigner::new(claim_raw, x509::pem_chain_to_der(&self.claim_signer_chain)?);
+                signer.add_identity_assertion(iab);
+                builder.sign(&signer, format, &mut Cursor::new(asset), &mut out)?;
+            }
+        }
+        Ok(out.into_inner())
+    }
+
+    fn edit_builder(&self, format: &str, asset: &[u8], title: Option<&str>) -> Result<Builder> {
         let mut definition = json!({
             "claim_generator_info": [{ "name": GENERATOR, "version": env!("CARGO_PKG_VERSION") }],
         });
@@ -141,17 +331,21 @@ impl Engine {
         // intent then ties its c2pa.opened action to it.
         let parent = json!({ "title": title.unwrap_or("upload"), "relationship": "parentOf" });
         builder.add_ingredient_from_stream(parent.to_string(), format, &mut Cursor::new(asset))?;
+        Ok(builder)
+    }
+}
 
-        let signer = c2pa::create_signer::from_keys(
-            self.claim_signer_chain.as_bytes(),
-            self.claim_signer_key.as_bytes(),
-            SigningAlg::Es256,
-            self.tsa_url.clone(),
-        )?;
-
-        let mut out = Cursor::new(Vec::new());
-        builder.sign(signer.as_ref(), format, &mut Cursor::new(asset), &mut out)?;
-        Ok(out.into_inner())
+/// Byte strings in `Reader::detailed_json` are either the json_b64 form
+/// `b64'<base64>'` or an array of numbers.
+fn json_bytes(v: &Value) -> Result<Vec<u8>> {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    match v {
+        Value::String(s) => {
+            let s = s.strip_prefix("b64'").and_then(|s| s.strip_suffix('\'')).unwrap_or(s);
+            Ok(STANDARD.decode(s)?)
+        }
+        Value::Array(a) => a.iter().map(|n| n.as_u64().and_then(|n| u8::try_from(n).ok()).context("byte array")).collect(),
+        _ => anyhow::bail!("no signature bytes"),
     }
 }
 

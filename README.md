@@ -4,9 +4,12 @@ A C2PA signer that gets CAWG identity (and consent) assertions signed by people'
 DIDComm v2. See [PLAN.md](PLAN.md) for the design and milestones, and
 [docs/protocols/cawg-signoff-1.0.md](docs/protocols/cawg-signoff-1.0.md) for the protocol.
 
-**Status: milestone 1.** You can upload an image, see its Content Credentials, re-sign it as an
+**Status: milestone 2.** You can upload an image, see its Content Credentials, re-sign it as an
 edit by did-com-o-tron (the upload and any manifest it already had become the parent ingredient),
-and download the result. DIDComm and CAWG identity assertions come in later milestones.
+and download the result. You can also add a CAWG identity assertion (`cawg.x509.cose`) signed by a
+**test wallet**, a local stand-in for the person's wallet. did-com-o-tron checks the wallet's
+certificate chain itself, verifies its signature against the certificate, and the wallet checks
+what it is signing. This is flow 1 without DIDComm, which comes in milestone 3.
 
 ## Run locally
 
@@ -32,7 +35,10 @@ cargo test
 ```
 
 The tests sign `fixtures/sample.jpg`, check that the result validates as **Trusted** against the
-test root, and check that re-signing keeps the prior manifest as the parent ingredient.
+test root, and check that re-signing keeps the prior manifest as the parent ingredient. The
+identity tests cover a trusted wallet-signed identity assertion and the cases that must fail: the
+wallet refuses unannounced assertions, a signature that doesn't match the certificate, a chain
+that doesn't lead to the CAWG root, and a malformed signature.
 
 ## Configuration
 
@@ -43,18 +49,22 @@ test root, and check that re-signing keeps the prior manifest as the parent ingr
 | `WEB_DIST` | `web/dist` | Built UI |
 | `TSA_URL` | unset | Optional RFC 3161 time-stamp authority for the claim signature |
 | `SESSION_TTL_SECS` | `3600` | Uploads are kept in memory only |
+| `STUB_WALLET` | on | Set to `0` to turn off the test wallet. It is also off when `participant.*` is missing from the PKI. |
 
 The PKI is **test-only**. Its keys are git-ignored, and signed output is only trusted by validators
-configured with `pki/c2pa-root.pem`. For example:
+configured with the test roots. `make-pki.sh` writes `pki/c2patool.toml`, which trusts both the
+C2PA root (claim signer) and the CAWG root (identity signers):
 
 ```bash
-c2patool signed.jpg trust --trust_anchors pki/c2pa-root.pem
+c2patool --settings pki/c2patool.toml signed.jpg
 ```
+
+Identity-signed assets are not time-stamped yet, even when `TSA_URL` is set.
 
 ## Layout
 
 ```
-server/crates/signer   C2PA pipeline (inspect, sign as edit)
+server/crates/signer   C2PA pipeline (inspect, sign as edit, wallet-signed CAWG identity, X.509 checks)
 server/crates/api      axum server: /api/sessions…, serves web/dist
 web/                   Vite + React UI
 scripts/make-pki.sh    test PKI (claim signer, CAWG participant/agent certs)
