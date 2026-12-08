@@ -1,5 +1,6 @@
 [package]
 name = "api"
+default-run = "did-com-o-tron"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
@@ -12,6 +13,14 @@ path = "src/lib.rs"
 [[bin]]
 name = "did-com-o-tron"
 path = "src/main.rs"
+
+[[bin]]
+name = "verify"
+path = "src/bin/verify.rs"
+
+[[bin]]
+name = "make-cases"
+path = "src/bin/make-cases.rs"
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

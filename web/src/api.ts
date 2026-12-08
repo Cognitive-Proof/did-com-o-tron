@@ -314,3 +314,42 @@ export function signUnderGrant(
     body: JSON.stringify(body),
   });
 }
+
+// ---- Verify ----
+
+export interface Outcome {
+  code: string;
+  pass: boolean;
+  explanation: string;
+}
+
+export interface ConsentReport {
+  id: string;
+  issuer: string;
+  subject: string;
+  public_terms: Record<string, string | string[]> | null;
+  outcomes: Outcome[];
+  valid: boolean;
+}
+
+export interface VerifyReport {
+  has_manifest: boolean;
+  active_manifest: string | null;
+  c2pa_state: ValidationState | null;
+  error: string | null;
+  identities: IdentitySummary[];
+  consent: ConsentReport[];
+  delegation: DelegationView | null;
+  /** Delegation status: `live` (did-com-o-tron's own list), `file`, `unchecked` or `none`. */
+  status_source: string;
+  valid: boolean;
+  manifest_store: ManifestStore | null;
+}
+
+/** Verifies an asset; `agreement` is a revealed private agreement (JSON). */
+export function verifyAsset(file: File, agreement?: string): Promise<VerifyReport> {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  if (agreement?.trim()) form.append("agreement", agreement);
+  return call("/api/verify", { method: "POST", body: form });
+}

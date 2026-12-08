@@ -311,6 +311,11 @@ impl ConsentView {
         }
     }
 
+    /// The outcomes of one credential in a `verify_asset` report.
+    pub fn verified_credential(c: &cawg_consent_test::verify::CredentialReport) -> Vec<OutcomeView> {
+        c.outcomes.iter().map(|o| OutcomeView { code: o.code.clone(), pass: o.pass, explanation: o.explanation.clone() }).collect()
+    }
+
     /// The outcomes of the (single) credential in a `verify_asset` report.
     pub fn verified(report: &cawg_consent_test::verify::Report) -> Vec<OutcomeView> {
         report

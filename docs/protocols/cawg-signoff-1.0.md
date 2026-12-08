@@ -334,6 +334,21 @@ When the chain holds, consent-a-tron's participant checks (which expect the part
 the identity assertion) are superseded. did-com-o-tron reports these checks as
 `cawg.delegation.*` and `cawg.delegation.consent.*`.
 
+The codes, each reported pass or fail:
+
+| Step | Codes |
+|---|---|
+| Principal | `cawg.delegation.principal_verified` |
+| Delegation | `cawg.delegation.profile_valid`, `cawg.delegation.signatures_valid` |
+| Agent | `cawg.delegation.agent_match`, `cawg.delegation.use_in_scope`, `cawg.delegation.in_window` |
+| Status | `cawg.delegation.not_revoked` or `cawg.delegation.revoked` (the list was read), `cawg.delegation.status_unchecked` (it wasn't: reported, but doesn't fail the asset) |
+| Consent | `cawg.delegation.consent.referenced`, `.delegation_evidence`, `.subject_is_principal`, `.agent_proof`, `.uses_in_scope`, `.in_window` |
+
+The status list is a Bitstring Status List credential; a verifier only uses it if its `id` is the
+delegation's `statusListCredential` and its proof verifies with its own `issuer`'s key (the issuer
+isn't yet pinned to anyone: a list fetched from the URL is trusted as the URL's). did-com-o-tron's
+`verify` tool and Verify page implement this; `scripts/run-cases.sh` checks one case per code.
+
 ## Appendix: later / not planned
 
 - **`ica` mode:** the requester as CAWG Identity Claims Aggregator from a VP. This suits wallets

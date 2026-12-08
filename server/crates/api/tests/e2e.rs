@@ -832,3 +832,45 @@ async fn own_agent_grants_are_not_for_flow_3() {
     let res = server.post_with(&format!("/api/sessions/{session}/signoff"), delegated_options(&grant_id, SHOOT, &["editorial"])).await;
     assert_eq!(res.status(), 400);
 }
+
+async fn verify_upload(server: &Server, bytes: Vec<u8>) -> Value {
+    let part = reqwest::multipart::Part::bytes(bytes).file_name("signed.jpg").mime_str("image/jpeg").unwrap();
+    let res = server.http.post(format!("{}/api/verify", server.origin)).multipart(reqwest::multipart::Form::new().part("file", part)).send().await.unwrap();
+    assert_eq!(res.status(), 200);
+    res.json().await.unwrap()
+}
+
+fn codes(report: &Value, pass: bool) -> Vec<String> {
+    report["delegation"]["verification"].as_array().into_iter().flatten().filter(|o| o["pass"] == pass).filter_map(|o| o["code"].as_str().map(str::to_string)).collect()
+}
+
+#[tokio::test]
+async fn verify_page_reports_the_chain_and_live_revocation() {
+    let server = start().await;
+    let wallet = participant_wallet();
+    let (grant_id, _credential, _ws) = grant(&server, &wallet, editorial_grant()).await;
+    let session = server.upload().await;
+    let public = serde_json::json!({ "permittedUses": ["editorial"], "territory": "GB" });
+    let res = sign_with_consent(&server, &session, &grant_id, public, "participant@example.com", "editorial-release").await;
+    assert_eq!(res.status(), 200, "{}", res.text().await.unwrap());
+    let signed = server.http.get(format!("{}/api/sessions/{session}/asset", server.origin)).send().await.unwrap().bytes().await.unwrap().to_vec();
+
+    let report = verify_upload(&server, signed.clone()).await;
+    assert_eq!(report["valid"], true, "{report}");
+    assert_eq!(report["c2pa_state"], "Trusted");
+    assert_eq!(report["status_source"], "live");
+    assert_eq!(report["consent"][0]["valid"], true);
+    assert!(codes(&report, true).contains(&"cawg.delegation.not_revoked".to_string()), "{report}");
+
+    // Revoked afterwards: the same asset no longer verifies.
+    server.post_json(&format!("/api/grants/{grant_id}/revoke")).await;
+    let report = verify_upload(&server, signed).await;
+    assert_eq!(report["valid"], false);
+    assert!(codes(&report, false).contains(&"cawg.delegation.revoked".to_string()), "{report}");
+
+    // An asset without Content Credentials.
+    let plain = std::fs::read(repo_root().join("fixtures/sample.jpg")).unwrap();
+    let report = verify_upload(&server, plain).await;
+    assert_eq!(report["has_manifest"], false);
+    assert_eq!(report["valid"], false);
+}

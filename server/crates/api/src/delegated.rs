@@ -264,112 +264,21 @@ fn parse(t: &str) -> Option<chrono::DateTime<chrono::FixedOffset>> {
 
 #[cfg(test)]
 mod tests {
-    //! The verifier on real signed assets, built by hand so the chain can be
-    //! broken in each way a forger might try.
+    //! The verifier on real signed assets (see [`crate::casekit`]), each
+    //! with the chain broken in one way a forger might try.
 
-    use std::{path::PathBuf, sync::Arc};
-
-    use cawg_consent_test::add_proof;
-    use didcomm_agent::signoff::{delegation_credential, DelegationRequest, StatusEntry};
-    use ed25519_dalek::{pkcs8::DecodePrivateKey, SigningKey};
-    use serde_json::Map;
-    use signer::{wallet::StubWallet, Engine, IdentityRequest, Pki};
+    use std::path::PathBuf;
 
     use super::*;
-    use crate::consent::{self, ConsentForm};
+    use crate::casekit::{Case, Kit};
 
-    const SHOOT: &str = "urn:example:production:summer-shoot";
-
-    struct Case {
-        scope_uses: Vec<&'static str>,
-        consent_uses: Vec<&'static str>,
-        /// Which certificate signs the identity assertion.
-        identity_signer: &'static str,
-        /// Which certificate is carried as the principal's.
-        principal_cert: &'static str,
-        evidence: bool,
-        /// Who makes the consent's participant proof.
-        consent_cosigner: &'static str,
-        /// The consent names the delegation before the agent countersigned
-        /// it (flow 3, first use).
-        evidence_before_countersign: bool,
-    }
-
-    impl Default for Case {
-        fn default() -> Self {
-            Self {
-                scope_uses: vec!["editorial", "archival"],
-                consent_uses: vec!["editorial"],
-                identity_signer: "agent",
-                principal_cert: "participant",
-                evidence: true,
-                consent_cosigner: "agent",
-                evidence_before_countersign: false,
-            }
-        }
-    }
-
-    fn root() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
-    }
-
-    fn fmt(t: chrono::DateTime<chrono::Utc>) -> String {
-        t.format("%Y-%m-%dT%H:%M:%SZ").to_string()
-    }
-
-    /// Signs the fixture under a delegation built per `case`; returns what
-    /// the verifier says.
     fn run(case: Case) -> DelegationView {
-        let pki = Pki::load(&root().join("pki")).expect("run scripts/make-pki.sh");
-        let engine = Engine::new(&pki, None).unwrap();
-        let key = |name: &str| SigningKey::from_pkcs8_pem(&pki.get(&format!("{name}.key")).unwrap()).unwrap();
-        let chain = |name: &str| signer::x509::pem_chain_to_der(&pki.get(&format!("{name}.chain.pem")).unwrap()).unwrap();
-        let did = |k: &SigningKey| keys::did_key(&k.verifying_key().to_bytes());
-        let (participant, agent) = (key("participant"), key("agent"));
-
-        let now = chrono::Utc::now();
-        let request = DelegationRequest {
-            agent: did(&agent),
-            principal: None,
-            scope: Scope { domain: "identity".into(), production: SHOOT.into(), uses: case.scope_uses.iter().map(|s| s.to_string()).collect() },
-            valid_from: fmt(now - chrono::Duration::hours(1)),
-            valid_until: fmt(now + chrono::Duration::days(30)),
-            status: StatusEntry { list: "http://localhost/status/delegations-1".into(), index: "7".into() },
-        };
-        let mut vc = delegation_credential("urn:uuid:5d1b7c1e-0000-4000-8000-000000000001", &did(&participant), "mailto:participant@example.com", "req-1", "challenge", &request);
-        add_proof(&mut vc, &participant, &fmt(now)).unwrap();
-        let principal_only = vc.clone();
-        add_proof(&mut vc, &agent, &fmt(now)).unwrap();
-        let named = if case.evidence_before_countersign { &principal_only } else { &vc };
-
-        let principal_x5c: Vec<String> = chain(case.principal_cert).iter().map(|c| STANDARD.encode(c)).collect();
-        let delegation = json!({
-            "delegation": vc,
-            "principal_x5c": principal_x5c,
-            "status_check": { "statusListCredential": request.status.list, "statusListIndex": "7", "checked_at": fmt(now), "result": "active", "checked_by": "did:web:localhost" },
-            "use": { "domain": "identity", "production": SHOOT, "uses": ["editorial"] },
-        });
-
-        let original = std::fs::read(root().join("fixtures/sample.jpg")).unwrap();
-        let templates = consent::load_templates(&root().join("templates")).unwrap();
-        let mut public = Map::new();
-        public.insert("permittedUses".into(), json!(case.consent_uses));
-        public.insert("territory".into(), json!("GB"));
-        let form = ConsentForm { template: "editorial-release".into(), subject_email: "participant@example.com".into(), public, private: Map::new(), valid_until: None };
-        let service = SigningKey::from_bytes(&[7u8; 32]);
-        let mut consent =
-            consent::issue(&templates, &form, "image/jpeg", &original, &service, "did-com-o-tron (test)", case.evidence.then(|| evidence(named))).unwrap().credential;
-        add_proof(&mut consent, &key(case.consent_cosigner), &cawg_consent_test::now()).unwrap();
-
-        let referenced = vec!["c2pa.actions.v2".to_string(), DELEGATION_LABEL.to_string(), CONSENT_LABEL.to_string()];
-        let wallet = StubWallet::new(&pki.get(&format!("{}.key", case.identity_signer)).unwrap(), chain(case.identity_signer), referenced.clone()).unwrap();
-        let identity = IdentityRequest { wallet: Arc::new(wallet), referenced, roles: vec!["cawg.creator".into()] };
-        let assertions = vec![(DELEGATION_LABEL.to_string(), delegation), (CONSENT_LABEL.to_string(), json!({ "credentials": [consent] }))];
-        let signed = engine.sign_edit_with_assertions("image/jpeg", &original, Some("sample.jpg"), Some(identity), &assertions).unwrap();
-        let inspection = engine.inspect("image/jpeg", &signed).unwrap();
+        let kit = Kit::new(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")).unwrap();
+        let built = kit.build(&case).unwrap();
+        let inspection = kit.engine.inspect("image/jpeg", &built.signed).unwrap();
         assert_eq!(inspection.validation_state.as_deref(), Some("Trusted"));
         let not_revoked = |_: &str, _: usize| Some(false);
-        verify(&inspection, &pki.cawg_root, Some(&not_revoked)).expect("cawg.delegation present")
+        verify(&inspection, &kit.pki.cawg_root, Some(&not_revoked)).expect("cawg.delegation present")
     }
 
     fn failed(view: &DelegationView) -> Vec<String> {
@@ -404,20 +313,20 @@ mod tests {
 
     #[test]
     fn consent_beyond_the_scope_fails() {
-        let view = run(Case { consent_uses: vec!["editorial", "commercial"], ..Default::default() });
+        let view = run(Case { consent_uses: vec!["editorial".into(), "commercial".into()], ..Default::default() });
         assert_eq!(failed(&view), ["cawg.delegation.consent.uses_in_scope"]);
         assert!(!view.consent_ok);
     }
 
     #[test]
     fn an_identity_not_signed_by_the_agent_fails() {
-        let view = run(Case { identity_signer: "participant", ..Default::default() });
+        let view = run(Case { identity_signer: Some("participant".into()), ..Default::default() });
         assert_eq!(failed(&view), ["cawg.delegation.agent_match"]);
     }
 
     #[test]
     fn a_principal_certificate_for_another_key_fails() {
-        let view = run(Case { principal_cert: "agent", ..Default::default() });
+        let view = run(Case { principal_cert: Some("agent".into()), ..Default::default() });
         assert_eq!(failed(&view), ["cawg.delegation.principal_verified"]);
     }
 
@@ -429,7 +338,7 @@ mod tests {
 
     #[test]
     fn consent_not_cosigned_by_the_agent_fails() {
-        let view = run(Case { consent_cosigner: "participant", ..Default::default() });
+        let view = run(Case { consent_cosigner: Some("participant".into()), ..Default::default() });
         assert_eq!(failed(&view), ["cawg.delegation.consent.agent_proof"]);
     }
 

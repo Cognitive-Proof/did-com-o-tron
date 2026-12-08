@@ -310,6 +310,11 @@ come once all three flows work (decided after milestone 5).
 | 7 | **Consent under delegation** (flows 2 and 3): agent participant proof + delegation evidence | uses ⊄ scope is refused; the verifier checks the chain human → agent → consent |
 | 8 | **Flow 3** (`delegated`): remote agent wallet | a scripted agent signs under B's grant |
 | 9 | Verify page + `verify_asset` extension for `cawg.delegation` | all case logs (consent-a-tron style `out/cases`) pass or fail as expected |
+
+**Decision (milestone 9):** the `cawg.delegation` extension of `verify_asset` lives in
+did-com-o-tron (`server/crates/api/src/verify.rs`), because consent-a-tron is used read-only. It
+calls consent-a-tron's `verify_asset` for consent and supersedes its participant checks when the
+delegation chain holds. Upstreaming it goes with the `cawg.delegation` proposal (risk 2).
 | 10 | Deploy test env at `did-tron.cognitive-proof.com` (including the consent library, now a sibling path dependency) | the hosted QR works with the hosted endpoint |
 | 11 | Reference wallet: DIDComm v2 + CAWG Sign-off in `wallet.cognitive-proof.com` | flows 1–3 (+ consent) from a phone |
 | 12 | Hardening: limits, replay, logs, trusted TSA | threat-model checklist done |

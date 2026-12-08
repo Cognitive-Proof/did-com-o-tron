@@ -46,10 +46,12 @@ use tower_http::{
 };
 use uuid::Uuid;
 
-mod consent;
-mod delegated;
+pub mod casekit;
+pub mod consent;
+pub mod delegated;
 mod grants;
 mod signoff;
+pub mod verify;
 
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024;
 const MAX_SESSIONS: usize = 200;
@@ -247,6 +249,7 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
         .route("/api/grants/{id}", get(grant_detail))
         .route("/api/grants/{id}/revoke", post(revoke_grant))
         .route("/api/grant-requests/{id}/events", get(grant_request_events))
+        .route("/api/verify", post(verify_upload))
         .route("/status/{list}", get(status_list))
         .route("/api/sessions/{id}/events", get(events))
         .route("/.well-known/did.json", get(did_json))
@@ -747,6 +750,51 @@ async fn sign_under_grant(
         delegation: Some(chain),
         signed: true,
     }))
+}
+
+/// `POST /api/verify` — multipart `file` (the asset) and optional
+/// `agreement` (a revealed private agreement, JSON). Verifies C2PA, CAWG
+/// identity, consent and delegation; a delegation's status is looked up
+/// live when it's on did-com-o-tron's own list, otherwise reported
+/// unchecked (the server doesn't fetch other status lists).
+async fn verify_upload(State(state): State<AppState>, mut multipart: Multipart) -> Result<Json<verify::Report>, ApiError> {
+    let (mut file, mut agreement) = (None, None);
+    while let Some(field) = multipart.next_field().await.map_err(|e| ApiError::bad_request(e.to_string()))? {
+        match field.name() {
+            Some("file") => {
+                let filename = field.file_name().unwrap_or("upload").to_string();
+                let content_type = field.content_type().map(str::to_string);
+                let bytes = field.bytes().await.map_err(|e| ApiError::bad_request(e.to_string()))?;
+                file = Some((filename, content_type, bytes));
+            }
+            Some("agreement") => {
+                let text = field.text().await.map_err(|e| ApiError::bad_request(e.to_string()))?;
+                if !text.trim().is_empty() {
+                    agreement = Some(serde_json::from_str::<serde_json::Value>(&text).map_err(|e| ApiError::bad_request(format!("agreement: {e}")))?);
+                }
+            }
+            _ => {}
+        }
+    }
+    let (filename, content_type, bytes) = file.ok_or_else(|| ApiError::bad_request("missing multipart field `file`"))?;
+    if bytes.is_empty() {
+        return Err(ApiError::bad_request("empty file"));
+    }
+    if bytes.len() > MAX_UPLOAD_BYTES {
+        return Err(ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "file too large"));
+    }
+    let format = content_type
+        .as_deref()
+        .and_then(signer::supported_format)
+        .or_else(|| format_from_name(&filename))
+        .ok_or_else(|| ApiError::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "supported formats: JPEG, PNG, WebP"))?;
+    let report = tokio::task::spawn_blocking(move || {
+        let grants = state.grants.clone();
+        let lookup = move |url: &str, index: usize| (url == grants.list_url()).then(|| grants.is_revoked(index));
+        verify::verify(&state.engine, &state.consent_root, format, &bytes, verify::Status::Live(&lookup), agreement)
+    })
+    .await??;
+    Ok(Json(report))
 }
 
 /// `GET /status/{list}` — the delegation status list (Bitstring Status

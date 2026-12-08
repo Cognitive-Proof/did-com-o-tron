@@ -4,7 +4,7 @@ A C2PA signer that gets CAWG identity (and consent) assertions signed by people'
 DIDComm v2. See [PLAN.md](PLAN.md) for the design and milestones, and
 [docs/protocols/cawg-signoff-1.0.md](docs/protocols/cawg-signoff-1.0.md) for the protocol.
 
-**Status: milestone 8.** You can upload an image, see its Content Credentials, re-sign it as an
+**Status: milestone 9.** You can upload an image, see its Content Credentials, re-sign it as an
 edit by did-com-o-tron (the upload and any manifest it already had become the parent ingredient),
 and download the result. You can also add a CAWG identity assertion (`cawg.x509.cose`) signed by a
 **test wallet**, a local stand-in for the person's wallet. did-com-o-tron checks the wallet's
@@ -81,6 +81,14 @@ apart from the agent's proof, and the grant's window, status and scope again rig
 then verifies the whole chain in the result and sends the person a `notice`. Grants to a remote
 agent can't be used by did-com-o-tron's own agent, and the other way round.
 
+**Milestone 9** adds the **Verify** page (the tab beside **Sign**, or `/#verify`). Drop any image:
+did-com-o-tron reports its C2PA state, each CAWG identity, every consent credential (consent-a-tron's
+`verify_asset`, with its participant checks superseded when a delegation chain holds) and the
+delegation chain, one check per line. A delegation on did-com-o-tron's own status list is checked
+live; other lists are reported as not checked. Paste a revealed private agreement to check it
+against the credential's commitment. The same report is `POST /api/verify` and the `verify` command
+line tool below.
+
 ## Run locally
 
 Requires Rust 1.85+, Node 20+, and OpenSSL 3 (`brew install openssl@3`).
@@ -121,6 +129,27 @@ server pushes).
 cargo test
 ```
 
+The verifier's case logs, consent-a-tron style: `scripts/run-cases.sh` writes 21 signed assets to
+`out/cases/<name>/` (flows 1–3, with and without consent, revoked and not, then each with one link
+of the chain broken: consent or use outside the scope, the wrong agent, a forged principal
+certificate, a tampered delegation, a missing agent proof, a window over 31 days, onward delegation,
+a status check outside the window, consent without the delegation or not cosigned by the agent, and
+flow 1 consent for the wrong participant). It runs `verify` on each and checks the expected code
+and exit status, logging to `out/cases/<name>.log`, plus a revoked asset read offline and an
+unsigned image.
+
+```bash
+./scripts/run-cases.sh
+```
+
+To verify one asset (exit 0 valid, 1 invalid, 2 error). It reads the delegation's status list from
+`status-list.json` beside the asset, or `--status FILE`; `--offline` skips it; `--agreement FILE`
+checks a revealed private agreement:
+
+```bash
+cargo run -q -p api --bin verify -- out/cases/flow3_consent/signed.jpg
+```
+
 The tests sign `fixtures/sample.jpg`, check that the result validates as **Trusted** against the
 test root, and check that re-signing keeps the prior manifest as the parent ingredient. The
 identity tests cover a trusted wallet-signed identity assertion and the cases that must fail: the
@@ -141,7 +170,9 @@ for another production or an extra use are refused, that revoking from the page 
 sets the status bit and refuses further signing, that notices wait for a disconnected wallet, and
 that bad grant forms are rejected. The delegated-consent tests sign with consent under a grant and
 check the whole chain and consent-a-tron's checks, and refuse consent with a use outside the grant,
-with AI training allowed, for someone else, or with no uses. Unit tests sign real assets with a
+with AI training allowed, for someone else, or with no uses. The verify test checks the Verify
+endpoint on an asset signed under a grant (valid, status checked live), the same asset after the
+grant is revoked (invalid, `cawg.delegation.revoked`) and an unsigned image. Unit tests sign real assets with a
 broken chain (consent beyond the scope, an identity not signed by the agent, a principal
 certificate for another key, consent without the delegation as evidence or not cosigned by the
 agent) and check that the verifier names exactly the broken link. The flow 3 tests have the
@@ -184,9 +215,12 @@ server/crates/signer   C2PA pipeline (inspect, sign as edit, wallet-signed CAWG 
 server/crates/didcomm_agent  did:peer:2, did:web, did:key, OOB 2.0, pack/unpack (+ signed), connections,
                        trust ping, CAWG Sign-off messages and the wallet side; test-agent binary
 server/crates/api      axum server: /api/sessions…, /signoff (flow 1 requester, consent), /api/grants…
-                       and /sign-under-grant (flow 2), /status/{list}, /didcomm (+ /ws),
-                       /.well-known/did.json, serves web/dist
+                       and /sign-under-grant (flow 2), /api/verify, /status/{list}, /didcomm (+ /ws),
+                       /.well-known/did.json, serves web/dist; verify.rs (one report: C2PA,
+                       identity, consent, delegation), casekit.rs (the verifier's cases);
+                       verify and make-cases binaries
 web/                   Vite + React UI
+scripts/run-cases.sh   build out/cases and check the verifier reports each as expected
 scripts/make-pki.sh    test PKI (claim signer, CAWG participant/agent certs, did:web service keys)
 fixtures/              test images
 schemas/, templates/   consent credential schemas and templates (from consent-a-tron)

@@ -152,3 +152,7 @@ fieldset.field { border: none; padding: 0; margin: 12px 0 0; }
 .chips label { display: flex; gap: 4px; align-items: center; }
 .checks { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 2px; font-size: 0.9rem; }
 pre.agreement { white-space: pre-wrap; }
+.tabs { display: flex; gap: 4px; margin: 8px 0; }
+.tabs button { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+.tabs button.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+textarea { width: 100%; box-sizing: border-box; font: 0.85rem ui-monospace, monospace; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
