@@ -1,0 +1,25 @@
+{
+  "name": "did-com-o-tron-credo-interop",
+  "private": true,
+  "description": "Interop test: a Credo-ts (DIDComm v2) wallet against did-com-o-tron's CAWG Sign-off",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "wallet": "tsx src/wallet.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@credo-ts/askar": "0.8.0-alpha-20261203095846",
+    "@credo-ts/core": "0.8.0-alpha-20261203095846",
+    "@credo-ts/didcomm": "0.8.0-alpha-20261203095846",
+    "@credo-ts/node": "0.8.0-alpha-20261203095846",
+    "@openwallet-foundation/askar-nodejs": "0.7.1",
+    "@openwallet-foundation/askar-shared": "0.7.1",
+    "reflect-metadata": "0.2.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}

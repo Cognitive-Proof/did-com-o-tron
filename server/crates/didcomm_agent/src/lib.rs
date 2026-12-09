@@ -15,6 +15,8 @@ pub mod envelope;
 pub mod keys;
 pub mod oob;
 pub mod peer;
+pub mod peer4;
+pub mod proof;
 pub mod resolver;
 pub mod signoff;
 pub mod signoff_wallet;

@@ -19,7 +19,8 @@ the service's long-lived `did:web` at `/.well-known/did.json`.
 `direct` mode). Under an uploaded image, **Request sign-off** creates an invitation. When the
 person's wallet connects over a WebSocket, did-com-o-tron sends a `request` (purpose, asset hash,
 thumbnail, the assertions to be covered, roles, accepted CAWG roots, a challenge). The wallet
-answers with a `consent` signed by a `did:key` and carrying its X.509 chain. did-com-o-tron checks the
+answers with a `consent` carrying its X.509 chain and a proof (a signature over the message by a
+`did:key`, in a `proof` attachment). did-com-o-tron checks the
 challenge, that the `did:key` is the certificate's key, and the chain to the CAWG root, then signs:
 c2pa-rs asks for the identity signature mid-signing, which goes to the wallet as a `sign-request`.
 The wallet decodes it, checks it covers exactly what was announced plus the hard binding, and

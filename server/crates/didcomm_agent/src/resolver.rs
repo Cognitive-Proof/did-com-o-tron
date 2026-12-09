@@ -12,9 +12,10 @@ use didcomm::{
     secrets::{Secret, SecretsResolver},
 };
 
-use crate::{keys, peer};
+use crate::{keys, peer, peer4};
 
-/// Resolves did:peer:2 and Ed25519 did:key from the DID itself, and DIDs registered locally
+/// Resolves did:peer:2, long-form did:peer:4 (registering its short form)
+/// and Ed25519 did:key from the DID itself, and DIDs registered locally
 /// (did-com-o-tron's own did:web). Remote did:web is a later milestone.
 #[derive(Clone, Default)]
 pub struct Resolver {
@@ -32,6 +33,12 @@ impl DIDResolver for Resolver {
     async fn resolve(&self, did: &str) -> DcResult<Option<DIDDoc>> {
         if let Some(doc) = self.local.read().unwrap().get(did) {
             return Ok(Some(doc.clone()));
+        }
+        if peer4::is_long(did) {
+            let (long, short) = peer4::resolve(did).map_err(|e| DcError::msg(ErrorKind::DIDNotResolved, format!("{did}: {e:#}")))?;
+            // Later messages may use the short form.
+            self.register(short);
+            return Ok(Some(long));
         }
         if did.starts_with(peer::PREFIX) {
             return peer::resolve(did).map(Some).map_err(|e| DcError::msg(ErrorKind::DIDNotResolved, format!("{did}: {e:#}")));

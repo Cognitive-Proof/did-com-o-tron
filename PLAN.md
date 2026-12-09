@@ -320,6 +320,12 @@ delegation chain holds. Upstreaming it goes with the `cawg.delegation` proposal 
 | 12 | Hardening: limits, replay, logs, trusted TSA | threat-model checklist done |
 | 13 | Later: A signs as issuer from their own wallet; Credo-ts mobile module; `ica` mode; Present Proof fallback; KMS | — |
 
+**Decision (Credo interop, before milestone 10):** interop is tested against Credo-ts (DIDComm v2
+from its `main` / `0.8.0-alpha`; Bifold has no v2 yet), in `interop/credo`. Two findings so far:
+the requester now resolves `did:peer:4` (Credo's default), and the *signed* messages carry their
+`did:key` signature in a `proof` attachment rather than signing the envelope, because DIDComm v2.1
+requires a signed message's signer to be its `from`.
+
 ---
 
 ## 6. Risks and open questions

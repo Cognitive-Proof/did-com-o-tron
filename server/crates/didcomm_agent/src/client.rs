@@ -4,6 +4,7 @@
 
 use anyhow::{anyhow, bail, Context as _, Result};
 use didcomm::Message;
+use ed25519_dalek::SigningKey;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio_tungstenite::{tungstenite::Message as WsMessage, MaybeTlsStream, WebSocketStream};
@@ -54,15 +55,6 @@ impl WalletClient {
 
     pub fn did(&self) -> &str {
         &self.did
-    }
-
-    /// Adds an Ed25519 key that can sign messages (sign-then-encrypt) as
-    /// its did:key. Returns the did:key.
-    pub fn add_signing_key(&self, key: &ed25519_dalek::SigningKey) -> String {
-        let did = crate::keys::did_key(&key.verifying_key().to_bytes());
-        let kid = crate::keys::did_key_kid(&did).expect("did:key");
-        self.secrets.insert(vec![crate::keys::ed25519_secret(&kid, key)]);
-        did
     }
 
     /// Parses an invitation URL and resolves the inviter's endpoints.
@@ -142,11 +134,12 @@ impl WsSession {
         Ok(())
     }
 
-    /// As [`WsSession::send`], also signed by `sign_by` (a key id whose
-    /// secret was added with [`WalletClient::add_signing_key`]).
-    pub async fn send_signed(&mut self, msg: &Message, sign_by: &str) -> Result<()> {
-        let msg = self.address(msg);
-        let packed = envelope::pack_signed(&msg, &self.inviter.did, &self.client.did, Some(sign_by), &self.client.resolver, &self.client.secrets).await?;
+    /// As [`WsSession::send`], with a [`crate::proof`] by `key` (a did:key
+    /// signature over the message, for `consent`, `grant` and `revoke`).
+    pub async fn send_with_proof(&mut self, msg: &Message, key: &SigningKey) -> Result<()> {
+        let mut msg = self.address(msg);
+        crate::proof::attach(&mut msg, key)?;
+        let packed = self.client.pack(&msg, &self.inviter.did).await?;
         self.stream.send(WsMessage::text(packed)).await?;
         Ok(())
     }

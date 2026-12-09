@@ -108,7 +108,6 @@ impl SignoffWallet {
     /// `approve`, then consents and signs until `ack`. Sends a `decline` if
     /// `approve` says no.
     pub async fn run(&self, session: &mut WsSession, mut approve: impl FnMut(&RequestView) -> bool, mut observer: impl Observer) -> Result<Outcome> {
-        session.client().add_signing_key(&self.key);
         let mut request: Option<RequestView> = None;
         let mut consented = false;
 
@@ -154,7 +153,7 @@ impl SignoffWallet {
                             signoff::x5c_attachment(&self.chain),
                             signoff::json_attachment(signoff::ATTACH_DELEGATION, signoff::MEDIA_TYPE_VC, credential),
                         ]);
-                        session.send_signed(&out, &keys::did_key_kid(&self.did_key)?).await?;
+                        session.send_with_proof(&out, &self.key).await?;
                         observer.on(&format!("grant sent, signed by {}", self.did_key));
                         request = Some(view);
                         continue;
@@ -179,7 +178,7 @@ impl SignoffWallet {
                         observer.on("consent credential cosigned");
                     }
                     msg_out.attachments = Some(attachments);
-                    session.send_signed(&msg_out, &keys::did_key_kid(&self.did_key)?).await?;
+                    session.send_with_proof(&msg_out, &self.key).await?;
                     observer.on(&format!("consent sent, signed by {}", self.did_key));
                     request = Some(view);
                     consented = true;
@@ -251,10 +250,9 @@ impl SignoffWallet {
     /// Revokes a grant this wallet issued: a `revoke` signed with the
     /// principal's key. Waits for did-com-o-tron's ack.
     pub async fn revoke(&self, session: &mut WsSession, grant_id: &str, reason: Option<&str>) -> Result<()> {
-        session.client().add_signing_key(&self.key);
         let body = RevokeBody { grant_id: grant_id.into(), reason: reason.map(str::to_string) };
         let msg = Message::build(new_id(), signoff::REVOKE.into(), serde_json::to_value(body)?).created_time(now()).finalize();
-        session.send_signed(&msg, &keys::did_key_kid(&self.did_key)?).await?;
+        session.send_with_proof(&msg, &self.key).await?;
         loop {
             let reply = session.recv().await?;
             match reply.type_.as_str() {

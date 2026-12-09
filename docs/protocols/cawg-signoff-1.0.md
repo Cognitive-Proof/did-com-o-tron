@@ -64,9 +64,37 @@ grant or credential by id.
 
 ## Messages
 
-All messages are **authcrypt**ed between the connection's pairwise `did:peer:2` DIDs. Messages marked
-*signed* are also signed (sign-then-encrypt, JWS) by a `did:key`, so they can be shown to third
-parties later and bind a long-lived key to the connection.
+All messages are **authcrypt**ed between the connection's pairwise peer DIDs (`did:peer:2`; the
+requester also accepts `did:peer:4`, Credo-ts's default). Messages marked *signed* also carry a
+**proof**: a signature by a `did:key` (the certificate's key), so they can be shown to third parties
+later and bind a long-lived key to the connection.
+
+The proof is an attachment, not an envelope signature. DIDComm v2.1 requires a signed message's
+signer to be its `from`, and discourages signing inside authcrypt; the `did:key` is not the
+connection's DID. An attachment's signature "need not come from the author of the message", and
+this works the same over DIDComm v1.
+
+```jsonc
+{
+  "id": "proof",
+  "media_type": "application/json",
+  "data": {
+    "json": {                                // the statement that is signed
+      "type": "https://cawg.io/protocols/cawg-signoff/1.0/proof",
+      "message": { "id", "type", "thid", "from", "to" },   // as in the message
+      "body_sha256": "b64url(SHA-256(JCS(body)))",
+      "attachments_sha256": { "<id>": "b64url(SHA-256(JCS(attachment.data)))" }  // every other attachment
+    },
+    "jws": "<b64url header>..<b64url signature>"   // compact JWS, detached payload
+  }
+}
+```
+
+The JWS header is `{ "alg": "EdDSA", "kid": "did:key:z6Mk…#z6Mk…" }` and the detached payload is
+JCS(statement). The receiver recomputes the statement from the message (without the `proof`
+attachment), requires it to equal `data.json`, requires `message.from` to be the authcrypt sender,
+and verifies the signature with the `kid`'s key. A proof that doesn't hold is refused
+(`…key-binding`). The statement and JWS together can be shown to a third party with the message.
 
 ### `request`
 `type: https://cawg.io/protocols/cawg-signoff/1.0/request`
@@ -163,7 +191,8 @@ Rules:
 ```
 
 Requester checks:
-1. **Key binding:** the JWS verifies with `signer_key`, and `signer_key` = the leaf cert key.
+1. **Key binding:** the `proof` verifies and its `kid` is `signer_key`, and `signer_key` = the leaf
+   cert key.
 2. The chain verifies to an accepted root, is in validity and is not revoked. We do our own checks
    and don't rely on c2pa-rs alone.
 3. **Consent:** the VC is unchanged except for the added proof, and the new proof verifies with
@@ -261,7 +290,7 @@ Sent for every asset signed under a grant, so the principal can audit and revoke
 informational and needs no reply.
 
 ### `revoke` (*signed*; either party)
-`type: …/revoke`. Body: `{ "grant_id", "reason"? }`. From the principal it MUST be signed by the
+`type: …/revoke`. Body: `{ "grant_id", "reason"? }`. From the principal it MUST carry a proof by the
 grant's issuer `did:key` (else `…key-binding`); the requester sets the status bit, keeps the signed
 message and replies `ack` (`status: "revoked"`). From the requester it tells the principal the grant
 was revoked on its side (the status bit is already set) and needs no reply. Assets already signed
@@ -269,7 +298,7 @@ are not withdrawn.
 
 ### `withdraw` (*signed*; either party)
 `type: …/withdraw`. Body: `{ "consent_id", "reason"? }`. Withdraws a consent credential by setting
-its status bit, as consent-a-tron does: it must be signed with the key that signed the credential.
+its status bit, as consent-a-tron does: its proof must be by the key that signed the credential.
 An agent may withdraw only if its scope includes `consent.withdraw`.
 
 ### `decline`

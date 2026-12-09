@@ -23,7 +23,7 @@ use crate::{
     envelope,
     keys::KeyPair,
     oob::{Invitation, INVITATION_TYPE},
-    peer,
+    peer, proof,
     resolver::{Resolver, SecretStore},
     signoff,
     web::WebDid,
@@ -79,7 +79,7 @@ pub enum EventKind {
 #[derive(Debug, Clone)]
 pub struct Inbound {
     pub message: Message,
-    /// Key id that signed it (sign-then-encrypt), already verified.
+    /// The did:key verification method of its verified [`proof`], if any.
     pub signed_by: Option<String>,
 }
 
@@ -233,7 +233,9 @@ impl Agent {
     /// a WebSocket are sent on the socket.
     pub async fn receive(&self, packed: &str, transport: Transport) -> Result<Option<String>> {
         let received = envelope::unpack(packed, &self.resolver, &self.secrets).await?;
-        let (msg, from, our_did, signed_by) = (received.message, received.from, received.to, received.signed_by);
+        let (msg, from, our_did) = (received.message, received.from, received.to);
+        // A `proof` attachment: a did:key signature over the message.
+        let proof = proof::verify(&msg, &from);
 
         let (session, inbox) = {
             let mut connections = self.connections.lock().unwrap();
@@ -262,15 +264,20 @@ impl Agent {
             TRUST_PING_RESPONSE => None,
             PROBLEM_REPORT => {
                 tracing::warn!(session, "problem report from {from}: {}", msg.body);
-                let _ = inbox.send(Inbound { message: msg.clone(), signed_by });
+                let _ = inbox.send(Inbound { message: msg.clone(), signed_by: None });
                 None
             }
             t if signoff::is_signoff(t) => {
                 self.emit(&session, EventKind::Message { message_type: t.to_string(), their_did: from.clone() });
-                if inbox.send(Inbound { message: msg.clone(), signed_by }).is_err() {
-                    Some(problem_report(&msg, "e.p.msg.cawg-signoff.no-exchange", "no sign-off exchange is waiting on this connection"))
-                } else {
-                    None
+                match proof {
+                    Err(e) => Some(problem_report(&msg, signoff::problem::KEY_BINDING, &format!("proof: {e:#}"))),
+                    Ok(signed_by) => {
+                        if inbox.send(Inbound { message: msg.clone(), signed_by }).is_err() {
+                            Some(problem_report(&msg, "e.p.msg.cawg-signoff.no-exchange", "no sign-off exchange is waiting on this connection"))
+                        } else {
+                            None
+                        }
+                    }
                 }
             }
             other => {

@@ -462,8 +462,8 @@ fn check_returned_delegation(grant: &Grant, msg: &Message, signer_key: &str) -> 
     Ok(returned)
 }
 
-/// Key binding for a signed `consent` or `grant`: the echoed challenge,
-/// the message signed by `signer_key` (a did:key), that key being the leaf
+/// Key binding for a `consent` or `grant`: the echoed challenge, the
+/// message's proof (attachment) signed by `signer_key` (a did:key), that key being the leaf
 /// certificate's, and the chain to the CAWG root (our own check).
 pub(crate) fn verify_signer(
     state: &AppState,
@@ -475,9 +475,9 @@ pub(crate) fn verify_signer(
     if echoed != challenge {
         return Err((problem::INVALID_CHALLENGE, "the challenge does not match the request".into()));
     }
-    let signed_by = inbound.signed_by.as_deref().ok_or((problem::KEY_BINDING, "the message must be signed by `signer_key`".to_string()))?;
+    let signed_by = inbound.signed_by.as_deref().ok_or((problem::KEY_BINDING, "the message must carry a proof by `signer_key`".to_string()))?;
     if signed_by.split_once('#').map_or(signed_by, |(d, _)| d) != signer_key {
-        return Err((problem::KEY_BINDING, format!("signed by {signed_by}, not the signer_key {signer_key}")));
+        return Err((problem::KEY_BINDING, format!("the proof is by {signed_by}, not the signer_key {signer_key}")));
     }
     let key = keys::did_key_ed25519(signer_key).map_err(|e| (problem::KEY_BINDING, format!("{e:#}")))?;
     let chain = signoff::x5c(&inbound.message).map_err(|e| (problem::UNTRUSTED_CERT, format!("{e:#}")))?;

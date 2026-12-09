@@ -507,7 +507,7 @@ async fn listen(state: AppState, grant_id: String, our_did: String, mut inbox: m
             let grant = state.grants.get(&body.grant_id).filter(|g| g.id == grant_id).ok_or((problem::DELEGATION_INVALID, "unknown grant".to_string()))?;
             let signer = inbound.signed_by.as_deref().map(did_of_vm);
             if signer != Some(grant.principal_key.as_str()) {
-                return Err((problem::KEY_BINDING, "revoke must be signed by the principal's key".into()));
+                return Err((problem::KEY_BINDING, "revoke must carry a proof by the principal's key".into()));
             }
             Ok(body)
         })();

@@ -81,7 +81,7 @@ pub fn resolve(did: &str) -> Result<DIDDoc> {
 
 /// Expands an abbreviated service: `{"t":"dm","s":{"uri","a","r"}}`, or the
 /// older flat form `{"t":"dm","s":"<uri>","a":[…],"r":[…]}`.
-fn expand_service(v: &Value) -> Option<DIDCommMessagingService> {
+pub(crate) fn expand_service(v: &Value) -> Option<DIDCommMessagingService> {
     let t = v["t"].as_str().or(v["type"].as_str())?;
     if t != "dm" && t != "DIDCommMessaging" {
         return None;
@@ -89,7 +89,7 @@ fn expand_service(v: &Value) -> Option<DIDCommMessagingService> {
     let s = v.get("s").or(v.get("serviceEndpoint"))?;
     let (uri, accept, routing) = match s {
         Value::String(uri) => (uri.clone(), &v["a"], &v["r"]),
-        Value::Object(_) => (s["uri"].as_str()?.to_string(), &s["a"], &s["r"]),
+        Value::Object(_) => (s["uri"].as_str()?.to_string(), s.get("a").unwrap_or(&s["accept"]), s.get("r").unwrap_or(&s["routingKeys"])),
         _ => return None,
     };
     let strings = |x: &Value| x.as_array().map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>());
