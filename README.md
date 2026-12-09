@@ -184,8 +184,9 @@ beyond the grant, a grant used by the wrong agent or flow, another wallet answer
 and a revoked grant.
 
 Interop with another DIDComm v2 stack: `interop/credo` runs a Credo-ts wallet with a CAWG Sign-off
-module through the direct flow against a running server (`npm run signoff`, `-- --with-consent`,
-`-- --decline`); see [interop/credo/README.md](interop/credo/README.md).
+module through every flow against a running server (`npm run signoff` for the direct flow, with
+`-- --with-consent` or `-- --decline`; `npm run delegation -- flow2` and `-- flow3`); see
+[interop/credo/README.md](interop/credo/README.md).
 
 ## Configuration
 

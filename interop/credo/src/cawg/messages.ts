@@ -15,6 +15,9 @@ export const TYPES = {
   signature: `${PIURI}/signature`,
   ack: `${PIURI}/ack`,
   decline: `${PIURI}/decline`,
+  grant: `${PIURI}/grant`,
+  notice: `${PIURI}/notice`,
+  revoke: `${PIURI}/revoke`,
 } as const
 export const PROBLEM_REPORT = 'https://didcomm.org/report-problem/2.0/problem-report'
 
@@ -26,11 +29,14 @@ export const problem = {
   consentTampered: 'e.p.msg.cawg-signoff.consent-tampered',
   payloadMismatch: 'e.p.msg.cawg-signoff.payload-mismatch',
   unsupportedMode: 'e.p.msg.cawg-signoff.unsupported-mode',
+  delegationInvalid: 'e.p.msg.cawg-signoff.delegation-invalid',
+  outOfScope: 'e.p.msg.cawg-signoff.out-of-scope',
 } as const
 
 abstract class CawgInboundMessage extends DidCommMessage {
   constructor() {
-    super();    Object.assign(this, { supportedDidCommVersions: ['v2'] })
+    super()
+    Object.assign(this, { supportedDidCommVersions: ['v2'] })
   }
 
   attachment(id: string): DidCommAttachment | undefined {
@@ -50,6 +56,23 @@ export interface AssetInfo {
   title?: string
 }
 
+/** What a delegation allows: one domain and production, a set of uses. */
+export interface Scope {
+  domain: string
+  production: string
+  uses: string[]
+}
+
+/** `delegate`: what to grant. `delegated`: what the agent must hold. */
+export interface DelegationRequest {
+  agent: string
+  principal?: string
+  scope: Scope
+  valid_from: string
+  valid_until: string
+  status: { statusListCredential: string; statusListIndex: string }
+}
+
 export class CawgRequestMessage extends CawgInboundMessage {
   static readonly type = parseMessageType(TYPES.request)
   declare mode: string
@@ -61,8 +84,10 @@ export class CawgRequestMessage extends CawgInboundMessage {
   declare role: string[]
   declare x509: { accepted_roots: string[]; alg: string[] }
   declare consent?: string
+  declare delegation?: DelegationRequest
   constructor() {
-    super();    ;(this as { type: string }).type = CawgRequestMessage.type.messageTypeUri
+    super()
+    ;(this as { type: string }).type = CawgRequestMessage.type.messageTypeUri
   }
 }
 
@@ -71,24 +96,53 @@ export class CawgSignRequestMessage extends CawgInboundMessage {
   declare alg: string
   declare to_be_signed: string
   constructor() {
-    super();    ;(this as { type: string }).type = CawgSignRequestMessage.type.messageTypeUri
+    super()
+    ;(this as { type: string }).type = CawgSignRequestMessage.type.messageTypeUri
   }
 }
 
 export class CawgAckMessage extends CawgInboundMessage {
   static readonly type = parseMessageType(TYPES.ack)
   declare status: string
+  declare grant_id?: string
   declare manifest_label?: string
   declare asset_sha256?: string
   constructor() {
-    super();    ;(this as { type: string }).type = CawgAckMessage.type.messageTypeUri
+    super()
+    ;(this as { type: string }).type = CawgAckMessage.type.messageTypeUri
+  }
+}
+
+/** An asset was signed under a grant this wallet issued. */
+export class CawgNoticeMessage extends CawgInboundMessage {
+  static readonly type = parseMessageType(TYPES.notice)
+  declare grant_id: string
+  declare asset_sha256: string
+  declare manifest_label: string
+  declare signed_at: string
+  declare agent: string
+  constructor() {
+    super()
+    ;(this as { type: string }).type = CawgNoticeMessage.type.messageTypeUri
+  }
+}
+
+/** did-com-o-tron revoked a grant this wallet issued. */
+export class CawgRevokeMessage extends CawgInboundMessage {
+  static readonly type = parseMessageType(TYPES.revoke)
+  declare grant_id: string
+  declare reason?: string
+  constructor() {
+    super()
+    ;(this as { type: string }).type = CawgRevokeMessage.type.messageTypeUri
   }
 }
 
 /** An outbound message given as its complete v2 plaintext. */
 export class CawgOutboundMessage extends DidCommMessage {
   constructor(private readonly plaintext?: DidCommV2PlaintextMessage) {
-    super();    Object.assign(this, { supportedDidCommVersions: ['v2'] })
+    super()
+    Object.assign(this, { supportedDidCommVersions: ['v2'] })
     if (plaintext) {
       this.id = plaintext.id
       ;(this as { type: string }).type = plaintext.type

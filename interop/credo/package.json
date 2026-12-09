@@ -9,7 +9,8 @@
   "scripts": {
     "wallet": "tsx src/wallet.ts",
     "typecheck": "tsc --noEmit",
-    "signoff": "tsx src/signoff.ts"
+    "signoff": "tsx src/signoff.ts",
+    "delegation": "tsx src/delegation.ts"
   },
   "dependencies": {
     "@credo-ts/askar": "0.8.0-alpha-20261203095846",

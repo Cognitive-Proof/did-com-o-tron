@@ -15,17 +15,33 @@ npm run signoff                               # direct sign-off; writes ../../ou
 npm run signoff -- --with-consent             # plus an editorial consent for participant@example.com to cosign
 npm run signoff -- --consent other@example.com   # the wallet refuses: email-mismatch
 npm run signoff -- --decline                  # the wallet declines
+npm run delegation -- flow2                   # grant to did-com-o-tron, sign under it, revoke both ways
+npm run delegation -- flow3                   # grant to a remote agent (a second Credo wallet), which signs
 npm run wallet -- '<invitation-url>'          # connect and trust-ping only
 ```
 
-The script plays the requester too: it uploads `fixtures/sample.jpg`, asks for a sign-off, then
-runs the wallet as the participant (`pki/participant.*`). It exits 0 when the outcome is the one
-asked for. `CREDO_LOG=Debug` shows Credo's own logs.
+The scripts play the requester too: they upload `fixtures/sample.jpg` and call the HTTP API, then
+run Credo wallets holding the test PKI's certificates: the participant (`pki/participant.*`) and,
+for flow 3, the remote agent (`pki/remote-agent.*`). `signoff` exits 0 when the outcome is the one
+asked for; `delegation` prints a line per check and exits 0 only if all pass:
+
+- **flow2**: the delegation is issued by the participant's did:key, with the principal and scope
+  asked for and proofs by the participant then the agent; three assets are signed under it, each
+  with a notice naming the asset's manifest and hash; the participant revokes it (a `revoke` with
+  a proof), after which signing under it is refused; a second grant revoked from did-com-o-tron
+  reaches the wallet as a `revoke`.
+- **flow3**: the delegation names the agent and carries only the participant's proof; the agent
+  signs twice (Trusted, the delegation chain valid, the identity the agent's certificate, a notice
+  to the participant, the stored delegation countersigned by the agent once); it signs with consent
+  for the participant within the grant; a wallet that isn't the delegation's subject refuses.
+
+`CREDO_LOG=Debug` shows Credo's own logs.
 
 ## The module
 
-`src/cawg` is a Credo module for the wallet role of CAWG Sign-off 1.0, `direct` mode
-([spec](../../docs/protocols/cawg-signoff-1.0.md)):
+`src/cawg` is a Credo module for the wallet side of CAWG Sign-off 1.0
+([spec](../../docs/protocols/cawg-signoff-1.0.md)): `direct`, `delegate` (as the principal) and
+`delegated` (as a remote agent):
 
 ```ts
 const cawg = new CawgSignoffModule({ key, chain, root, approve, observer })
@@ -33,13 +49,17 @@ const agent = new Agent({ ..., modules: { ..., cawgSignoff: cawg } })
 await agent.initialize()
 watchAgent(agent, cawg.service)
 cawg.service.expectInvitation(connection.id, invitation.id)
-const outcome = await cawg.service.nextResult()   // signed | declined | refused | problem
+const outcome = await cawg.service.nextResult()   // signed | granted | declined | refused | problem
+const event = await cawg.service.nextEvent()       // notice | revoked, for grants this wallet issued
+await cawg.service.revoke(agent.context, grantId, 'reason')   // resolves on did-com-o-tron's ack
 ```
+
+`src/lib.ts` wraps this for the scripts (`startWallet`, `accept`, `result`, `event`, `revoke`).
 
 | File | What it does |
 |---|---|
-| `CawgSignoffService.ts` | checks the `request` (mode, expiry, `pthid`, Ed25519, accepted root, challenge, consent), asks `approve`, sends `consent` with the `x5c` chain, the cosigned consent credential and a `proof`; checks the `sign-request` and signs it |
-| `messages.ts` | message types; inbound classes; `CawgOutboundMessage`, an outbound message given as its whole v2 plaintext |
+| `CawgSignoffService.ts` | checks the `request` (mode, expiry, `pthid`, Ed25519, accepted root, challenge, consent), asks `approve`, sends `consent` with the `x5c` chain, the cosigned consent credential and a `proof`; checks the `sign-request` and signs it. `delegate`: checks the scope, window, agent and status entry, issues the delegation credential and sends `grant`; checks the delegation returned in `ack`; takes `notice` and `revoke`, and sends `revoke`. `delegated`: checks the relayed delegation (to this agent, from the principal, signed by them and at most this agent, in its window, no onward delegation, covers the use), countersigns it once, and checks consent is for the principal, carries the delegation as evidence and stays within its uses |
+| `messages.ts` | message types; inbound classes (`request`, `sign-request`, `ack`, `notice`, `revoke`); `CawgOutboundMessage`, an outbound message given as its whole v2 plaintext |
 | `proof.ts` | the `proof` attachment: a did:key JWS (detached) over the message's addressing and digests |
 | `vc.ts` | `eddsa-jcs-2022` proofs (add and verify) and the `privateTermsDigest` |
 | `sigStructure.ts` | decodes the COSE `Sig_structure` and checks what is signed |

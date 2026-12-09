@@ -1,4 +1,5 @@
-// A Credo module for CAWG Sign-off 1.0 (wallet role, `direct` mode).
+// A Credo module for CAWG Sign-off 1.0, wallet side: `direct`, `delegate`
+// (as the principal) and `delegated` (as a remote agent).
 //
 //   modules: { cawgSignoff: new CawgSignoffModule({ key, chain, root, approve }) }
 //   const service = agent.dependencyManager.resolve(CawgSignoffService)
@@ -15,7 +16,15 @@ import {
 } from '@credo-ts/didcomm'
 
 import { type CawgSignoffConfig, CawgSignoffService } from './CawgSignoffService.js'
-import { CawgAckMessage, CawgRequestMessage, CawgSignRequestMessage, PIURI, PROBLEM_REPORT } from './messages.js'
+import {
+  CawgAckMessage,
+  CawgNoticeMessage,
+  CawgRequestMessage,
+  CawgRevokeMessage,
+  CawgSignRequestMessage,
+  PIURI,
+  PROBLEM_REPORT,
+} from './messages.js'
 
 export class CawgSignoffModule implements Module {
   readonly service: CawgSignoffService
@@ -33,16 +42,12 @@ export class CawgSignoffModule implements Module {
     const handlers: DidCommMessageHandler[] = [
       { supportedMessages: [CawgRequestMessage], handle: (ctx) => service.processRequest(ctx as never) },
       { supportedMessages: [CawgSignRequestMessage], handle: (ctx) => service.processSignRequest(ctx as never) },
-      {
-        supportedMessages: [CawgAckMessage],
-        handle: async (ctx) => {
-          await service.processAck(ctx as never)
-          return undefined
-        },
-      },
+      { supportedMessages: [CawgAckMessage], handle: async (ctx) => void (await service.processAck(ctx as never)) },
+      { supportedMessages: [CawgNoticeMessage], handle: async (ctx) => void (await service.processNotice(ctx as never)) },
+      { supportedMessages: [CawgRevokeMessage], handle: async (ctx) => void (await service.processRevoke(ctx as never)) },
     ]
     agentContext.dependencyManager.resolve(DidCommMessageHandlerRegistry).registerMessageHandlers(handlers)
-    agentContext.dependencyManager.resolve(DidCommFeatureRegistry).register(new DidCommProtocol({ id: PIURI, roles: ['wallet'] }))  }
+    agentContext.dependencyManager.resolve(DidCommFeatureRegistry).register(new DidCommProtocol({ id: PIURI, roles: ['wallet', 'principal', 'agent'] }))  }
 }
 
 type AgentEvents = { events: { on: <T extends DidCommMessageProcessedEvent | DidCommMessageSentEvent>(type: T['type'], listener: (e: T) => void) => void } }
