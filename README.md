@@ -183,6 +183,10 @@ first use) and gives consent within the grant; and they refuse another productio
 beyond the grant, a grant used by the wrong agent or flow, another wallet answering for the agent,
 and a revoked grant.
 
+Interop with another DIDComm v2 stack: `interop/credo` runs a Credo-ts wallet with a CAWG Sign-off
+module through the direct flow against a running server (`npm run signoff`, `-- --with-consent`,
+`-- --decline`); see [interop/credo/README.md](interop/credo/README.md).
+
 ## Configuration
 
 | Env var | Default | |
@@ -221,6 +225,7 @@ server/crates/api      axum server: /api/sessions…, /signoff (flow 1 requester
                        identity, consent, delegation), casekit.rs (the verifier's cases);
                        verify and make-cases binaries
 web/                   Vite + React UI
+interop/credo          Credo-ts (DIDComm v2) wallet with a CAWG Sign-off module, for interop runs
 scripts/run-cases.sh   build out/cases and check the verifier reports each as expected
 scripts/make-pki.sh    test PKI (claim signer, CAWG participant/agent certs, did:web service keys)
 fixtures/              test images

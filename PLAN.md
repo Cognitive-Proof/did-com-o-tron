@@ -326,6 +326,13 @@ the requester now resolves `did:peer:4` (Credo's default), and the *signed* mess
 `did:key` signature in a `proof` attachment rather than signing the envelope, because DIDComm v2.1
 requires a signed message's signer to be its `from`.
 
+A Credo module for the wallet side of the `direct` flow (`interop/credo/src/cawg`) runs the full
+exchange against the requester, with and without consent: signed (the asset verifies, the consent
+credential carries both proofs), declined, and refused (`email-mismatch`). It needs nothing from
+Credo beyond its public extension points: message classes and handlers, and outbound messages
+given as their complete v2 plaintext, so the `proof` is computed over exactly what is sent.
+Delegation (`delegate`, `delegated`, `revoke`) is not in the module yet.
+
 ---
 
 ## 6. Risks and open questions
