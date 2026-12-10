@@ -68,9 +68,9 @@ One per signer. Label `cawg.identity`; a second identity in the same manifest ge
 {
   "signer_payload": {
     "referenced_assertions": [
-      { "url": "self#jumbf=c2pa.assertions/c2pa.actions.v2", "hash": h'…', "alg": "sha256" },
-      { "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",  "hash": h'…', "alg": "sha256" },
-      { "url": "self#jumbf=c2pa.assertions/cawg.consent",    "hash": h'…', "alg": "sha256" }
+      { "url": "self#jumbf=c2pa.assertions/c2pa.actions.v2", "hash": h'…' },
+      { "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",  "hash": h'…' },
+      { "url": "self#jumbf=c2pa.assertions/cawg.consent",    "hash": h'…' }
     ],
     "sig_type": "cawg.x509.cose",
     "role": ["cawg.creator"]
@@ -85,20 +85,21 @@ One per signer. Label `cawg.identity`; a second identity in the same manifest ge
 
 | Field | Value |
 |---|---|
-| `referenced_assertions` | hashed URIs (`url`, `hash`, optional `alg`) of the announced labels and the hard binding, in the order c2pa-rs writes them. Hashes are over the assertion's JUMBF box as the claim hashes it. |
+| `referenced_assertions` | hashed URIs (`url`, `hash`) of the announced labels and the hard binding, in the order c2pa-rs writes them. No `alg`: the claim's algorithm (SHA-256) applies. Hashes are over the assertion's JUMBF box as the claim hashes it. |
 | `sig_type` | `cawg.x509.cose`. Nothing else is produced by this profile. |
 | `role` | the Sign-off `request.body.role` values, e.g. `cawg.creator`, `cawg.editor`. Omitted when empty. |
 | `expected_partial_claim`, `expected_claim_generator`, `expected_countersigners` | not set. A validator MUST NOT expect them from this signer. |
 
 ### `signature` (`cawg.x509.cose`)
 
-A COSE_Sign1 (tag 18) whose payload is the CBOR encoding of `signer_payload`:
+A COSE_Sign1 (tag 18) with a **detached** payload: the signed payload is the CBOR encoding of
+`signer_payload`, which the assertion already carries, so the COSE payload field is `nil`:
 
 | Part | Value |
 |---|---|
 | protected header | `alg` = EdDSA (-8), `x5chain` (33) = the wallet's chain from `consent`, DER, leaf first |
-| unprotected header | empty (no time-stamp yet: see Open issues) |
-| payload | CBOR(`signer_payload`) |
+| unprotected header | empty map (no time-stamp yet: see Open issues) |
+| payload | `nil` (detached; the signed bytes are CBOR(`signer_payload`)) |
 | signature | the 64-byte Ed25519 signature from the wallet's Sign-off `signature` message |
 
 The bytes the wallet signs are the COSE `Sig_structure`:
@@ -166,8 +167,8 @@ On any failure the requester sends Report Problem (`e.p.msg.cawg-signoff.*`) and
 A validator reading the manifest (did-com-o-tron's Verify page, `Engine::inspect`, does these):
 
 1. Find every `cawg.identity` / `cawg.identity__n` in the active manifest.
-2. `sig_type` is `cawg.x509.cose`; the COSE_Sign1 verifies over CBOR(`signer_payload`) with the
-   `x5chain` leaf key.
+2. `sig_type` is `cawg.x509.cose`; the COSE_Sign1 verifies, with the detached payload set to
+   CBOR(`signer_payload`), under the `x5chain` leaf key.
 3. Each referenced hashed URI resolves to an assertion in the same manifest and its hash matches;
    one of them is a hard binding.
 4. The chain is checked against the CAWG trust list. c2pa-rs reports
@@ -184,6 +185,25 @@ A validator reading the manifest (did-com-o-tron's Verify page, `Engine::inspect
 | `direct`, with consent | `c2pa.actions.v2`, `cawg.consent` | principal, `participant` |
 | flow 2 (requester's agent key) | `c2pa.actions.v2`, `cawg.delegation`, optionally `cawg.consent` | requester, `agent` |
 | `delegated` (flow 3) | `c2pa.actions.v2`, `cawg.delegation`, optionally `cawg.consent` | remote agent, `participant` |
+
+## Worked example
+
+Built with the local test wallet (Pat Participant, `participant@example.com`), `direct` mode,
+role `cawg.creator`, from `fixtures/sample.jpg`:
+
+```bash
+cargo run -p didcomm_agent --bin test-agent -- '<invitation-url>' --sign
+```
+
+What ended up in the manifest:
+
+| Part | Observed |
+|---|---|
+| `referenced_assertions` | `c2pa.actions.v2`, `c2pa.hash.data` (`url` + `hash`) |
+| `sig_type`, `role` | `cawg.x509.cose`, `["cawg.creator"]` |
+| `signature` | tag 18; protected `{1: -8 (EdDSA), 33: [leaf, CAWG root]}`, 1025 bytes; unprotected `{}`; payload `nil`; 64-byte signature |
+| `pad1`, `pad2` | 711 and 7 zero bytes |
+| Validation | manifest Trusted; `cawg.identity` trusted; chain to the CAWG root |
 
 ## Open issues
 
