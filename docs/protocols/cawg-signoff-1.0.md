@@ -225,11 +225,15 @@ The requester then builds the manifest and starts signing, as
 Body: `{ "alg": "Ed25519", "to_be_signed": "b64url(COSE Sig_structure)" }`.
 
 Before signing, the wallet MUST decode `["Signature1", protected, external_aad, payload]` and check:
-- `payload.sig_type == "cawg.x509.cose"`;
+- `payload.sig_type == "cawg.x509.cose"`, and the protected header's `alg` is EdDSA (-8);
 - the `referenced_assertions` labels are exactly those announced in `request.body.assertions`
   (which include `cawg.delegation` in `delegated` mode), plus the hard-binding assertion
   (`c2pa.hash.*`).
   The hard binding is always referenced, need not be announced, and must be present;
+- no label is referenced twice;
+- `payload.role` is exactly `request.body.role` (absent when that is empty);
+- `payload` has no fields other than `referenced_assertions`, `sig_type` and `role` (no `expected_*`:
+  the wallet could not show what they bind);
 - if the wallet cosigned consent, `cawg.consent` is referenced;
 - the `x5chain` in the protected header (if present) is the chain it sent.
 
@@ -307,13 +311,29 @@ An agent may withdraw only if its scope includes `consent.withdraw`.
 
 ### `ack`
 `type: …/ack`. Body: `{ "status": "signed" | "granted" | "revoked", "grant_id"?, "manifest_label"?,
-"asset_sha256"? }`. For `granted`, `grant_id` is the credential `id` and the `delegation` attachment
-is the countersigned delegation VC.
+"asset_sha256"?, "identity_label"? }`. For `granted`, `grant_id` is the credential `id` and the
+`delegation` attachment is the countersigned delegation VC.
+
+For `signed`, the requester MUST attach the identity assertion the wallet's signature went into, as
+it reads it back from the signed asset, and name its label in `identity_label`:
+
+```jsonc
+{ "id": "identity", "media_type": "application/cbor", "data": { "base64": "<CBOR cawg.identity>" } }
+```
+
+The wallet confirms it against the `sign-request` it signed
+([identity assertion profile](cawg-identity-assertion-1.0.md), "Wallet confirmation"):
+`signer_payload` is the payload of that `Sig_structure` (map key order aside); `signature` is a
+tagged COSE_Sign1 with the same protected header, a nil (detached) payload, no unprotected headers
+other than `sigTst` / `sigTst2`, and the 64 bytes the wallet returned; `pad1` (and `pad2`, if
+present) are zeros. If the attachment is missing or any of this fails, the wallet records the
+sign-off as unconfirmed and replies with `…assertion-mismatch`. The asset is already signed by then:
+the requester logs the report.
 
 ### Errors (Report Problem 2.0)
 `e.p.msg.cawg-signoff.expired`, `…invalid-challenge`, `…untrusted-cert`, `…key-binding`,
 `…email-mismatch`, `…consent-tampered`, `…delegation-invalid`, `…delegation-revoked`,
-`…out-of-scope`, `…payload-mismatch`, `…unsupported-mode`, `…too-large`, `…timeout`.
+`…out-of-scope`, `…payload-mismatch`, `…assertion-mismatch`, `…unsupported-mode`, `…too-large`, `…timeout`.
 
 ## Proposed `cawg.delegation` assertion
 

@@ -109,7 +109,9 @@ The bytes the wallet signs are the COSE `Sig_structure`:
 ```
 
 This is exactly Sign-off `sign-request.body.to_be_signed`. The wallet decodes it and checks it
-(`sig_structure::check`); the requester never asks the wallet to sign anything else.
+(`sig_structure::check`): `sig_type`, `alg` EdDSA, the references (announced labels plus the hard
+binding, each once), `role` equal to the requested roles, no other `signer_payload` fields, and the
+`x5chain`. The requester never asks the wallet to sign anything else.
 
 The signer's certificate is a CAWG `participant` (or, for flow 2, `agent`) certificate from the
 enrollment protocol: Ed25519 key, `digitalSignature`, `documentSigning` EKU, and an `rfc822Name` SAN
@@ -161,6 +163,30 @@ In addition to the Sign-off checks on `consent`:
    right before signing.
 
 On any failure the requester sends Report Problem (`e.p.msg.cawg-signoff.*`) and writes no manifest.
+
+## Wallet confirmation
+
+The wallet signs bytes; it never sees the manifest. So the requester returns the finished assertion:
+after writing the asset, it reads `cawg.identity` back and sends it, CBOR, as the `identity`
+attachment of the `signed` `ack` (Sign-off, `ack`). did-com-o-tron rebuilds the CBOR from c2pa-rs's
+detailed reading of the manifest (`Engine::identity_assertions_cbor`), so map key order may differ
+from the stored bytes; the wallet compares maps by content.
+
+The wallet checks, against the `Sig_structure` it signed and the signature it returned
+(`sig_structure::confirm`):
+
+1. the assertion has only `signer_payload`, `signature`, `pad1` and optionally `pad2`;
+2. `signer_payload` is the `Sig_structure` payload;
+3. `signature` is a tagged COSE_Sign1 whose protected header is the signed one, whose payload is nil,
+   whose unprotected header holds at most time-stamps (`sigTst`, `sigTst2`), and whose signature is
+   the wallet's;
+4. the pads are all zeros.
+
+This shows the person that the identity assertion in the manifest carries their signature over what
+they approved, and nothing else. It cannot show that the referenced hashes are those of the
+assertions they were told about (the wallet does not have them); that stays at the trust level of
+the `sign-request` check. A wallet keeps a record of each confirmed sign-off (manifest label, asset
+hash, identity label, roles, references) so the person can see what they signed.
 
 ## Verifier view
 

@@ -331,10 +331,12 @@ impl Exchange {
             } else {
                 None
             };
-            Ok((signed, inspection, report))
+            // The identity assertion this wallet signed, to return in `ack`.
+            let identity = engine.identity_assertions_cbor(format, &signed)?.into_iter().next().ok_or_else(|| anyhow!("no identity assertion in the signed asset"))?;
+            Ok((signed, inspection, report, identity))
         })
         .await?;
-        let (signed, inspection, report) = match result {
+        let (signed, inspection, report, (identity_label, identity_cbor)) = match result {
             Ok(ok) => ok,
             Err(e) => {
                 self.problem(&request_id, problem::SIGNING_FAILED, &format!("{e:#}")).await;
@@ -397,8 +399,17 @@ impl Exchange {
             s.signed = Some(Arc::new(signed));
             s.delegation = chain_view;
         }
-        let ack = AckBody { status: "signed".into(), grant_id: signed_grant.map(|g| g.id), manifest_label, asset_sha256: Some(asset_sha256) };
-        let ack = Message::build(new_id(), signoff::ACK.into(), serde_json::to_value(ack)?).thid(request_id.clone()).finalize();
+        let ack = AckBody {
+            status: "signed".into(),
+            grant_id: signed_grant.map(|g| g.id),
+            manifest_label,
+            asset_sha256: Some(asset_sha256),
+            identity_label: Some(identity_label),
+        };
+        let ack = Message::build(new_id(), signoff::ACK.into(), serde_json::to_value(ack)?)
+            .thid(request_id.clone())
+            .attachment(signoff::base64_attachment(signoff::ATTACH_IDENTITY, signoff::MEDIA_TYPE_CBOR, &identity_cbor))
+            .finalize();
         if let Err(e) = agent.send_on(&self.our_did, ack).await {
             tracing::warn!(session = %self.session, "ack not delivered: {e:#}");
         }

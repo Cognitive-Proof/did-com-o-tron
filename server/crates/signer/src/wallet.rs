@@ -76,12 +76,20 @@ pub struct StubWallet {
     chain: Vec<Vec<u8>>,
     /// Assertion labels the wallet was told it would sign over.
     announced: Vec<String>,
+    /// Roles the wallet was told it would sign with; `None` skips the check.
+    roles: Option<Vec<String>>,
 }
 
 impl StubWallet {
     pub fn new(key_pem: &str, chain: Vec<Vec<u8>>, announced: Vec<String>) -> Result<Self> {
         let key = SigningKey::from_pkcs8_pem(key_pem).map_err(|e| anyhow!("wallet key: {e}"))?;
-        Ok(Self { key, chain, announced })
+        Ok(Self { key, chain, announced, roles: None })
+    }
+
+    /// Also checks `signer_payload.role` against `roles`.
+    pub fn with_roles(mut self, roles: Vec<String>) -> Self {
+        self.roles = Some(roles);
+        self
     }
 }
 
@@ -92,7 +100,7 @@ impl Wallet for StubWallet {
 
     fn sign(&self, to_be_signed: &[u8]) -> Result<Vec<u8>> {
         let info = sig_structure::decode(to_be_signed)?;
-        sig_structure::check(&info, &self.announced, &self.chain)?;
+        sig_structure::check(&info, &self.announced, self.roles.as_deref(), &self.chain)?;
         Ok(self.key.sign(to_be_signed).to_bytes().to_vec())
     }
 }

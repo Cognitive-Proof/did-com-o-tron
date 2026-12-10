@@ -38,7 +38,7 @@ import {
   TYPES,
 } from './messages.js'
 import { attachProof } from './proof.js'
-import { checkSigStructure, decodeSigStructure } from './sigStructure.js'
+import { checkSigStructure, confirmIdentityAssertion, decodeSigStructure, type SignerPayloadInfo } from './sigStructure.js'
 import { addProof, didOfVm, privateTermsDigest, verifyProofs } from './vc.js'
 
 type Json = Record<string, unknown>
@@ -61,7 +61,7 @@ export interface RequestView {
 }
 
 export type Outcome =
-  | { status: 'signed'; manifestLabel?: string; assetSha256?: string; grantId?: string }
+  | { status: 'signed'; manifestLabel?: string; assetSha256?: string; grantId?: string; identityLabel?: string }
   | { status: 'granted'; grantId: string; credential: Json }
   | { status: 'declined' }
   | { status: 'refused'; code: string; comment: string }
@@ -98,6 +98,8 @@ interface Exchange {
   view: RequestView
   /** consent (direct, delegated) or grant (delegate) sent. */
   answered: boolean
+  /** What this wallet signed, to confirm the identity assertion returned in `ack`. */
+  signed?: { info: SignerPayloadInfo; signature: Uint8Array }
 }
 
 /** A queue of values for whoever asks next. */
@@ -283,14 +285,16 @@ export class CawgSignoffService {
     if (msg.timing?.expiresTime && msg.timing.expiresTime.getTime() < Date.now()) return refuse(problem.expired, 'the sign-request has expired')
     if (msg.alg !== 'Ed25519') return refuse(problem.payloadMismatch, `unsupported alg ${msg.alg}`)
     const toBeSigned = fromB64url(msg.to_be_signed)
+    let info: SignerPayloadInfo
     try {
-      const info = decodeSigStructure(toBeSigned)
-      checkSigStructure(info, exchange.view.assertions.map((a) => a.label), this.config.chain[0])
+      info = decodeSigStructure(toBeSigned)
+      checkSigStructure(info, exchange.view.assertions.map((a) => a.label), exchange.view.role, this.config.chain[0])
       this.log(`sign-request checked: ${info.sigType} over ${info.referenced.join(', ')}`)
     } catch (e) {
       return refuse(problem.payloadMismatch, e instanceof Error ? e.message : String(e))
     }
     const signature = this.config.key.sign(toBeSigned)
+    exchange.signed = { info, signature }
     this.log('signature sent')
     return this.reply(ctx.agentContext, connection, this.plaintext(TYPES.signature, { signature: b64url(signature) }, exchange.view.id))
   }
@@ -326,7 +330,21 @@ export class CawgSignoffService {
       this.grants.set(msg.grant_id, ctx.assertReadyConnection().id)
       return this.outcomes.push({ status: 'granted', grantId: msg.grant_id, credential })
     }
-    if (msg.status === 'signed') this.outcomes.push({ status: 'signed', manifestLabel: msg.manifest_label, assetSha256: msg.asset_sha256, grantId: msg.grant_id })
+    if (msg.status !== 'signed') return
+    // The identity assertion as it went into the manifest.
+    try {
+      if (!exchange?.signed) throw new Error('ack without a signature from this wallet')
+      const attached = msg.attachment('identity')?.data.base64
+      if (!attached) throw new Error('ack without the identity assertion')
+      confirmIdentityAssertion(fromB64(attached), exchange.signed.info, exchange.signed.signature)
+    } catch (e) {
+      const comment = e instanceof Error ? e.message : String(e)
+      this.log(`identity assertion not confirmed: ${comment}`)
+      const report = this.problemReport(thid, problem.assertionMismatch, comment)
+      return this.reply(ctx.agentContext, ctx.assertReadyConnection(), this.finishAfter(report, { status: 'problem', code: problem.assertionMismatch, comment }))
+    }
+    this.log(`identity assertion confirmed: ${msg.identity_label ?? 'cawg.identity'}`)
+    this.outcomes.push({ status: 'signed', manifestLabel: msg.manifest_label, assetSha256: msg.asset_sha256, grantId: msg.grant_id, identityLabel: msg.identity_label })
   }
 
   async processNotice(ctx: DidCommInboundMessageContext<CawgNoticeMessage>) {

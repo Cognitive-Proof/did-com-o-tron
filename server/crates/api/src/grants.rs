@@ -421,7 +421,7 @@ impl GrantExchange {
             d.grants.push(grant.clone());
             Ok(())
         })?;
-        let ack = AckBody { status: "granted".into(), grant_id: Some(id.clone()), manifest_label: None, asset_sha256: None };
+        let ack = AckBody { status: "granted".into(), grant_id: Some(id.clone()), manifest_label: None, asset_sha256: None, identity_label: None };
         let mut ack = Message::build(new_id(), signoff::ACK.into(), serde_json::to_value(ack)?).thid(request_id).finalize();
         ack.attachments = Some(vec![signoff::json_attachment(signoff::ATTACH_DELEGATION, signoff::MEDIA_TYPE_VC, grant.credential.clone())]);
         agent.send_on(&self.our_did, ack).await?;
@@ -517,7 +517,7 @@ async fn listen(state: AppState, grant_id: String, our_did: String, mut inbox: m
                     Ok(_) => tracing::info!(grant = body.grant_id, "revoked by the principal"),
                     Err(e) => tracing::warn!("revoke failed: {e:#}"),
                 }
-                let ack = AckBody { status: "revoked".into(), grant_id: Some(body.grant_id), manifest_label: None, asset_sha256: None };
+                let ack = AckBody { status: "revoked".into(), grant_id: Some(body.grant_id), manifest_label: None, asset_sha256: None, identity_label: None };
                 Message::build(new_id(), signoff::ACK.into(), serde_json::to_value(ack).unwrap_or_default()).thid(msg.id.clone()).finalize()
             }
             Err((code, e)) => Message::build(new_id(), PROBLEM_REPORT.into(), json!({ "code": code, "comment": e })).pthid(msg.id.clone()).finalize(),
