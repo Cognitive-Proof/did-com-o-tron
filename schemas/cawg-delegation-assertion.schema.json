@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cawg.io/delegation/schemas/cawg-delegation-assertion.schema.json",
+  "title": "cawg.delegation assertion",
+  "description": "Proposed C2PA assertion (label cawg.delegation, JSON, created) that shows a cawg.identity signer was acting for a principal. The cawg.identity assertion signed by the agent must reference it.",
+  "type": "object",
+  "required": [
+    "delegation",
+    "principal_x5c",
+    "status_check",
+    "use"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "delegation": {
+      "description": "The delegation credential with both proofs: the principal's, then the agent's.",
+      "allOf": [
+        {
+          "$ref": "cawg-delegation-credential.schema.json"
+        },
+        {
+          "properties": {
+            "proof": {
+              "minItems": 2
+            }
+          },
+          "required": [
+            "proof"
+          ]
+        }
+      ]
+    },
+    "principal_x5c": {
+      "description": "The principal's CAWG certificate chain, as sent in the Sign-off grant: base64 DER, leaf first. The leaf's key is the delegation's issuer and its email is credentialSubject.principal.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+      }
+    },
+    "status_check": {
+      "description": "The signer's own check of the grant's status, made right before signing. A claim by the signer, not a trusted time.",
+      "type": "object",
+      "required": [
+        "statusListCredential",
+        "statusListIndex",
+        "checked_at",
+        "result",
+        "checked_by"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "statusListCredential": {
+          "type": "string",
+          "format": "uri"
+        },
+        "statusListIndex": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "checked_at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "result": {
+          "const": "active"
+        },
+        "checked_by": {
+          "type": "string",
+          "pattern": "^did:[a-z0-9]+:.+"
+        }
+      }
+    },
+    "use": {
+      "description": "What this asset is for. Must be covered by the delegation's scope.",
+      "$ref": "cawg-delegation-credential.schema.json#/$defs/scope"
+    }
+  }
+}

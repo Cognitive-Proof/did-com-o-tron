@@ -217,7 +217,8 @@ is valid now, and its scope covers the requested use. If consent is attached, it
 the principal, its evidence a delegation to this agent, and its uses within the scope. The `ack`
 carries `grant_id`, and the principal gets a `notice` naming the agent.
 
-The requester then builds the manifest and starts signing.
+The requester then builds the manifest and starts signing, as
+[CAWG Identity Assertion Profile 1.0](cawg-identity-assertion-1.0.md) describes.
 
 ### `sign-request` (`direct`, `delegated`)
 `type: …/sign-request`, with `expires_time` (default +300 s).
@@ -315,6 +316,11 @@ is the countersigned delegation VC.
 `…out-of-scope`, `…payload-mismatch`, `…unsupported-mode`, `…too-large`, `…timeout`.
 
 ## Proposed `cawg.delegation` assertion
+
+Schemas: [cawg-delegation-assertion.schema.json](../../schemas/cawg-delegation-assertion.schema.json)
+(the assertion) and [cawg-delegation-credential.schema.json](../../schemas/cawg-delegation-credential.schema.json)
+(the credential it embeds). The schemas check structure; the signatures, the 31-day window, the
+scope and the status are checked by the verifier below.
 
 ```jsonc
 {
