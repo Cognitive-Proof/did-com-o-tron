@@ -1,5 +1,7 @@
 # Bifold Android wallet: CAWG screens
 
+The web side (did-com-o-tron and the CA) is in [../web-screens/README.md](../web-screens/README.md).
+
 Screenshots of the Bifold wallet (`../bifold-wallet`, branch `feat/cawg-signoff`) on the Android emulator
 (Medium Phone, API 37) against did-com-o-tron on `127.0.0.1:8080` and ca-example-cawg on `localhost:4011`. Taken
 2026-12-10. The wallet holds a certificate for `photographer@example.com`.
@@ -34,10 +36,15 @@ CAWG Certificate Enrollment 1.0, email-code proofing. Starts from the CA's `/wal
 | **E3** | Enter the code | <img src="12-enroll-code.png" width="220"> |
 | **E4** | Wrong code | <img src="13-enroll-wrong-code.png" width="220"> |
 | **E5** | Certificate issued | <img src="14-enroll-issued.png" width="220"> |
+| **E6** | Web enrollment: started on the CA's website (web screens X10–X12), the wallet still asks for the email | <img src="15-enroll-web-email.png" width="220"> |
+| **E7** | Web enrollment: "Confirm on the website" with the key fingerprint (matches web screen X13); then E5 | <img src="16-enroll-web-fingerprint.png" width="220"> |
 
 - E1 doesn't say which CA it is (name or domain) or which roots it issues under.
 - E4: the CA's message starts lower-case ("that code isn't right; 4 tries left") and is shown as-is.
 - E5: after this the certificate isn't visible anywhere in the wallet (see S4).
+- E6: the email was already given and verified on the website; the wallet can't know it from the invitation.
+- E7: the spinner and "Keep this screen open" rely on the WebSocket staying up while the person switches to the
+  website.
 
 ## D. Direct sign-off
 
@@ -121,7 +128,7 @@ A Credo test wallet (`participant@example.com`, from `pki/participant.*`) grante
 | **S1** | Settings: Signing delegations under Contacts | <img src="60-settings.png" width="220"> |
 | **S2** | Settings, lower half | <img src="61-settings-lower.png" width="220"> |
 | **S3** | Developer options used for these screens | <img src="62-developer-options.png" width="220"> |
-| **S4** | Credentials tab: empty although the wallet holds two CAWG certificates | <img src="63-credentials-tab.png" width="220"> |
+| **S4** | Credentials tab: empty although the wallet holds three CAWG certificates | <img src="63-credentials-tab.png" width="220"> |
 
 - S1: there's no entry for the wallet's CAWG certificates (see, renew or revoke them).
 - S3: DIDComm v2 (and so CAWG) is off by default and only reachable through developer mode.
@@ -131,5 +138,5 @@ A Credo test wallet (`participant@example.com`, from `pki/participant.*`) grante
 - **Done** on every sign-off and enrollment result returns to the Paste-a-URL screen, not home.
 - The header is always "Sign-off request", including for granting a delegation (G1) and refusals.
 - Nothing asks for the PIN or biometrics before signing, granting or revoking.
-- The wallet now holds two certificates for the same email (enrolled twice). Nothing shows which one a request will
+- The wallet now holds three certificates for the same email (enrolled three times). Nothing shows which one a request will
   use. "You sign as" shows only the email.
