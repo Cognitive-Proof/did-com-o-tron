@@ -113,6 +113,9 @@ impl WalletClient {
     /// Opens a WebSocket to the inviter.
     pub async fn connect_ws(&self, inviter: &Inviter) -> Result<WsSession> {
         let endpoint = inviter.ws_endpoint.as_deref().ok_or_else(|| anyhow!("inviter has no WebSocket endpoint"))?;
+        // Other dependencies compile in both of rustls's crypto providers, so it can't choose one by
+        // itself and wss:// would panic. Install ring unless the process already chose a provider.
+        let _ = rustls::crypto::ring::default_provider().install_default();
         let (stream, _) = tokio_tungstenite::connect_async(endpoint).await.with_context(|| format!("connect {endpoint}"))?;
         Ok(WsSession { client: self.clone(), inviter: inviter.clone(), stream })
     }
