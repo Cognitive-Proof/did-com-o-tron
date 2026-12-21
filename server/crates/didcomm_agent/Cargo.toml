@@ -29,7 +29,9 @@ sha2 = "0.10"
 signer = { path = "../signer" }
 serde_json.workspace = true
 tokio.workspace = true
-tokio-tungstenite = "0.30"
+# wss:// to deployed services. rustls is listed only to pick its crypto provider (see client.rs).
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 x25519-dalek = { version = "2", features = ["static_secrets"] }
