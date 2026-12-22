@@ -9,3 +9,5 @@ node_modules/
 # Grants, status list and signing log (DATA_DIR)
 /data
 /out
+# Office lock files
+~$*
