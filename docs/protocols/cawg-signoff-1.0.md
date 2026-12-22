@@ -42,7 +42,7 @@ flow. `delegate` and `delegated` adapt delegate's scoped delegation and delegate
 | `delegated` | agent | `consent` → `sign-request` → `signature` → `ack` | Identity signed by the agent's cert; `cawg.delegation`; optional consent cosigned by the agent with the delegation as evidence |
 
 Other messages: `notice` (requester → principal), `revoke` (grant, either party), `withdraw`
-(consent, either party), `decline`, and Report Problem 2.0.
+(consent, wallet → issuer; the requester does not send it), `decline`, and Report Problem 2.0.
 
 ## Message flows
 
@@ -217,18 +217,23 @@ is valid now, and its scope covers the requested use. If consent is attached, it
 the principal, its evidence a delegation to this agent, and its uses within the scope. The `ack`
 carries `grant_id`, and the principal gets a `notice` naming the agent.
 
-The requester then builds the manifest and starts signing.
+The requester then builds the manifest and starts signing, as
+[CAWG Identity Assertion Profile 1.0](cawg-identity-assertion-1.0.md) describes.
 
 ### `sign-request` (`direct`, `delegated`)
 `type: …/sign-request`, with `expires_time` (default +300 s).
 Body: `{ "alg": "Ed25519", "to_be_signed": "b64url(COSE Sig_structure)" }`.
 
 Before signing, the wallet MUST decode `["Signature1", protected, external_aad, payload]` and check:
-- `payload.sig_type == "cawg.x509.cose"`;
+- `payload.sig_type == "cawg.x509.cose"`, and the protected header's `alg` is EdDSA (-8);
 - the `referenced_assertions` labels are exactly those announced in `request.body.assertions`
   (which include `cawg.delegation` in `delegated` mode), plus the hard-binding assertion
   (`c2pa.hash.*`).
   The hard binding is always referenced, need not be announced, and must be present;
+- no label is referenced twice;
+- `payload.role` is exactly `request.body.role` (absent when that is empty);
+- `payload` has no fields other than `referenced_assertions`, `sig_type` and `role` (no `expected_*`:
+  the wallet could not show what they bind);
 - if the wallet cosigned consent, `cawg.consent` is referenced;
 - the `x5chain` in the protected header (if present) is the chain it sent.
 
@@ -296,25 +301,81 @@ message and replies `ack` (`status: "revoked"`). From the requester it tells the
 was revoked on its side (the status bit is already set) and needs no reply. Assets already signed
 are not withdrawn.
 
-### `withdraw` (*signed*; either party)
-`type: …/withdraw`. Body: `{ "consent_id", "reason"? }`. Withdraws a consent credential by setting
-its status bit, as consent-a-tron does: its proof must be by the key that signed the credential.
-An agent may withdraw only if its scope includes `consent.withdraw`.
+### `withdraw` (*signed*; wallet → consent VC issuer)
+The wallet asks the requester that issued the W3C consent credential to revoke it.
+The request starts a new thread. The wallet cannot set the status bit itself; only the issuer can.
+There is no requester → wallet form: a requester that revokes a consent on its own just sets the bit,
+and verifiers see it through the status list.
+
+```json
+{
+  "id": "8ad93671-aa31-4f04-9aa6-2d020eb780cf",
+  "type": "https://cawg.io/protocols/cawg-signoff/1.0/withdraw",
+  "body": { "consent_id": "urn:uuid:b44bfa11-8ac4-4483-89dc-0dc007a12a79" }
+}
+```
+
+The example omits routing and the required `proof` attachment. `consent_id` is the consent
+VC's `id`. The wallet MAY include a string `reason` in the body.
+
+1. The issuer MUST locate its own issuance record and verify the request proof against
+   one of these keys:
+   - the key that countersigned that VC (the principal's, or the agent's for a consent given
+     under a delegation);
+   - for a consent that carries `DelegationEvidence`, the delegation's `issuer` key (the
+     principal), so a principal can withdraw a consent their agent gave.
+
+   An agent's proof is accepted only if the agent also holds a currently valid delegation for that
+   principal whose `scope.uses` includes `consent.withdraw`. The issuer rejects unknown
+   credentials and unauthorized requests alike with `…key-binding`, so that the reply does not
+   reveal which credentials exist. A delegation that fails its checks gets the applicable
+   delegation error.
+2. The issuer MUST use the recorded VC's `credentialStatus` entry with
+   `statusPurpose: "revocation"`. If none exists, report `…revocation-unavailable`.
+   The issuer sets the bit to 1 and publishes the updated signed status list.
+3. Only after publication, reply on the request thread (`thid` = request `id`) with
+   `ack` and body `{ "status": "revoked", "consent_id": "<VC id>" }`. An authorized
+   retry for an already published revocation returns the same result. If publication
+   fails, report `…revocation-failed`. A timeout leaves the result unknown: the wallet SHOULD
+   retry with the same `consent_id`, which the rule above makes safe.
 
 ### `decline`
 `type: …/decline`. Body: `{ "reason"? }`.
 
 ### `ack`
-`type: …/ack`. Body: `{ "status": "signed" | "granted" | "revoked", "grant_id"?, "manifest_label"?,
-"asset_sha256"? }`. For `granted`, `grant_id` is the credential `id` and the `delegation` attachment
-is the countersigned delegation VC.
+`type: …/ack`. Body: `{ "status": "signed" | "granted" | "revoked", "grant_id"?, "consent_id"?,
+"manifest_label"?, "asset_sha256"?, "identity_label"? }`. For `granted`, `grant_id` is the
+credential `id` and the `delegation` attachment is the countersigned delegation VC. `consent_id` is
+set only on the `revoked` ack that answers a `withdraw`.
+
+For `signed`, the requester MUST attach the identity assertion the wallet's signature went into, as
+it reads it back from the signed asset, and name its label in `identity_label`:
+
+```jsonc
+{ "id": "identity", "media_type": "application/cbor", "data": { "base64": "<CBOR cawg.identity>" } }
+```
+
+The wallet confirms it against the `sign-request` it signed
+([identity assertion profile](cawg-identity-assertion-1.0.md), "Wallet confirmation"):
+`signer_payload` is the payload of that `Sig_structure` (map key order aside); `signature` is a
+tagged COSE_Sign1 with the same protected header, a nil (detached) payload, no unprotected headers
+other than `sigTst` / `sigTst2`, and the 64 bytes the wallet returned; `pad1` (and `pad2`, if
+present) are zeros. If the attachment is missing or any of this fails, the wallet records the
+sign-off as unconfirmed and replies with `…assertion-mismatch`. The asset is already signed by then:
+the requester logs the report.
 
 ### Errors (Report Problem 2.0)
 `e.p.msg.cawg-signoff.expired`, `…invalid-challenge`, `…untrusted-cert`, `…key-binding`,
 `…email-mismatch`, `…consent-tampered`, `…delegation-invalid`, `…delegation-revoked`,
-`…out-of-scope`, `…payload-mismatch`, `…unsupported-mode`, `…too-large`, `…timeout`.
+`…revocation-unavailable`, `…revocation-failed`,
+`…out-of-scope`, `…payload-mismatch`, `…assertion-mismatch`, `…unsupported-mode`, `…too-large`, `…timeout`.
 
 ## Proposed `cawg.delegation` assertion
+
+Schemas: [cawg-delegation-assertion.schema.json](../../schemas/cawg-delegation-assertion.schema.json)
+(the assertion) and [cawg-delegation-credential.schema.json](../../schemas/cawg-delegation-credential.schema.json)
+(the credential it embeds). The schemas check structure; the signatures, the 31-day window, the
+scope and the status are checked by the verifier below.
 
 ```jsonc
 {

@@ -18,7 +18,7 @@ use std::{
     sync::Arc,
 };
 
-use anyhow::{Context as _, Result};
+use anyhow::{anyhow, Context as _, Result};
 use c2pa::{
     identity::{
         builder::{IdentityAssertionBuilder, IdentityAssertionSigner},
@@ -206,6 +206,53 @@ impl Engine {
                 identities: vec![],
             }),
         }
+    }
+
+    /// The active manifest's CAWG identity assertions as CBOR, `(label,
+    /// bytes)`, read back from the signed asset. Sent to the wallet in `ack`
+    /// so it can confirm what went into the manifest. Rebuilt from
+    /// `Reader::detailed_json` (the plain JSON view summarizes identity
+    /// assertions), so map key order may differ from the stored bytes.
+    pub fn identity_assertions_cbor(&self, format: &str, asset: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
+        use ciborium::Value as Cbor;
+        let reader = Reader::from_shared_context(&self.context).with_stream(format, Cursor::new(asset))?;
+        let active = reader.active_label().ok_or_else(|| anyhow!("no active manifest"))?.to_string();
+        let detailed: Value = serde_json::from_str(&reader.detailed_json())?;
+        let store = detailed["manifests"][&active]["assertion_store"].as_object().ok_or_else(|| anyhow!("no assertion store"))?;
+        let text = |v: &Value| v.as_str().map(|s| Cbor::Text(s.into())).ok_or_else(|| anyhow!("expected text"));
+        let mut out = Vec::new();
+        for (label, a) in store.iter().filter(|(l, _)| *l == "cawg.identity" || l.starts_with("cawg.identity__")) {
+            let p = &a["signer_payload"];
+            let refs = p["referenced_assertions"]
+                .as_array()
+                .ok_or_else(|| anyhow!("{label}: no referenced_assertions"))?
+                .iter()
+                .map(|r| {
+                    let mut m = vec![(Cbor::Text("url".into()), text(&r["url"])?)];
+                    if let Some(alg) = r["alg"].as_str() {
+                        m.push((Cbor::Text("alg".into()), Cbor::Text(alg.into())));
+                    }
+                    m.push((Cbor::Text("hash".into()), Cbor::Bytes(json_bytes(&r["hash"])?)));
+                    Ok(Cbor::Map(m))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let mut payload = vec![(Cbor::Text("referenced_assertions".into()), Cbor::Array(refs)), (Cbor::Text("sig_type".into()), text(&p["sig_type"])?)];
+            if let Some(roles) = p["role"].as_array() {
+                payload.push((Cbor::Text("role".into()), Cbor::Array(roles.iter().map(text).collect::<Result<_>>()?)));
+            }
+            let mut assertion = vec![
+                (Cbor::Text("signer_payload".into()), Cbor::Map(payload)),
+                (Cbor::Text("signature".into()), Cbor::Bytes(json_bytes(&a["signature"])?)),
+                (Cbor::Text("pad1".into()), Cbor::Bytes(json_bytes(&a["pad1"])?)),
+            ];
+            if !a["pad2"].is_null() {
+                assertion.push((Cbor::Text("pad2".into()), Cbor::Bytes(json_bytes(&a["pad2"])?)));
+            }
+            let mut cbor = Vec::new();
+            ciborium::into_writer(&Cbor::Map(assertion), &mut cbor)?;
+            out.push((label.clone(), cbor));
+        }
+        Ok(out)
     }
 
     /// Summarizes the active manifest's CAWG identity assertions.

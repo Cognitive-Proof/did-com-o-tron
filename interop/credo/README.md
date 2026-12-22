@@ -35,6 +35,22 @@ asked for; `delegation` prints a line per check and exits 0 only if all pass:
   to the participant, the stored delegation countersigned by the agent once); it signs with consent
   for the participant within the grant; a wallet that isn't the delegation's subject refuses.
 
+## Certificate enrollment
+
+`npm run enroll` gets CAWG certificates from [ca-example-cawg](../../../ca-example-cawg) (the NotSSL Example CA,
+running on `http://localhost:4011`, or `CA_ORIGIN`), over CAWG Certificate Enrollment 1.0. The script also plays the
+person, through the CA's HTTP API: it reads emailed codes from the outbox and confirms the fingerprint.
+
+```bash
+npm run enroll                    # both flows
+npm run enroll -- email-code      # public invitation: a wrong code (retry allowed), then the right one
+npm run enroll -- enrollment      # web enrollment: the email verified on the site, the fingerprint confirmed there
+```
+
+Each run makes a fresh Ed25519 key and email, checks the issued chain (pinned root, our key, `digitalSignature`,
+the `documentSigning` EKU, not a CA, the email SAN) and acks it. `src/cawg/certEnroll.ts` has the messages, a module
+that queues what the CA sends, the CSR and the chain check; the proof is `proof.ts` with the protocol's statement type.
+
 `CREDO_LOG=Debug` shows Credo's own logs.
 
 ## The module

@@ -42,7 +42,7 @@ export class CawgSignoffModule implements Module {
     const handlers: DidCommMessageHandler[] = [
       { supportedMessages: [CawgRequestMessage], handle: (ctx) => service.processRequest(ctx as never) },
       { supportedMessages: [CawgSignRequestMessage], handle: (ctx) => service.processSignRequest(ctx as never) },
-      { supportedMessages: [CawgAckMessage], handle: async (ctx) => void (await service.processAck(ctx as never)) },
+      { supportedMessages: [CawgAckMessage], handle: async (ctx) => (await service.processAck(ctx as never)) || undefined },
       { supportedMessages: [CawgNoticeMessage], handle: async (ctx) => void (await service.processNotice(ctx as never)) },
       { supportedMessages: [CawgRevokeMessage], handle: async (ctx) => void (await service.processRevoke(ctx as never)) },
     ]

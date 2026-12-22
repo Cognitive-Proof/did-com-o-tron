@@ -110,6 +110,9 @@ impl SignoffWallet {
     pub async fn run(&self, session: &mut WsSession, mut approve: impl FnMut(&RequestView) -> bool, mut observer: impl Observer) -> Result<Outcome> {
         let mut request: Option<RequestView> = None;
         let mut consented = false;
+        // What this wallet signed: the decoded Sig_structure and its signature,
+        // to confirm the identity assertion returned in `ack`.
+        let mut signed: Option<(sig_structure::SignerPayloadInfo, Vec<u8>)> = None;
 
         loop {
             let msg = session.recv().await?;
@@ -198,7 +201,7 @@ impl SignoffWallet {
                         .then_some(())
                         .ok_or_else(|| anyhow!("unsupported alg {}", body.alg))
                         .and_then(|_| sig_structure::decode(&tbs))
-                        .and_then(|info| sig_structure::check(&info, &req.body.announced_labels(), &self.chain).map(|_| info));
+                        .and_then(|info| sig_structure::check(&info, &req.body.announced_labels(), Some(&req.body.role), &self.chain).map(|_| info));
                     let info = match checked {
                         Ok(info) => info,
                         Err(e) => {
@@ -210,6 +213,7 @@ impl SignoffWallet {
                     let signature = self.key.sign(&tbs).to_bytes();
                     let out = reply(&msg, signoff::SIGNATURE, serde_json::to_value(SignatureBody { signature: signoff::b64url(&signature) })?);
                     session.send(&out).await?;
+                    signed = Some((info, signature.to_vec()));
                     observer.on("signature sent");
                 }
                 signoff::ACK => {
@@ -228,6 +232,19 @@ impl SignoffWallet {
                         }
                         return Ok(Outcome::Granted { grant_id, credential });
                     }
+                    // The identity assertion as it went into the manifest.
+                    let confirmed = signed
+                        .as_ref()
+                        .ok_or_else(|| anyhow!("ack without a signature from this wallet"))
+                        .and_then(|(info, signature)| {
+                            let (_, cbor) = signoff::base64_data(&msg, signoff::ATTACH_IDENTITY).ok_or_else(|| anyhow!("ack without the identity assertion"))?;
+                            sig_structure::confirm(&cbor, info, signature)
+                        });
+                    if let Err(e) = confirmed {
+                        self.problem(session, &msg, problem::ASSERTION_MISMATCH, &format!("{e:#}")).await?;
+                        bail!("the identity assertion in the manifest is not what this wallet signed: {e:#}");
+                    }
+                    observer.on(&format!("identity assertion confirmed: {}", ack.identity_label.as_deref().unwrap_or("cawg.identity")));
                     return Ok(Outcome::Signed(ack));
                 }
                 other => observer.on(&format!("ignored {other}")),

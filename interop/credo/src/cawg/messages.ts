@@ -31,6 +31,7 @@ export const problem = {
   unsupportedMode: 'e.p.msg.cawg-signoff.unsupported-mode',
   delegationInvalid: 'e.p.msg.cawg-signoff.delegation-invalid',
   outOfScope: 'e.p.msg.cawg-signoff.out-of-scope',
+  assertionMismatch: 'e.p.msg.cawg-signoff.assertion-mismatch',
 } as const
 
 abstract class CawgInboundMessage extends DidCommMessage {
@@ -107,6 +108,7 @@ export class CawgAckMessage extends CawgInboundMessage {
   declare grant_id?: string
   declare manifest_label?: string
   declare asset_sha256?: string
+  declare identity_label?: string
   constructor() {
     super()
     ;(this as { type: string }).type = CawgAckMessage.type.messageTypeUri

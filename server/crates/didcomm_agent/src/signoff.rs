@@ -51,6 +51,10 @@ pub const MEDIA_TYPE_VC: &str = "application/vc";
 /// The delegation credential (principal's proof in `grant`; both proofs in `ack`).
 pub const ATTACH_DELEGATION: &str = "delegation";
 
+/// The finished `cawg.identity` assertion, CBOR, in a `signed` `ack`.
+pub const ATTACH_IDENTITY: &str = "identity";
+pub const MEDIA_TYPE_CBOR: &str = "application/cbor";
+
 /// Problem codes (Report Problem 2.0).
 pub mod problem {
     pub const EXPIRED: &str = "e.p.msg.cawg-signoff.expired";
@@ -66,6 +70,8 @@ pub mod problem {
     pub const DELEGATION_INVALID: &str = "e.p.msg.cawg-signoff.delegation-invalid";
     pub const DELEGATION_REVOKED: &str = "e.p.msg.cawg-signoff.delegation-revoked";
     pub const OUT_OF_SCOPE: &str = "e.p.msg.cawg-signoff.out-of-scope";
+    /// The identity assertion returned in `ack` is not what the wallet signed.
+    pub const ASSERTION_MISMATCH: &str = "e.p.msg.cawg-signoff.assertion-mismatch";
 }
 
 /// Whether `type_` belongs to this protocol.
@@ -300,6 +306,9 @@ pub struct AckBody {
     pub manifest_label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asset_sha256: Option<String>,
+    /// `signed`: the label of the identity assertion in the `identity` attachment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity_label: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

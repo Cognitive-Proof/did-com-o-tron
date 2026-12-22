@@ -3,6 +3,15 @@
 A C2PA signer that gets CAWG identity (and consent) assertions signed by people's wallets over
 DIDComm v2. See [PLAN.md](PLAN.md) for the design and milestones, and
 [docs/protocols/cawg-signoff-1.0.md](docs/protocols/cawg-signoff-1.0.md) for the protocol.
+[docs/protocols/cawg-cert-enroll-1.0.md](docs/protocols/cawg-cert-enroll-1.0.md) drafts how a wallet
+gets its CAWG certificate from a CA over DIDComm; [ca-example-cawg](https://github.com/Cognitive-Proof/ca-example-cawg)
+is an example CA that implements it. [docs/protocols/cawg-identity-assertion-1.0.md](docs/protocols/cawg-identity-assertion-1.0.md)
+says how a sign-off becomes the `cawg.identity` assertion (and `cawg.consent` / `cawg.delegation`)
+in the manifest.
+did-com-o-tron's own proposed assertion, `cawg.delegation`, is defined by
+[schemas/cawg-delegation-assertion.schema.json](schemas/cawg-delegation-assertion.schema.json), which embeds a
+[CawgDelegationCredential](schemas/cawg-delegation-credential.schema.json), in the same way consent-a-tron's
+`cawg.consent` embeds a consent credential.
 
 **Status: milestone 9.** You can upload an image, see its Content Credentials, re-sign it as an
 edit by did-com-o-tron (the upload and any manifest it already had become the parent ingredient),

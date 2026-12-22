@@ -145,3 +145,70 @@ fn chain_check_reads_leaf() {
 fn sig_structure_rejects_garbage() {
     assert!(signer::sig_structure::decode(b"not cbor").is_err());
 }
+
+/// Signs like [`StubWallet`] and keeps what it signed, to confirm the
+/// finished assertion the way a DIDComm wallet does on `ack`.
+struct RecordingWallet(StubWallet, std::sync::Mutex<Option<(Vec<u8>, Vec<u8>)>>);
+
+impl Wallet for RecordingWallet {
+    fn cert_chain(&self) -> &[Vec<u8>] {
+        self.0.cert_chain()
+    }
+    fn sign(&self, tbs: &[u8]) -> Result<Vec<u8>> {
+        let sig = self.0.sign(tbs)?;
+        *self.1.lock().unwrap() = Some((tbs.to_vec(), sig.clone()));
+        Ok(sig)
+    }
+}
+
+/// Signs the sample and returns (identity assertion CBOR, Sig_structure, signature).
+fn signed_identity() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    let pki = pki();
+    let engine = Engine::new(&pki, None).unwrap();
+    let stub = StubWallet::new(pki.participant_key.as_deref().unwrap(), participant_chain(&pki), actions()).unwrap().with_roles(vec!["cawg.creator".into()]);
+    let wallet = Arc::new(RecordingWallet(stub, Default::default()));
+    let req = IdentityRequest { wallet: wallet.clone(), referenced: actions(), roles: vec!["cawg.creator".into()] };
+    let signed = engine.sign_edit_with_identity("image/jpeg", &sample(), Some("sample.jpg"), Some(req)).unwrap();
+    let mut ids = engine.identity_assertions_cbor("image/jpeg", &signed).unwrap();
+    assert_eq!(ids.len(), 1);
+    let (label, cbor) = ids.remove(0);
+    assert_eq!(label, "cawg.identity");
+    let (tbs, sig) = wallet.1.lock().unwrap().clone().unwrap();
+    (cbor, tbs, sig)
+}
+
+#[test]
+fn finished_assertion_is_confirmed() {
+    use signer::sig_structure::{confirm, decode};
+    let (cbor, tbs, sig) = signed_identity();
+    let info = decode(&tbs).unwrap();
+    assert_eq!(info.alg, Some(signer::sig_structure::ALG_EDDSA));
+    assert_eq!(info.roles, vec!["cawg.creator"]);
+    confirm(&cbor, &info, &sig).unwrap();
+
+    // Another signature, a non-zero pad, or a different signer_payload is refused.
+    let mut other = sig.clone();
+    other[0] ^= 1;
+    assert!(format!("{:#}", confirm(&cbor, &info, &other).unwrap_err()).contains("not the one this wallet returned"));
+    let mut value: ciborium::Value = ciborium::from_reader(cbor.as_slice()).unwrap();
+    for (k, v) in value.as_map_mut().unwrap() {
+        if k.as_text() == Some("pad1") {
+            *v = ciborium::Value::Bytes(vec![1; 4]);
+        }
+    }
+    let mut padded = Vec::new();
+    ciborium::into_writer(&value, &mut padded).unwrap();
+    assert!(format!("{:#}", confirm(&padded, &info, &sig).unwrap_err()).contains("pad1"));
+    let mut other_info = info.clone();
+    other_info.signer_payload = ciborium::Value::Null;
+    assert!(confirm(&cbor, &other_info, &sig).is_err());
+}
+
+#[test]
+fn wallet_refuses_other_roles() {
+    let pki = pki();
+    let engine = Engine::new(&pki, None).unwrap();
+    let wallet = StubWallet::new(pki.participant_key.as_deref().unwrap(), participant_chain(&pki), actions()).unwrap().with_roles(vec!["cawg.editor".into()]);
+    let err = err_text(engine.sign_edit_with_identity("image/jpeg", &sample(), None, Some(request(wallet))));
+    assert!(err.contains("role"), "{err}");
+}

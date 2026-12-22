@@ -10,7 +10,8 @@
     "wallet": "tsx src/wallet.ts",
     "typecheck": "tsc --noEmit",
     "signoff": "tsx src/signoff.ts",
-    "delegation": "tsx src/delegation.ts"
+    "delegation": "tsx src/delegation.ts",
+    "enroll": "tsx src/enroll.ts"
   },
   "dependencies": {
     "@credo-ts/askar": "0.8.0-alpha-20261203095846",
@@ -19,6 +20,7 @@
     "@credo-ts/node": "0.8.0-alpha-20261203095846",
     "@openwallet-foundation/askar-nodejs": "0.7.1",
     "@openwallet-foundation/askar-shared": "0.7.1",
+    "@peculiar/x509": "2.2.0",
     "canonicalize": "2.1.0",
     "cbor-x": "1.6.9",
     "reflect-metadata": "0.2.2"
