@@ -2625,6 +2625,7 @@ checksum = "1a80800c0488c3a21695ea981a54918fbb37abf04f4d0720c453632255e2ff0e"
 [[package]]
 name = "owt-agent"
 version = "0.1.0"
+source = "git+https://github.com/Cognitive-Proof/didcomm-tauri-wallet?tag=v0.1.0#481788e3647ffc68c4459c962a87ecd65cd5b49b"
 dependencies = [
  "async-trait",
  "axum",
@@ -2644,6 +2645,7 @@ dependencies = [
 [[package]]
 name = "owt-didcomm"
 version = "0.1.0"
+source = "git+https://github.com/Cognitive-Proof/didcomm-tauri-wallet?tag=v0.1.0#481788e3647ffc68c4459c962a87ecd65cd5b49b"
 dependencies = [
  "aes",
  "aes-gcm",

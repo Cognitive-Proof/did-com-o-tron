@@ -11,9 +11,9 @@ publish = false
 # consent-a-tron's consent credential library (sibling checkout), as PLAN.md
 # suggests until it is extracted into a shared crate.
 cawg-consent-test = { path = "../consent-a-tron" }
-# The DIDComm v2 agent framework, from Open Wallet Tauri (sibling checkout).
-owt-agent = { path = "../Open_Wallet_Tauri/crates/owt-agent" }
-owt-didcomm = { path = "../Open_Wallet_Tauri/crates/owt-didcomm" }
+# The DIDComm v2 agent framework, from Open Wallet Tauri.
+owt-agent = { git = "https://github.com/Cognitive-Proof/didcomm-tauri-wallet", tag = "v0.1.0" }
+owt-didcomm = { git = "https://github.com/Cognitive-Proof/didcomm-tauri-wallet", tag = "v0.1.0" }
 anyhow = "1"
 c2pa = { version = "0.92.2", features = ["file_io"] }
 serde = { version = "1", features = ["derive"] }

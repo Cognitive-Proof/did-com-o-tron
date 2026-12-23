@@ -1,19 +1,19 @@
 # Rust agent framework: plan
 
-Status: **Phases 0 to 3 done**, December 2026, on local branches named `agent-framework` in the four repositories.
+Status: **Phases 0 to 3 done**, December 2026, on branches named `agent-framework` in the four repositories. Open Wallet
+Tauri's is pushed and tagged `v0.1.0`.
 
 - Phase 0: CI is written but has not run on GitHub yet; a Linux container run of the same steps passed.
 - Phase 1: `KeyManager` (3.3) was not built. Nothing needs it before the issuer (Phase 5); DIDComm keys stay in the
   records of our DIDs.
 - Phase 2, the decision point: did-com-o-tron did get simpler. The modules that the framework replaces went from 1,283
   lines to 587, and the `didcomm` crate and its old cryptography are gone. The cross-tests against that crate live on in
-  `owt-didcomm`. did-com-o-tron depends on the crates by sibling path (decision 2) until there is a tag to pin.
-
+  `owt-didcomm`.
 - Phase 3: both pass their tests without the `didcomm` crate, and old and new versions work with each other. The CA is
   on `owt-agent`; the mediator uses only `owt-didcomm` and keeps its MongoDB store and its DID. `src/` got 1,137 lines
   shorter in the CA and 789 in the mediator. `owt-didcomm` gained `Identity` (a DID with its keys, for a party that
-  needs no agent) and `route_to`; `owt-agent` gained `end_invitation`. The projects depend on a sibling checkout of
-  Open Wallet Tauri by path: before any of the branches is merged, that has to become a git dependency on a tag.
+  needs no agent) and `route_to`; `owt-agent` gained `end_invitation`. The projects depend on
+  Open Wallet Tauri's tag `v0.1.0`. Its repository is private, so only those with access to it can build them.
 
 ## Purpose
 
