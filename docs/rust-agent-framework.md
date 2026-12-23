@@ -1,9 +1,9 @@
 # Rust agent framework: plan
 
-Status: **Phases 0 to 3 done**, December 2026, on branches named `agent-framework` in the four repositories. Open Wallet
-Tauri's is pushed and tagged `v0.1.0`.
+Status: **Phases 0 to 4 done**, December 2026. Phases 0 to 3 are on branches named `agent-framework` in the four
+repositories; Open Wallet Tauri's is tagged `v0.1.0`. Phase 4 is on Open Wallet Tauri's branch `verifier`.
 
-- Phase 0: CI is written but has not run on GitHub yet; a Linux container run of the same steps passed.
+- Phase 0: CI passes on GitHub.
 - Phase 1: `KeyManager` (3.3) was not built. Nothing needs it before the issuer (Phase 5); DIDComm keys stay in the
   records of our DIDs.
 - Phase 2, the decision point: did-com-o-tron did get simpler. The modules that the framework replaces went from 1,283
@@ -14,6 +14,9 @@ Tauri's is pushed and tagged `v0.1.0`.
   shorter in the CA and 789 in the mediator. `owt-didcomm` gained `Identity` (a DID with its keys, for a party that
   needs no agent) and `route_to`; `owt-agent` gained `end_invitation`. The projects depend on
   Open Wallet Tauri's tag `v0.1.0`.
+- Phase 4: `owt-verifier`. Credo and our own wallet present to it over DIDComm (SD-JWT VC, JSON-LD) and OpenID4VP
+  (SD-JWT VC, mdoc). Trust is a configured list of issuers (DIDs and certificates); it does not ask trust registries,
+  and no service uses it yet.
 
 ## Purpose
 
