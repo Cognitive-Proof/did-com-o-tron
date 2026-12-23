@@ -267,19 +267,10 @@ impl Agent {
             old
         };
         for old in old {
-            if let Err(e) = self.forget(&old).await {
+            if let Err(e) = self.didcomm.end_invitation(&old.invitation_id).await {
                 tracing::warn!(session, "could not forget a connection: {e:#}");
             }
         }
-    }
-
-    async fn forget(&self, session: &Session) -> Result<()> {
-        // First the invitation: from then on nobody can connect
-        self.didcomm.delete_invitation(&session.invitation_id).await?;
-        for connection in self.didcomm.connections().await?.iter().filter(|c| c.is_ours(&session.our_did)) {
-            self.didcomm.delete_connection(&connection.id).await?;
-        }
-        Ok(self.didcomm.delete_did(&session.our_did).await?)
     }
 
     fn info(&self, which: impl Fn(&Session) -> bool) -> Option<ConnectionInfo> {

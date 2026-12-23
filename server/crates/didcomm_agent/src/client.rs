@@ -2,15 +2,12 @@
 //! It accepts an OOB invitation and talks to the inviter over HTTP (with
 //! `return_route: all`) or a WebSocket.
 
-use std::sync::Arc;
-
 use anyhow::{anyhow, bail, Context as _, Result};
 use ed25519_dalek::SigningKey;
 use futures_util::{SinkExt, StreamExt};
 use owt_agent::{protocols::trust_ping, OutOfBandInvitation};
 use owt_didcomm::{
-    did::{peer::create_peer2, resolve_local},
-    pack_authcrypt, unpack, Ed25519KeyPair, LocalResolver, Message, SecretsResolver, X25519KeyPair, DIDCOMM_ENCRYPTED_MEDIA_TYPE,
+    did::resolve_local, Identity, LocalResolver, Message, DIDCOMM_ENCRYPTED_MEDIA_TYPE,
 };
 use serde_json::Value;
 use tokio_tungstenite::{tungstenite::Message as WsMessage, MaybeTlsStream, WebSocketStream};
@@ -19,8 +16,7 @@ use tokio_tungstenite::{tungstenite::Message as WsMessage, MaybeTlsStream, WebSo
 /// receives on return routes and its own WebSocket).
 #[derive(Clone)]
 pub struct WalletClient {
-    did: String,
-    key: Arc<X25519KeyPair>,
+    identity: Identity,
     http: reqwest::Client,
 }
 
@@ -39,26 +35,13 @@ impl Default for WalletClient {
     }
 }
 
-impl SecretsResolver for WalletClient {
-    fn key_agreement_secret(&self, kid: &str) -> Option<X25519KeyPair> {
-        (kid == self.kid()).then(|| (*self.key).clone())
-    }
-}
-
 impl WalletClient {
     pub fn new() -> Self {
-        let key = X25519KeyPair::generate();
-        let did = create_peer2(&Ed25519KeyPair::generate().public(), &key.public(), &[]);
-        Self { did, key: Arc::new(key), http: reqwest::Client::new() }
+        Self { identity: Identity::generate(&[]), http: reqwest::Client::new() }
     }
 
     pub fn did(&self) -> &str {
-        &self.did
-    }
-
-    /// The key-agreement key's id: did:peer:2 numbers its keys.
-    fn kid(&self) -> String {
-        format!("{}#key-1", self.did)
+        self.identity.did()
     }
 
     /// Parses an invitation URL and resolves the inviter's endpoints.
@@ -77,17 +60,17 @@ impl WalletClient {
 
     fn address(&self, message: Message, inviter: &Inviter) -> Message {
         let mut message = message.pthid(inviter.invitation.id.clone());
-        message.from = Some(self.did.clone());
+        message.from = Some(self.did().to_string());
         message.to = Some(vec![inviter.did.clone()]);
         message
     }
 
     pub fn pack(&self, msg: &Message, to: &str) -> Result<String> {
-        Ok(pack_authcrypt(msg, &self.kid(), &self.key, &resolve_local(to)?)?.to_string())
+        Ok(self.identity.pack(msg, &resolve_local(to)?)?.to_string())
     }
 
     pub fn unpack(&self, packed: &str) -> Result<Message> {
-        let unpacked = unpack(packed.as_bytes(), &LocalResolver, self)?;
+        let unpacked = self.identity.unpack(packed.as_bytes(), &LocalResolver)?;
         if !unpacked.metadata.authenticated {
             bail!("only authcrypt messages are accepted");
         }
@@ -152,7 +135,7 @@ impl WsSession {
 
     fn address(&self, msg: &Message) -> Message {
         let mut msg = msg.clone();
-        msg.from.get_or_insert_with(|| self.client.did.clone());
+        msg.from.get_or_insert_with(|| self.client.did().to_string());
         msg.to.get_or_insert_with(|| vec![self.inviter.did.clone()]);
         msg
     }
