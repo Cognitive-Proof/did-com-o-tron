@@ -403,6 +403,9 @@ the requester logs the report.
 `…revocation-unavailable`, `…revocation-failed`,
 `…out-of-scope`, `…payload-mismatch`, `…assertion-mismatch`, `…unsupported-mode`, `…too-large`, `…timeout`.
 
+`e.p.me.cawg-signoff.signing-failed`: the requester couldn't finish signing for a reason of its own, not because
+of anything the wallet sent. Nothing was signed off.
+
 ## Proposed `cawg.delegation` assertion
 
 Schemas: [cawg-delegation-assertion.schema.json](../../schemas/cawg-delegation-assertion.schema.json)
