@@ -24,7 +24,9 @@ repositories; Open Wallet Tauri's is tagged `v0.1.0`. Phase 4 is on Open Wallet 
     status of JSON-LD credentials, and doesn't check that of a `vc+jwt`. Our own code covers those in the tests.
   - Credo takes no `vc+jwt` over OpenID4VCI, so those are issued directly, and Credo verified one.
   - Over OpenID4VCI it also issues in batches, defers, refreshes tokens for wallets that wait, and encrypts, all tested with
-    Credo. Our own wallet does none of these yet.
+    Credo. Our own wallet does them too, tested with
+    our issuer and Credo's: it asks for up to 10 copies of a credential and shows each verifier another, waits for deferred
+    credentials (also when it was closed in between), and encrypts whenever the issuer can. Nothing renews credentials.
   - Not built: Google Cloud KMS, and publishing status lists to Cloud Storage. `KeyManager` and `ListPublisher` are the
     places for them; only local keys, and lists served by the service itself, exist.
   - `KeyManager` is in `owt-issuer` and only signs, unlike in 3.3: nothing else needs it yet.
