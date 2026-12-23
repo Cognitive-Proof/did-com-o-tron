@@ -22,7 +22,6 @@ use std::{
 
 use axum::{
     extract::{
-        ws::{Message as WsMessage, WebSocket, WebSocketUpgrade},
         DefaultBodyLimit, Multipart, Path, State,
     },
     http::{header, StatusCode},
@@ -33,12 +32,11 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use didcomm_agent::{envelope::MEDIA_TYPE_ENCRYPTED, Agent, ConnectionInfo, KeyPair, Transport};
+use didcomm_agent::{Agent, ConnectionInfo, KeyPair};
 use futures_util::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use signer::{wallet::StubWallet, Engine, IdentityRequest, Inspection, Pki};
-use tokio::sync::mpsc;
 use tokio_stream::wrappers::BroadcastStream;
 use tower_http::{
     services::{ServeDir, ServeFile},
@@ -176,7 +174,7 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
         }
     };
     let service_key = service_keys.ed25519.clone();
-    let agent = Agent::new(&config.public_origin, service_keys);
+    let agent = Agent::new(&config.public_origin, service_keys)?;
     let agent_keys = match (pki.get("agent.key"), pki.get("agent.chain.pem")) {
         (Ok(key_pem), Ok(chain_pem)) => {
             use ed25519_dalek::pkcs8::DecodePrivateKey as _;
@@ -226,7 +224,7 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
                 expired
             };
             for id in expired {
-                agent.remove_session(&id.to_string());
+                agent.remove_session(&id.to_string()).await;
             }
             grant_requests.lock().unwrap().retain(|_, (created, _)| created.elapsed() < grants::GRANT_REQUEST_TTL);
         }
@@ -253,8 +251,8 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
         .route("/status/{list}", get(status_list))
         .route("/api/sessions/{id}/events", get(events))
         .route("/.well-known/did.json", get(did_json))
-        .route("/didcomm", post(didcomm_http))
-        .route("/didcomm/ws", get(didcomm_ws))
+        // Inbound DIDComm v2, over HTTP and at `/didcomm/ws` over a WebSocket.
+        .nest_service("/didcomm", state.agent.router())
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES + 64 * 1024))
         .fallback_service(ServeDir::new(&config.web_dist).fallback(ServeFile::new(index)))
         .layer(TraceLayer::new_for_http())
@@ -439,7 +437,7 @@ async fn create_invitation(State(state): State<AppState>, Path(id): Path<Uuid>) 
     if !state.sessions.lock().unwrap().contains_key(&id) {
         return Err(ApiError::not_found());
     }
-    Ok(Json(new_invitation(&state, id)?))
+    Ok(Json(new_invitation(&state, id).await?))
 }
 
 /// `POST /api/sessions/{id}/signoff` — flow 1 over DIDComm: a new
@@ -494,20 +492,19 @@ async fn request_signoff(
         s.consent = issued.as_ref().map(consent::ConsentView::new);
         s.delegation = None;
     }
-    let view = new_invitation(&state, id)?;
+    let view = new_invitation(&state, id).await?;
     signoff::spawn(state.clone(), id, view.our_did.clone(), options, issued);
     Ok(Json(view))
 }
 
-fn new_invitation(state: &AppState, id: Uuid) -> anyhow::Result<InvitationView> {
-    invitation_for(state, &id.to_string(), didcomm_agent::agent::GOAL_SIGNOFF, "Sign off on an image with did-com-o-tron")
+async fn new_invitation(state: &AppState, id: Uuid) -> anyhow::Result<InvitationView> {
+    invitation_for(state, &id.to_string(), didcomm_agent::agent::GOAL_SIGNOFF, "Sign off on an image with did-com-o-tron").await
 }
 
 /// An invitation (and QR code) for an agent session key.
-fn invitation_for(state: &AppState, session: &str, goal_code: &str, goal: &str) -> anyhow::Result<InvitationView> {
-    let session = session.to_string();
-    let (invitation, url) = state.agent.create_invitation_for(&session, goal_code, goal);
-    let qr = qrcode::QrCode::with_error_correction_level(url.as_bytes(), qrcode::EcLevel::L)
+async fn invitation_for(state: &AppState, session: &str, goal_code: &str, goal: &str) -> anyhow::Result<InvitationView> {
+    let invitation = state.agent.create_invitation(session, goal_code, goal).await?;
+    let qr = qrcode::QrCode::with_error_correction_level(invitation.url.as_bytes(), qrcode::EcLevel::L)
         .map_err(|e| anyhow::anyhow!("QR code: {e}"))?
         .render::<qrcode::render::svg::Color>()
         .min_dimensions(280, 280)
@@ -515,10 +512,10 @@ fn invitation_for(state: &AppState, session: &str, goal_code: &str, goal: &str) 
         .build();
     Ok(InvitationView {
         invitation_id: invitation.id,
-        invitation_url: url,
-        our_did: invitation.from,
+        invitation_url: invitation.url,
+        our_did: invitation.did,
         qr_svg: qr,
-        connection: state.agent.connection(&session),
+        connection: state.agent.connection(session),
     })
 }
 
@@ -552,7 +549,7 @@ async fn events(State(state): State<AppState>, Path(id): Path<Uuid>) -> Result<S
 async fn create_grant(State(state): State<AppState>, Json(form): Json<grants::GrantForm>) -> Result<Json<serde_json::Value>, ApiError> {
     let delegation = grants::plan(&state.grants, &form).map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
     let request = Uuid::new_v4();
-    let view = invitation_for(&state, &grants::session_key(request), didcomm_agent::agent::GOAL_DELEGATE, "Let did-com-o-tron sign images for you")?;
+    let view = invitation_for(&state, &grants::session_key(request), didcomm_agent::agent::GOAL_DELEGATE, "Let did-com-o-tron sign images for you").await?;
     grants::spawn_exchange(state.clone(), request, view.our_did.clone(), delegation.clone());
     Ok(Json(json!({ "request_id": request, "invitation": view, "delegation": delegation })))
 }
@@ -810,51 +807,6 @@ async fn status_list(State(state): State<AppState>, Path(list): Path<String>) ->
 /// `GET /.well-known/did.json` — did-com-o-tron's did:web document.
 async fn did_json(State(state): State<AppState>) -> Json<serde_json::Value> {
     Json(state.agent.web_did().did_json())
-}
-
-/// `POST /didcomm` — inbound DIDComm v2 (authcrypt). A reply comes back in
-/// the response body when the message asks for `return_route: all`.
-async fn didcomm_http(State(state): State<AppState>, body: String) -> Response {
-    match state.agent.receive(&body, Transport::Http).await {
-        Ok(Some(reply)) => ([(header::CONTENT_TYPE, MEDIA_TYPE_ENCRYPTED)], reply).into_response(),
-        Ok(None) => StatusCode::ACCEPTED.into_response(),
-        Err(e) => {
-            tracing::warn!("DIDComm message refused: {e:#}");
-            ApiError::bad_request(format!("DIDComm message refused: {e:#}")).into_response()
-        }
-    }
-}
-
-/// `GET /didcomm/ws` — DIDComm v2 over a WebSocket. Replies, and messages
-/// did-com-o-tron sends on its own, go back on the socket.
-async fn didcomm_ws(State(state): State<AppState>, ws: WebSocketUpgrade) -> Response {
-    let agent = state.agent.clone();
-    ws.max_message_size(1 << 20).on_upgrade(move |socket| ws_session(agent, socket))
-}
-
-async fn ws_session(agent: Arc<Agent>, socket: WebSocket) {
-    use futures_util::SinkExt;
-    let (mut sink, mut stream) = socket.split();
-    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
-    let writer = tokio::spawn(async move {
-        while let Some(packed) = rx.recv().await {
-            if sink.send(WsMessage::Text(packed.into())).await.is_err() {
-                break;
-            }
-        }
-    });
-    while let Some(Ok(frame)) = stream.next().await {
-        let text = match frame {
-            WsMessage::Text(t) => t.to_string(),
-            WsMessage::Binary(b) => String::from_utf8_lossy(&b).into_owned(),
-            WsMessage::Close(_) => break,
-            _ => continue,
-        };
-        if let Err(e) = agent.receive(&text, Transport::WebSocket(tx.clone())).await {
-            tracing::warn!("DIDComm message refused on WebSocket: {e:#}");
-        }
-    }
-    writer.abort();
 }
 
 fn format_from_name(name: &str) -> Option<&'static str> {

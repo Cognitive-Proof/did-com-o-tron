@@ -48,7 +48,9 @@ result before accepting it.
 
 Consent uses consent-a-tron's library (`cawg-consent-test`) from a sibling checkout at
 `../consent-a-tron`, which must be present to build. The schemas and templates are copied into
-`schemas/` and `templates/`. Consent credentials from the guild templates can't be withdrawn yet
+`schemas/` and `templates/`. DIDComm v2 uses the `owt-agent` framework from a sibling checkout of
+[Open Wallet Tauri](https://github.com/Cognitive-Proof/didcomm-tauri-wallet) at
+`../Open_Wallet_Tauri` (branch `agent-framework`), which must be present too. Consent credentials from the guild templates can't be withdrawn yet
 (no consent status list).
 
 **Milestone 6** adds flow 2: the person delegates to did-com-o-tron, which then signs many images
@@ -227,8 +229,9 @@ Identity-signed assets are not time-stamped yet, even when `TSA_URL` is set.
 
 ```
 server/crates/signer   C2PA pipeline (inspect, sign as edit, wallet-signed CAWG identity, X.509 checks)
-server/crates/didcomm_agent  did:peer:2, did:web, did:key, OOB 2.0, pack/unpack (+ signed), connections,
-                       trust ping, CAWG Sign-off messages and the wallet side; test-agent binary
+server/crates/didcomm_agent  sign-off sessions on the owt-agent framework (envelopes, DIDs, OOB 2.0,
+                       connections, trust ping), CAWG Sign-off messages and proofs, the wallet side;
+                       test-agent binary
 server/crates/api      axum server: /api/sessions…, /signoff (flow 1 requester, consent), /api/grants…
                        and /sign-under-grant (flow 2), /api/verify, /status/{list}, /didcomm (+ /ws),
                        /.well-known/did.json, serves web/dist; verify.rs (one report: C2PA,

@@ -51,7 +51,7 @@ async fn main() -> Result<()> {
     let inviter = wallet.accept(url)?;
     println!("wallet DID:   {}", short(wallet.did()));
     println!("inviter DID:  {}", short(&inviter.did));
-    println!("goal:         {}", inviter.invitation.body["goal_code"].as_str().unwrap_or("?"));
+    println!("goal:         {}", inviter.invitation.goal_code.as_deref().unwrap_or("?"));
 
     if flag("--sign") {
         let dir = std::path::PathBuf::from(value("--pki").unwrap_or_else(|| "pki".into()));

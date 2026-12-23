@@ -1,37 +1,36 @@
-//! did-com-o-tron's side of DIDComm: invitations, connections, trust ping.
+//! Sign-off sessions over DIDComm.
 //!
-//! Each sign-off session gets a fresh pairwise did:peer:2 (the invitation's
-//! `from`). A wallet accepts by sending its first authcrypt message to that
-//! DID; that fixes the connection's other party. Replies go back on the
-//! same transport: the HTTP response when the message asks for
-//! `return_route: all`, or the wallet's WebSocket, which is also kept for
-//! messages did-com-o-tron sends on its own (e.g. `sign-request` later).
+//! Each session gets a fresh pairwise did:peer:2 (the invitation's `from`).
+//! A wallet accepts by sending its first authcrypt message to that DID; that
+//! fixes the connection's other party. Replies go back on the same
+//! transport: the HTTP response when the message asks for
+//! `return_route: all`, or the wallet's WebSocket, which also carries the
+//! messages did-com-o-tron sends on its own (e.g. `sign-request`).
+//!
+//! The framework (`owt_agent`) does all of that. This module keeps which
+//! session a connection belongs to, and hands the session's CAWG Sign-off
+//! messages to its exchange.
 
 use std::{
-    collections::HashMap,
-    sync::Mutex,
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    sync::{Arc, Mutex},
 };
 
-use anyhow::{anyhow, bail, Result};
-use didcomm::Message;
+use anyhow::{anyhow, Result};
+use async_trait::async_trait;
+use owt_agent::{
+    protocols::{problem_report, REPORT_PROBLEM_PROTOCOL},
+    AgentConfig, Channel, Hooks, Invitation, Outcome, PeerMethod, Protocol,
+};
+use owt_didcomm::did::web::{did_web_of, WebDid};
+use owt_didcomm::{Message, PublicKey};
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use tokio::sync::{broadcast, mpsc};
 
-use crate::{
-    envelope,
-    keys::KeyPair,
-    oob::{Invitation, INVITATION_TYPE},
-    peer, proof,
-    resolver::{Resolver, SecretStore},
-    signoff,
-    web::WebDid,
-};
+use crate::{keys::KeyPair, proof, signoff};
 
-pub const TRUST_PING: &str = "https://didcomm.org/trust-ping/2.0/ping";
-pub const TRUST_PING_RESPONSE: &str = "https://didcomm.org/trust-ping/2.0/ping-response";
-pub const PROBLEM_REPORT: &str = "https://didcomm.org/report-problem/2.0/problem-report";
+pub use owt_agent::protocols::{PROBLEM_REPORT, TRUST_PING, TRUST_PING_RESPONSE};
+pub use owt_didcomm::message::now_seconds as now;
 
 /// Goal code for sign-off invitations (protocol spec).
 pub const GOAL_SIGNOFF: &str = "cawg.signoff";
@@ -83,126 +82,227 @@ pub struct Inbound {
     pub signed_by: Option<String>,
 }
 
-/// How a packed message arrived, and so where a reply goes.
-pub enum Transport {
-    Http,
-    WebSocket(mpsc::UnboundedSender<String>),
+/// did-com-o-tron's did:web: its keys, published at
+/// `<origin>/.well-known/did.json`, with DIDComm endpoints on the origin.
+pub struct ServiceDid {
+    pub did: String,
+    pub keys: KeyPair,
+    document: Value,
 }
 
-struct Connection {
-    info: ConnectionInfo,
-    outbound: Option<mpsc::UnboundedSender<String>>,
-    created: Instant,
+impl ServiceDid {
+    /// The published `did.json`.
+    pub fn did_json(&self) -> Value {
+        self.document.clone()
+    }
+}
+
+struct Session {
+    name: String,
+    invitation_id: String,
+    our_did: String,
+    /// The framework's connection and the wallet's DID, once it connected.
+    connection: Option<(String, String)>,
     inbox: mpsc::UnboundedSender<Inbound>,
     /// Taken once by the session's handler ([`Agent::take_inbox`]).
     inbox_rx: Option<mpsc::UnboundedReceiver<Inbound>>,
 }
 
-pub struct Agent {
-    origin: String,
-    web: WebDid,
-    resolver: Resolver,
-    secrets: SecretStore,
-    /// Keyed by our pairwise DID.
-    connections: Mutex<HashMap<String, Connection>>,
+/// The sessions with an invitation, one each, and who listens to them.
+struct Sessions {
+    list: Mutex<Vec<Session>>,
     events: broadcast::Sender<AgentEvent>,
+}
+
+impl Sessions {
+    fn emit(&self, session: &str, kind: EventKind) {
+        let _ = self.events.send(AgentEvent { session: session.to_string(), kind });
+    }
+
+    /// Reports something on a connection to its session's listeners.
+    fn emit_on(&self, connection_id: &str, kind: impl FnOnce(String) -> EventKind) {
+        let found = self.list.lock().unwrap().iter().find_map(|s| {
+            let (id, their_did) = s.connection.as_ref()?;
+            (id == connection_id).then(|| (s.name.clone(), their_did.clone()))
+        });
+        if let Some((session, their_did)) = found {
+            self.emit(&session, kind(their_did));
+        }
+    }
+}
+
+impl Hooks for Sessions {
+    fn event(&self, event: &owt_agent::AgentEvent) {
+        use owt_agent::AgentEvent as E;
+        match event {
+            E::ConnectionCreated { connection } | E::ConnectionUpdated { connection } => {
+                if let Some(session) = self.list.lock().unwrap().iter_mut().find(|s| s.our_did == connection.our_did) {
+                    session.connection = Some((connection.id.clone(), connection.their_did.clone()));
+                }
+                if matches!(event, E::ConnectionCreated { .. }) {
+                    self.emit_on(&connection.id, |their_did| EventKind::Connected { their_did });
+                }
+            }
+            E::TrustPingReceived { connection_id, .. } => self.emit_on(connection_id, |their_did| EventKind::TrustPing { their_did }),
+            E::Unhandled { connection_id: Some(id), message } => {
+                let message_type = message["type"].as_str().unwrap_or_default().to_string();
+                self.emit_on(id, |their_did| EventKind::Message { message_type, their_did });
+            }
+            _ => {}
+        }
+    }
+}
+
+/// CAWG Sign-off 1.0: messages go to the session's exchange, which runs in
+/// the API. So do problem reports, which may be about it.
+struct SignoffProtocol(Arc<Sessions>);
+
+#[async_trait]
+impl Protocol for SignoffProtocol {
+    fn protocols(&self) -> &[&str] {
+        &[signoff::PIURI, REPORT_PROBLEM_PROTOCOL]
+    }
+
+    fn disclosed(&self) -> &[&str] {
+        &[signoff::PIURI]
+    }
+
+    async fn handle(&self, _: &owt_agent::Agent, inbound: &owt_agent::Inbound) -> owt_agent::Result<Outcome> {
+        let (id, message) = (&inbound.connection_id, &inbound.message);
+        let reply = |code, comment: &str| Ok(Outcome::Reply(Box::new(problem_report(message, code, comment))));
+        let inbox = {
+            let sessions = self.0.list.lock().unwrap();
+            sessions.iter().find(|s| s.connection.as_ref().is_some_and(|(c, _)| c == id)).map(|s| s.inbox.clone())
+        };
+        let deliver = |signed_by| inbox.is_some_and(|inbox| inbox.send(Inbound { message: message.clone(), signed_by }).is_ok());
+        if message.type_ == PROBLEM_REPORT {
+            tracing::warn!("problem report from {:?}: {}", message.from, message.body);
+            deliver(None);
+            return Ok(Outcome::Done);
+        }
+        self.0.emit_on(id, |their_did| EventKind::Message { message_type: message.type_.clone(), their_did });
+        // A `proof` attachment: a did:key signature over the message.
+        match proof::verify(message, message.from.as_deref().unwrap_or_default()) {
+            Err(e) => reply(signoff::problem::KEY_BINDING, &format!("proof: {e:#}")),
+            Ok(signed_by) => match deliver(signed_by) {
+                true => Ok(Outcome::Done),
+                false => reply("e.p.msg.cawg-signoff.no-exchange", "no sign-off exchange is waiting on this connection"),
+            },
+        }
+    }
+}
+
+pub struct Agent {
+    didcomm: owt_agent::Agent,
+    service: ServiceDid,
+    sessions: Arc<Sessions>,
 }
 
 impl Agent {
     /// `origin`: the public origin, e.g. `https://did-tron.cognitive-proof.com`.
     /// `service_keys`: the did:web keys.
-    pub fn new(origin: &str, service_keys: KeyPair) -> Self {
-        let origin = origin.trim_end_matches('/').to_string();
-        let endpoints = endpoints_for(&origin);
-        let web = WebDid::new(&origin, service_keys, endpoints);
-        let resolver = Resolver::default();
-        let secrets = SecretStore::default();
-        resolver.register(web.doc());
-        secrets.insert(web.keys.secrets(&web.x25519_kid(), &web.ed25519_kid()));
-        let (events, _) = broadcast::channel(256);
-        Self { origin, web, resolver, secrets, connections: Mutex::default(), events }
+    pub fn new(origin: &str, service_keys: KeyPair) -> Result<Self> {
+        let origin = origin.trim_end_matches('/');
+        let sessions = Arc::new(Sessions { list: Mutex::default(), events: broadcast::channel(256).0 });
+        let config = AgentConfig {
+            hooks: sessions.clone(),
+            // For wallets that don't resolve did:peer:4
+            peer_method: PeerMethod::Peer2,
+            invitation_base_url: format!("{origin}/oob"),
+            ..AgentConfig::service(&format!("{origin}/didcomm"))
+        };
+        let web = WebDid {
+            did: did_web_of(origin),
+            authentication: PublicKey::Ed25519(service_keys.ed25519.verifying_key().to_bytes()),
+            key_agreement: service_keys.x25519.public(),
+            endpoints: config.endpoint.iter().chain(&config.websocket_endpoint).cloned().collect(),
+        };
+        let didcomm = owt_agent::Agent::new(config)?;
+        didcomm.register(Arc::new(SignoffProtocol(sessions.clone())));
+        Ok(Self { didcomm, service: ServiceDid { document: web.document(), did: web.did, keys: service_keys }, sessions })
     }
 
-    pub fn web_did(&self) -> &WebDid {
-        &self.web
+    pub fn web_did(&self) -> &ServiceDid {
+        &self.service
+    }
+
+    /// The endpoints wallets send to, for `<origin>/didcomm`.
+    pub fn router(&self) -> axum::Router {
+        self.didcomm.router()
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<AgentEvent> {
-        self.events.subscribe()
+        self.sessions.events.subscribe()
     }
 
-    /// Creates an OOB 2.0 invitation for `session` from a fresh did:peer:2.
-    /// Returns the invitation and its URL (`<origin>/oob?_oob=…`).
-    pub fn create_invitation(&self, session: &str) -> (Invitation, String) {
-        self.create_invitation_for(session, GOAL_SIGNOFF, "Sign off on an image with did-com-o-tron")
-    }
-
-    /// As [`Agent::create_invitation`], with the invitation's `goal_code`
-    /// and human-readable `goal`.
-    pub fn create_invitation_for(&self, session: &str, goal_code: &str, goal: &str) -> (Invitation, String) {
-        let keys = KeyPair::generate();
-        let our_did = peer::create(&keys, &endpoints_for(&self.origin));
-        let (x_kid, ed_kid) = peer::kids(&our_did);
-        self.secrets.insert(keys.secrets(&x_kid, &ed_kid));
-
-        let invitation = Invitation {
-            type_: INVITATION_TYPE.into(),
-            id: uuid::Uuid::new_v4().to_string(),
-            from: our_did.clone(),
-            body: json!({
-                "goal_code": goal_code,
-                "goal": goal,
-                "accept": ["didcomm/v2"],
-            }),
-        };
-        let url = invitation.to_url(&format!("{}/oob", self.origin));
-
-        let mut connections = self.connections.lock().unwrap();
-        // One live invitation per session: drop any earlier one.
-        let stale: Vec<String> = connections.iter().filter(|(_, c)| c.info.session == session).map(|(d, _)| d.clone()).collect();
-        for did in stale {
-            connections.remove(&did);
-            self.secrets.remove_did(&did);
-        }
+    /// Creates an OOB 2.0 invitation for `session` from a fresh did:peer:2,
+    /// with the invitation's `goal_code` and human-readable `goal`. It
+    /// replaces any earlier invitation or connection of the session.
+    pub async fn create_invitation(&self, session: &str, goal_code: &str, goal: &str) -> Result<Invitation> {
+        let invitation = self.didcomm.create_invitation(Some(goal), Some(goal_code), false).await?;
         let (inbox, inbox_rx) = mpsc::unbounded_channel();
-        connections.insert(
-            our_did.clone(),
-            Connection {
-                inbox,
-                inbox_rx: Some(inbox_rx),
-                info: ConnectionInfo {
-                    session: session.to_string(),
-                    invitation_id: invitation.id.clone(),
-                    our_did,
-                    their_did: None,
-                    state: ConnectionState::Invited,
-                    websocket: false,
-                },
-                outbound: None,
-                created: Instant::now(),
-            },
-        );
-        (invitation, url)
+        let new = Session {
+            name: session.to_string(),
+            invitation_id: invitation.id.clone(),
+            our_did: invitation.did.clone(),
+            connection: None,
+            inbox,
+            inbox_rx: Some(inbox_rx),
+        };
+        self.replace(session, Some(new)).await;
+        Ok(invitation)
+    }
+
+    /// Forgets a session's connection and keys.
+    pub async fn remove_session(&self, session: &str) {
+        self.replace(session, None).await;
+    }
+
+    async fn replace(&self, session: &str, new: Option<Session>) {
+        let old: Vec<Session> = {
+            let mut list = self.sessions.list.lock().unwrap();
+            let (old, mut kept): (Vec<_>, Vec<_>) = std::mem::take(&mut *list).into_iter().partition(|s| s.name == session);
+            kept.extend(new);
+            *list = kept;
+            old
+        };
+        for old in old {
+            if let Err(e) = self.forget(&old).await {
+                tracing::warn!(session, "could not forget a connection: {e:#}");
+            }
+        }
+    }
+
+    async fn forget(&self, session: &Session) -> Result<()> {
+        // First the invitation: from then on nobody can connect
+        self.didcomm.delete_invitation(&session.invitation_id).await?;
+        for connection in self.didcomm.connections().await?.iter().filter(|c| c.is_ours(&session.our_did)) {
+            self.didcomm.delete_connection(&connection.id).await?;
+        }
+        Ok(self.didcomm.delete_did(&session.our_did).await?)
+    }
+
+    fn info(&self, which: impl Fn(&Session) -> bool) -> Option<ConnectionInfo> {
+        let list = self.sessions.list.lock().unwrap();
+        let session = list.iter().find(|s| which(s))?;
+        Some(ConnectionInfo {
+            session: session.name.clone(),
+            invitation_id: session.invitation_id.clone(),
+            our_did: session.our_did.clone(),
+            their_did: session.connection.as_ref().map(|(_, their_did)| their_did.clone()),
+            state: if session.connection.is_some() { ConnectionState::Connected } else { ConnectionState::Invited },
+            websocket: session.connection.as_ref().is_some_and(|(id, _)| self.didcomm.has_peer_socket(id)),
+        })
     }
 
     /// The session's current connection, if an invitation exists.
     pub fn connection(&self, session: &str) -> Option<ConnectionInfo> {
-        let connections = self.connections.lock().unwrap();
-        connections.values().filter(|c| c.info.session == session).max_by_key(|c| c.created).map(|c| {
-            let mut info = c.info.clone();
-            info.websocket = c.outbound.as_ref().is_some_and(|tx| !tx.is_closed());
-            info
-        })
+        self.info(|s| s.name == session)
     }
 
     /// The connection whose pairwise DID (ours) is `our_did`.
     pub fn connection_by_did(&self, our_did: &str) -> Option<ConnectionInfo> {
-        let connections = self.connections.lock().unwrap();
-        connections.get(our_did).map(|c| {
-            let mut info = c.info.clone();
-            info.websocket = c.outbound.as_ref().is_some_and(|tx| !tx.is_closed());
-            info
-        })
+        self.info(|s| s.our_did == our_did)
     }
 
     /// The receiving end for protocol messages on the connection `our_did`
@@ -210,166 +310,32 @@ impl Agent {
     /// gets it. It closes when the connection is dropped (new invitation or
     /// session expiry).
     pub fn take_inbox(&self, our_did: &str) -> Option<mpsc::UnboundedReceiver<Inbound>> {
-        self.connections.lock().unwrap().get_mut(our_did)?.inbox_rx.take()
+        self.sessions.list.lock().unwrap().iter_mut().find(|s| s.our_did == our_did)?.inbox_rx.take()
     }
 
     /// Reports sign-off progress to the session's listeners (SSE).
     pub fn notify(&self, session: &str, status: &str, detail: Option<String>) {
-        self.emit(session, EventKind::Signoff { status: status.to_string(), detail });
-    }
-
-    /// Forgets a session's connections and keys.
-    pub fn remove_session(&self, session: &str) {
-        let mut connections = self.connections.lock().unwrap();
-        let dids: Vec<String> = connections.iter().filter(|(_, c)| c.info.session == session).map(|(d, _)| d.clone()).collect();
-        for did in dids {
-            connections.remove(&did);
-            self.secrets.remove_did(&did);
-        }
+        self.sessions.emit(session, EventKind::Signoff { status: status.to_string(), detail });
     }
 
     /// Handles one inbound packed message. Returns a packed reply when it
     /// should go back in the HTTP response (`return_route: all`); replies on
     /// a WebSocket are sent on the socket.
-    pub async fn receive(&self, packed: &str, transport: Transport) -> Result<Option<String>> {
-        let received = envelope::unpack(packed, &self.resolver, &self.secrets).await?;
-        let (msg, from, our_did) = (received.message, received.from, received.to);
-        // A `proof` attachment: a did:key signature over the message.
-        let proof = proof::verify(&msg, &from);
-
-        let (session, inbox) = {
-            let mut connections = self.connections.lock().unwrap();
-            let conn = connections.get_mut(&our_did).ok_or_else(|| anyhow!("no connection for {our_did}"))?;
-            match &conn.info.their_did {
-                None => {
-                    conn.info.their_did = Some(from.clone());
-                    conn.info.state = ConnectionState::Connected;
-                    self.emit(&conn.info.session, EventKind::Connected { their_did: from.clone() });
-                }
-                Some(their) if *their != from => bail!("message from {from}, but this connection belongs to {their}"),
-                Some(_) => {}
-            }
-            if let Transport::WebSocket(tx) = &transport {
-                conn.outbound = Some(tx.clone());
-            }
-            (conn.info.session.clone(), conn.inbox.clone())
-        };
-
-        let reply = match msg.type_.as_str() {
-            TRUST_PING => {
-                self.emit(&session, EventKind::TrustPing { their_did: from.clone() });
-                (msg.body.get("response_requested") != Some(&Value::Bool(false)))
-                    .then(|| Message::build(new_id(), TRUST_PING_RESPONSE.into(), json!({})).thid(msg.id.clone()))
-            }
-            TRUST_PING_RESPONSE => None,
-            PROBLEM_REPORT => {
-                tracing::warn!(session, "problem report from {from}: {}", msg.body);
-                let _ = inbox.send(Inbound { message: msg.clone(), signed_by: None });
-                None
-            }
-            t if signoff::is_signoff(t) => {
-                self.emit(&session, EventKind::Message { message_type: t.to_string(), their_did: from.clone() });
-                match proof {
-                    Err(e) => Some(problem_report(&msg, signoff::problem::KEY_BINDING, &format!("proof: {e:#}"))),
-                    Ok(signed_by) => {
-                        if inbox.send(Inbound { message: msg.clone(), signed_by }).is_err() {
-                            Some(problem_report(&msg, "e.p.msg.cawg-signoff.no-exchange", "no sign-off exchange is waiting on this connection"))
-                        } else {
-                            None
-                        }
-                    }
-                }
-            }
-            other => {
-                self.emit(&session, EventKind::Message { message_type: other.to_string(), their_did: from.clone() });
-                Some(problem_report(&msg, "e.p.msg.unsupported", &format!("message type {other} is not supported")))
-            }
-        };
-        let Some(reply) = reply else { return Ok(None) };
-        let reply = reply.from(our_did.clone()).to(from.clone()).created_time(now()).finalize();
-        let packed = envelope::pack(&reply, &from, &our_did, &self.resolver, &self.secrets).await?;
-
-        match transport {
-            Transport::WebSocket(tx) => {
-                tx.send(packed).map_err(|_| anyhow!("WebSocket closed"))?;
-                Ok(None)
-            }
-            Transport::Http if return_route_all(&msg) => Ok(Some(packed)),
-            Transport::Http => {
-                // No return route: use the wallet's socket if it holds one.
-                if !self.push(&our_did, packed) {
-                    tracing::warn!(session, "reply to {from} dropped: no return route or WebSocket");
-                }
-                Ok(None)
-            }
-        }
-    }
-
-    /// Sends a message to the session's wallet over its WebSocket.
-    pub async fn send(&self, session: &str, type_: &str, body: Value, thid: Option<&str>) -> Result<()> {
-        let info = self.connection(session).ok_or_else(|| anyhow!("no connection for session"))?;
-        let their = info.their_did.ok_or_else(|| anyhow!("the wallet has not connected yet"))?;
-        let mut builder = Message::build(new_id(), type_.into(), body).from(info.our_did.clone()).to(their.clone()).created_time(now());
-        if let Some(thid) = thid {
-            builder = builder.thid(thid.into());
-        }
-        let packed = envelope::pack(&builder.finalize(), &their, &info.our_did, &self.resolver, &self.secrets).await?;
-        if !self.push(&info.our_did, packed) {
-            bail!("the wallet has no open WebSocket");
-        }
-        Ok(())
+    pub async fn receive(&self, packed: &str, channel: Channel) -> Result<Option<String>> {
+        Ok(self.didcomm.receive_on(packed.as_bytes(), channel).await?)
     }
 
     /// Sends `msg` on the connection `our_did` over the wallet's WebSocket,
-    /// filling in `from`, `to` and `created_time`. Returns the message id.
-    pub async fn send_on(&self, our_did: &str, mut msg: Message) -> Result<String> {
-        let info = self.connection_by_did(our_did).ok_or_else(|| anyhow!("the connection is gone"))?;
-        let their = info.their_did.ok_or_else(|| anyhow!("the wallet has not connected yet"))?;
-        msg.from = Some(our_did.to_string());
-        msg.to = Some(vec![their.clone()]);
-        msg.created_time = Some(now());
-        let packed = envelope::pack(&msg, &their, our_did, &self.resolver, &self.secrets).await?;
-        if !self.push(our_did, packed) {
-            bail!("the wallet has no open WebSocket");
-        }
-        Ok(msg.id)
+    /// filling in `from` and `to`. Returns the message id.
+    pub async fn send_on(&self, our_did: &str, msg: Message) -> Result<String> {
+        let connection = {
+            let list = self.sessions.list.lock().unwrap();
+            let session = list.iter().find(|s| s.our_did == our_did).ok_or_else(|| anyhow!("the connection is gone"))?;
+            session.connection.clone()
+        };
+        let (id, _) = connection.ok_or_else(|| anyhow!("the wallet has not connected yet"))?;
+        let message_id = msg.id.clone();
+        self.didcomm.send(&id, msg).await?;
+        Ok(message_id)
     }
-
-    fn push(&self, our_did: &str, packed: String) -> bool {
-        let connections = self.connections.lock().unwrap();
-        connections.get(our_did).and_then(|c| c.outbound.as_ref()).is_some_and(|tx| tx.send(packed).is_ok())
-    }
-
-    fn emit(&self, session: &str, kind: EventKind) {
-        let _ = self.events.send(AgentEvent { session: session.to_string(), kind });
-    }
-}
-
-/// HTTP and WebSocket endpoints on `origin`.
-pub fn endpoints_for(origin: &str) -> Vec<String> {
-    let ws = if let Some(rest) = origin.strip_prefix("https://") {
-        format!("wss://{rest}/didcomm/ws")
-    } else if let Some(rest) = origin.strip_prefix("http://") {
-        format!("ws://{rest}/didcomm/ws")
-    } else {
-        format!("{origin}/didcomm/ws")
-    };
-    vec![format!("{origin}/didcomm"), ws]
-}
-
-fn return_route_all(msg: &Message) -> bool {
-    msg.extra_headers.get("return_route").and_then(Value::as_str) == Some("all")
-}
-
-fn problem_report(msg: &Message, code: &str, comment: &str) -> didcomm::MessageBuilder {
-    Message::build(new_id(), PROBLEM_REPORT.into(), json!({ "code": code, "comment": comment }))
-        .pthid(msg.thid.clone().unwrap_or_else(|| msg.id.clone()))
-}
-
-pub fn new_id() -> String {
-    uuid::Uuid::new_v4().to_string()
-}
-
-pub fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or_default()
 }

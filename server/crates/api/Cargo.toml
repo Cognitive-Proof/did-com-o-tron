@@ -27,7 +27,6 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 base64 = "0.22"
 ed25519-dalek = { version = "2", features = ["pkcs8", "pem", "rand_core"] }
 cawg-consent-test.workspace = true
-didcomm = { version = "0.4.1", features = ["uniffi"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 sha2 = "0.10"
