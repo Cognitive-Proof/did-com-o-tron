@@ -13,7 +13,7 @@ Tauri's is pushed and tagged `v0.1.0`.
   on `owt-agent`; the mediator uses only `owt-didcomm` and keeps its MongoDB store and its DID. `src/` got 1,137 lines
   shorter in the CA and 789 in the mediator. `owt-didcomm` gained `Identity` (a DID with its keys, for a party that
   needs no agent) and `route_to`; `owt-agent` gained `end_invitation`. The projects depend on
-  Open Wallet Tauri's tag `v0.1.0`. Its repository is private, so only those with access to it can build them.
+  Open Wallet Tauri's tag `v0.1.0`.
 
 ## Purpose
 

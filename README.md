@@ -49,8 +49,7 @@ result before accepting it.
 Consent uses consent-a-tron's library (`cawg-consent-test`) from a sibling checkout at
 `../consent-a-tron`, which must be present to build. The schemas and templates are copied into
 `schemas/` and `templates/`. DIDComm v2 uses the `owt-agent` framework, which Cargo fetches from
-[Open Wallet Tauri](https://github.com/Cognitive-Proof/didcomm-tauri-wallet). That repository is private, so git
-must be signed in to a GitHub account that can read it. Consent credentials from the guild templates can't be withdrawn yet
+[Open Wallet Tauri](https://github.com/Cognitive-Proof/didcomm-tauri-wallet). Consent credentials from the guild templates can't be withdrawn yet
 (no consent status list).
 
 **Milestone 6** adds flow 2: the person delegates to did-com-o-tron, which then signs many images
