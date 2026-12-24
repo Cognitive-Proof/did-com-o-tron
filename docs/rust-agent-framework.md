@@ -1,7 +1,8 @@
 # Rust agent framework: plan
 
-Status: **Phases 0 to 4 done**, December 2026. Phases 0 to 3 are on branches named `agent-framework` in the four
-repositories; Open Wallet Tauri's is tagged `v0.1.0`. Phase 4 is on Open Wallet Tauri's branch `verifier`.
+Status: **Phases 0 to 5 done**, December 2026, but for what is listed under Phase 5. Phases 0 to 3 are on branches named `agent-framework` in the four
+repositories; Open Wallet Tauri's is tagged `v0.1.0`. Phase 4 is on Open Wallet Tauri's branch
+`verifier`, and Phase 5 on its branch `issuer`.
 
 - Phase 0: CI passes on GitHub.
 - Phase 1: `KeyManager` (3.3) was not built. Nothing needs it before the issuer (Phase 5); DIDComm keys stay in the
@@ -17,6 +18,19 @@ repositories; Open Wallet Tauri's is tagged `v0.1.0`. Phase 4 is on Open Wallet 
 - Phase 4: `owt-verifier`. Credo and our own wallet present to it over DIDComm (SD-JWT VC, JSON-LD) and OpenID4VP
   (SD-JWT VC, mdoc). Trust is a configured list of issuers (DIDs and certificates); it does not ask trust registries,
   and no service uses it yet.
+- Phase 5: `owt-issuer`, with ES256 and EdDSA. Credo and our own wallet accept, and Credo verifies, SD-JWT VCs and
+  JSON-LD credentials over DIDComm, and those and mdocs over OpenID4VCI (with a transaction code, and after signing in).
+  - Credo refuses SD-JWT VCs and mdocs once they are revoked. It can't do so for the others: it has no support for the
+    status of JSON-LD credentials, and doesn't check that of a `vc+jwt`. Our own code covers those in the tests.
+  - Credo takes no `vc+jwt` over OpenID4VCI, so those are issued directly, and Credo verified one.
+  - Over OpenID4VCI it also issues in batches, defers, refreshes tokens for wallets that wait, and encrypts, all tested with
+    Credo. Our own wallet does them too, tested with
+    our issuer and Credo's: it asks for up to 10 copies of a credential and shows each verifier another, waits for deferred
+    credentials (also when it was closed in between), and encrypts whenever the issuer can. Nothing renews credentials.
+  - Not built: Google Cloud KMS, and publishing status lists to Cloud Storage. `KeyManager` and `ListPublisher` are the
+    places for them; only local keys, and lists served by the service itself, exist.
+  - `KeyManager` is in `owt-issuer` and only signs, unlike in 3.3: nothing else needs it yet.
+  - No service uses it yet. Whether the issuer service will be in Rust (section 7, question 3) is still open.
 
 ## Purpose
 
