@@ -11,7 +11,10 @@ signed through a DIDComm v2 wallet. The wallet can be:
 
 - the person, signing an asset (**`direct`**, flow 1);
 - the person, granting an agent a scoped right to sign for them (**`delegate`**, flows 2 and 3);
-- an agent, signing an asset under that grant (**`delegated`**, flow 3).
+- an agent, signing an asset under that grant (**`delegated`**, flow 3);
+- the person, showing who they are (**`identify`**), or signing consent credentials for a file that
+  is finished later (**`cosign`**). did-com-o-tron doesn't send these two; consent-a-tron's Consent
+  Registry does.
 
 In flow 2 the agent is the requester itself, so no per-asset exchange is needed, only `notice`.
 
@@ -40,6 +43,8 @@ flow. `delegate` and `delegated` adapt delegate's scoped delegation and delegate
 | `direct` | principal | `consent` → `sign-request` → `signature` → `ack` | Identity signed by the principal's cert; optional consent cosigned by the principal |
 | `delegate` | principal | `grant` → `ack` | A delegation VC (proof set: principal + agent) |
 | `delegated` | agent | `consent` → `sign-request` → `signature` → `ack` | Identity signed by the agent's cert; `cawg.delegation`; optional consent cosigned by the agent with the delegation as evidence |
+| `identify` | anyone | `consent` → `ack` | The requester knows the person's certificate or identity card, and that they hold its key |
+| `cosign` | the one who asks for consent, or one who gives it | `consent` → `ack` | Consent credentials with the wallet's proof added |
 
 Other messages: `notice` (requester → principal), `revoke` (grant, either party), `withdraw`
 (consent, wallet → issuer; the requester does not send it), `decline`, and Report Problem 2.0.
@@ -106,7 +111,7 @@ and verifies the signature with the `kid`'s key. A proof that doesn't hold is re
   "pthid": "<oob invitation id>",
   "expires_time": 1765300000,
   "body": {
-    "mode": "direct",                      // "direct" | "delegate" | "delegated"
+    "mode": "direct",                      // "direct" | "delegate" | "delegated" | "identify" | "cosign"
     "purpose": "Confirm you are the photographer of this image",
     "requester_did": "did:web:did-tron.cognitive-proof.com",
     "challenge": "b64url(32 random bytes)",
@@ -176,6 +181,32 @@ Rules:
   `cawg.registry` without it. The wallet shows what `content` says (for `cawg.registry`, each registry URL) in place of,
   or beside, the summary. See "Checked assertions" under `sign-request`.
 
+#### `identify` and `cosign`
+
+Both have a `purpose`, `requester_did`, `challenge` and `x509` as above. They MUST NOT have
+`assertions`, `role`, `consent` or `delegation`. `cosign` has an `asset`. `body` may also have:
+
+```jsonc
+"cards": [                                 // identity cards that may answer instead of a certificate
+  { "issuer": "did:web:citizens.utopia-world.dev",
+    "type": "https://citizens.utopia-world.dev/credentials/CitizenCard/v1" }
+],
+"signer_key": "did:key:z6Mk…"              // the key that must answer: the one that signed before
+```
+
+`signer_key` works in `direct` mode too. A wallet whose key is another refuses (`…untrusted-cert`).
+
+A `cosign` request attaches the credentials as `credential-0`, `credential-1`, … (`application/vc`).
+The wallet MUST refuse (`…consent-tampered`) unless each is a `CawgConsentCredential` issued by a
+`did:key`, `validFrom` isn't in the future, all have the same `assetBinding`, and all are at the same
+stage:
+
+- **no `proof`:** the wallet signs as the one who asks for the consent. Its key MUST be the `issuer`,
+  and it must be a certificate's key, since the same key signs the file later;
+- **one valid `proof`, by the `issuer`:** the wallet signs as the one who consents. The subject is an
+  `https` URL (the requester's opaque id for this person), the wallet's own `did:key`, or `mailto:`
+  its certificate's email.
+
 ### `consent` (*signed*; `direct`, `delegated`)
 `type: …/consent`
 
@@ -196,6 +227,21 @@ Rules:
   ]
 }
 ```
+
+For `identify` and `cosign` the body is the same, and the attachments are:
+
+| `id` | When |
+|---|---|
+| `x5c` | the wallet answers with a certificate |
+| `card` | `identify`, with an identity card: the card, bound to `signer_key`, showing the name only |
+| `credential-0`, … | `cosign`: the same credentials, each with one `eddsa-jcs-2022` proof by `signer_key` added |
+
+One who consents says who they are inside that proof, in `signerIdentity`:
+`{ "type": "x509", "x5c": [...] }` or `{ "type": "credential", "credential": { the card } }`. It is
+one of the proof's options, so the signature covers it. One who asks adds none: their certificate is
+in the file's identity assertion. The requester checks the key binding and the chain (or the card's
+proof) as below, that the credentials are otherwise unchanged, and answers with `ack`
+(`status: "signed"`, without an identity assertion).
 
 Requester checks:
 1. **Key binding:** the `proof` verifies and its `kid` is `signer_key`, and `signer_key` = the leaf
@@ -381,7 +427,7 @@ VC's `id`. The wallet MAY include a string `reason` in the body.
 credential `id` and the `delegation` attachment is the countersigned delegation VC. `consent_id` is
 set only on the `revoked` ack that answers a `withdraw`.
 
-For `signed`, the requester MUST attach the identity assertion the wallet's signature went into, as
+For `signed` in `direct` and `delegated` mode, the requester MUST attach the identity assertion the wallet's signature went into, as
 it reads it back from the signed asset, and name its label in `identity_label`:
 
 ```jsonc
