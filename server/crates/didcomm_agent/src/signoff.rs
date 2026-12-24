@@ -7,7 +7,7 @@
 
 use anyhow::{anyhow, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64URL, engine::general_purpose::STANDARD, Engine as _};
-use didcomm::{Attachment, AttachmentData, Message};
+use owt_didcomm::{Attachment, Message};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -332,36 +332,30 @@ pub fn from_b64url(s: &str) -> Result<Vec<u8>> {
 
 /// A base64 attachment (e.g. the thumbnail).
 pub fn base64_attachment(id: &str, media_type: &str, bytes: &[u8]) -> Attachment {
-    Attachment::base64(STANDARD.encode(bytes)).id(id.into()).media_type(media_type.into()).finalize()
+    Attachment::base64(id, bytes).media_type(media_type)
 }
 
 /// The `x5c` attachment: the certificate chain, base64 DER, leaf first.
 pub fn x5c_attachment(chain: &[Vec<u8>]) -> Attachment {
     let certs: Vec<String> = chain.iter().map(|c| STANDARD.encode(c)).collect();
-    Attachment::json(serde_json::json!(certs)).id(ATTACH_X5C.into()).media_type("application/pkix-cert".into()).finalize()
+    json_attachment(ATTACH_X5C, "application/pkix-cert", serde_json::json!(certs))
 }
 
 /// A JSON attachment (e.g. the consent credential).
 pub fn json_attachment(id: &str, media_type: &str, value: Value) -> Attachment {
-    Attachment::json(value).id(id.into()).media_type(media_type.into()).finalize()
+    Attachment::json(id, value).media_type(media_type)
 }
 
 /// The value of a JSON attachment.
 pub fn json_data(msg: &Message, id: &str) -> Option<Value> {
-    let a = attachment(msg, id)?;
-    let AttachmentData::Json { value } = &a.data else { return None };
-    Some(value.json.clone())
-}
-
-fn attachment<'a>(msg: &'a Message, id: &str) -> Option<&'a Attachment> {
-    msg.attachments.as_ref()?.iter().find(|a| a.id.as_deref() == Some(id))
+    msg.attachment(id)?.data.get("json").cloned()
 }
 
 /// The certificate chain from a message's `x5c` attachment.
 pub fn x5c(msg: &Message) -> Result<Vec<Vec<u8>>> {
-    let a = attachment(msg, ATTACH_X5C).ok_or_else(|| anyhow!("no x5c attachment"))?;
-    let AttachmentData::Json { value } = &a.data else { return Err(anyhow!("x5c attachment must be JSON")) };
-    let certs = value.json.as_array().ok_or_else(|| anyhow!("x5c must be an array"))?;
+    let a = msg.attachment(ATTACH_X5C).ok_or_else(|| anyhow!("no x5c attachment"))?;
+    let json = a.data.get("json").ok_or_else(|| anyhow!("x5c attachment must be JSON"))?;
+    let certs = json.as_array().ok_or_else(|| anyhow!("x5c must be an array"))?;
     if certs.is_empty() {
         return Err(anyhow!("x5c is empty"));
     }
@@ -373,14 +367,14 @@ pub fn x5c(msg: &Message) -> Result<Vec<Vec<u8>>> {
 
 /// The bytes of a base64 attachment, e.g. the thumbnail.
 pub fn base64_data(msg: &Message, id: &str) -> Option<(String, Vec<u8>)> {
-    let a = attachment(msg, id)?;
-    let AttachmentData::Base64 { value } = &a.data else { return None };
-    Some((a.media_type.clone().unwrap_or_default(), STANDARD.decode(&value.base64).ok()?))
+    let a = msg.attachment(id)?;
+    let bytes = STANDARD.decode(a.data.get("base64")?.as_str()?).ok()?;
+    Some((a.media_type.clone().unwrap_or_default(), bytes))
 }
 
 /// The thread a message belongs to (its `thid`, or its own id).
 pub fn thread_of(msg: &Message) -> &str {
-    msg.thid.as_deref().unwrap_or(&msg.id)
+    msg.thread_id()
 }
 
 /// `code` and `comment` of a problem report.

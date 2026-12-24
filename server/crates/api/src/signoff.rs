@@ -30,15 +30,14 @@ use std::{
 };
 
 use anyhow::{anyhow, bail, Context as _, Result};
-use didcomm::Message;
 use didcomm_agent::{
-    agent::{new_id, now, PROBLEM_REPORT},
+    agent::{now, PROBLEM_REPORT},
     keys,
     signoff::{
         self, problem, AckBody, AssertionSummary, AssetInfo, ConsentBody, DelegationRequest, RequestBody, Scope, SignRequestBody, SignatureBody,
         StatusEntry, X509Params,
     },
-    Agent, AgentEvent, Inbound,
+    Agent, AgentEvent, Inbound, Message,
 };
 use rand_core::RngCore as _;
 use serde::{Deserialize, Serialize};
@@ -233,10 +232,9 @@ impl Exchange {
             }),
         };
         let connection = agent.connection_by_did(&self.our_did).context("connection gone")?;
-        let mut request = Message::build(new_id(), signoff::REQUEST.into(), serde_json::to_value(&body)?)
+        let mut request = Message::new(signoff::REQUEST, serde_json::to_value(&body)?)
             .pthid(connection.invitation_id.clone())
-            .expires_time(now() + REQUEST_TTL.as_secs())
-            .finalize();
+            .expires_time(now() + REQUEST_TTL.as_secs());
         let mut attachments = Vec::new();
         if let Some(thumb) = &thumbnail {
             attachments.push(signoff::base64_attachment(signoff::ATTACH_THUMB, "image/jpeg", thumb));
@@ -406,10 +404,9 @@ impl Exchange {
             asset_sha256: Some(asset_sha256),
             identity_label: Some(identity_label),
         };
-        let ack = Message::build(new_id(), signoff::ACK.into(), serde_json::to_value(ack)?)
+        let ack = Message::new(signoff::ACK, serde_json::to_value(ack)?)
             .thid(request_id.clone())
-            .attachment(signoff::base64_attachment(signoff::ATTACH_IDENTITY, signoff::MEDIA_TYPE_CBOR, &identity_cbor))
-            .finalize();
+            .attach(signoff::base64_attachment(signoff::ATTACH_IDENTITY, signoff::MEDIA_TYPE_CBOR, &identity_cbor));
         if let Err(e) = agent.send_on(&self.our_did, ack).await {
             tracing::warn!(session = %self.session, "ack not delivered: {e:#}");
         }
@@ -521,7 +518,7 @@ pub(crate) async fn wait_for_websocket(agent: &Agent, our_did: &str, mut events:
 impl Exchange {
 
     async fn problem(&self, request_id: &str, code: &str, comment: &str) {
-        let msg = Message::build(new_id(), PROBLEM_REPORT.into(), json!({ "code": code, "comment": comment })).pthid(request_id.into()).finalize();
+        let msg = Message::new(PROBLEM_REPORT, json!({ "code": code, "comment": comment })).pthid(request_id);
         if let Err(e) = self.state.agent.send_on(&self.our_did, msg).await {
             tracing::debug!("problem report not delivered: {e:#}");
         }
@@ -571,10 +568,9 @@ impl Wallet for DidcommWallet {
         let mut inbox = self.inbox.lock().map_err(|_| anyhow!("wallet inbox poisoned"))?;
         self.handle.block_on(async {
             let body = SignRequestBody { alg: signoff::ALG_ED25519.into(), to_be_signed: signoff::b64url(to_be_signed) };
-            let msg = Message::build(new_id(), signoff::SIGN_REQUEST.into(), serde_json::to_value(body)?)
+            let msg = Message::new(signoff::SIGN_REQUEST, serde_json::to_value(body)?)
                 .thid(self.thid.clone())
-                .expires_time(now() + SIGN_TTL.as_secs())
-                .finalize();
+                .expires_time(now() + SIGN_TTL.as_secs());
             let sent_id = self.agent.send_on(&self.our_did, msg).await?;
             (self.on_sent)();
             let deadline = Instant::now() + SIGN_TTL;

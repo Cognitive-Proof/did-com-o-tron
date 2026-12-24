@@ -17,14 +17,14 @@
 //! that stays within the delegation, and signs.
 
 use anyhow::{anyhow, bail, Result};
-use didcomm::Message;
 use ed25519_dalek::{Signer as _, SigningKey};
+use owt_didcomm::Message;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use signer::sig_structure;
 
 use crate::{
-    agent::{new_id, now, PROBLEM_REPORT, TRUST_PING_RESPONSE},
+    agent::{now, PROBLEM_REPORT, TRUST_PING_RESPONSE},
     client::WsSession,
     keys,
     signoff::{self, problem, AckBody, ConsentBody, GrantBody, NoticeBody, RequestBody, RevokeBody, SignRequestBody, SignatureBody},
@@ -268,7 +268,7 @@ impl SignoffWallet {
     /// principal's key. Waits for did-com-o-tron's ack.
     pub async fn revoke(&self, session: &mut WsSession, grant_id: &str, reason: Option<&str>) -> Result<()> {
         let body = RevokeBody { grant_id: grant_id.into(), reason: reason.map(str::to_string) };
-        let msg = Message::build(new_id(), signoff::REVOKE.into(), serde_json::to_value(body)?).created_time(now()).finalize();
+        let msg = Message::new(signoff::REVOKE, serde_json::to_value(body)?);
         session.send_with_proof(&msg, &self.key).await?;
         loop {
             let reply = session.recv().await?;
@@ -451,5 +451,5 @@ fn check_delegation(body: &RequestBody) -> std::result::Result<(), (&'static str
 
 /// A reply in `to`'s thread. `from`/`to` are filled in by [`WsSession::send`].
 fn reply(to: &Message, type_: &str, body: serde_json::Value) -> Message {
-    Message::build(new_id(), type_.into(), body).thid(signoff::thread_of(to).to_string()).created_time(now()).finalize()
+    Message::new(type_, body).thid(signoff::thread_of(to))
 }

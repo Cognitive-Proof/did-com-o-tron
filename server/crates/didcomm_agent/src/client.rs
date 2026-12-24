@@ -3,35 +3,27 @@
 //! `return_route: all`) or a WebSocket.
 
 use anyhow::{anyhow, bail, Context as _, Result};
-use didcomm::Message;
 use ed25519_dalek::SigningKey;
 use futures_util::{SinkExt, StreamExt};
-use serde_json::{json, Value};
-use tokio_tungstenite::{tungstenite::Message as WsMessage, MaybeTlsStream, WebSocketStream};
-
-use crate::{
-    agent::{new_id, now, TRUST_PING},
-    envelope::{self, MEDIA_TYPE_ENCRYPTED},
-    keys::KeyPair,
-    oob::Invitation,
-    peer,
-    resolver::{Resolver, SecretStore},
+use owt_agent::{protocols::trust_ping, OutOfBandInvitation};
+use owt_didcomm::{
+    did::resolve_local, Identity, LocalResolver, Message, DIDCOMM_ENCRYPTED_MEDIA_TYPE,
 };
+use serde_json::Value;
+use tokio_tungstenite::{tungstenite::Message as WsMessage, MaybeTlsStream, WebSocketStream};
 
 /// A wallet identity: a did:peer:2 with no service endpoint (it only
 /// receives on return routes and its own WebSocket).
 #[derive(Clone)]
 pub struct WalletClient {
-    did: String,
-    resolver: Resolver,
-    secrets: SecretStore,
+    identity: Identity,
     http: reqwest::Client,
 }
 
 /// An accepted invitation.
 #[derive(Debug, Clone)]
 pub struct Inviter {
-    pub invitation: Invitation,
+    pub invitation: OutOfBandInvitation,
     pub did: String,
     pub http_endpoint: Option<String>,
     pub ws_endpoint: Option<String>,
@@ -45,54 +37,53 @@ impl Default for WalletClient {
 
 impl WalletClient {
     pub fn new() -> Self {
-        let keys = KeyPair::generate();
-        let did = peer::create(&keys, &[]);
-        let (x_kid, ed_kid) = peer::kids(&did);
-        let secrets = SecretStore::default();
-        secrets.insert(keys.secrets(&x_kid, &ed_kid));
-        Self { did, resolver: Resolver::default(), secrets, http: reqwest::Client::new() }
+        Self { identity: Identity::generate(&[]), http: reqwest::Client::new() }
     }
 
     pub fn did(&self) -> &str {
-        &self.did
+        self.identity.did()
     }
 
     /// Parses an invitation URL and resolves the inviter's endpoints.
     pub fn accept(&self, invitation_url: &str) -> Result<Inviter> {
-        let invitation = Invitation::from_url(invitation_url)?;
-        let doc = peer::resolve(&invitation.from).context("inviter DID")?;
-        let endpoints = peer::endpoints(&doc);
-        let http_endpoint = endpoints.iter().find(|e| e.starts_with("http")).cloned();
-        let ws_endpoint = endpoints.iter().find(|e| e.starts_with("ws")).cloned();
-        Ok(Inviter { did: invitation.from.clone(), invitation, http_endpoint, ws_endpoint })
+        let invitation = OutOfBandInvitation::parse(invitation_url)?;
+        let doc = resolve_local(&invitation.from).context("inviter DID")?;
+        let endpoint = |scheme: &str| doc.didcomm_v2_services().iter().map(|s| s.uri.clone()).find(|uri| uri.starts_with(scheme));
+        Ok(Inviter { did: invitation.from.clone(), http_endpoint: endpoint("http"), ws_endpoint: endpoint("ws"), invitation })
     }
 
     /// Builds a message from this wallet to the inviter. The first message
     /// of a connection carries the invitation id as `pthid`.
     pub fn message(&self, inviter: &Inviter, type_: &str, body: Value) -> Message {
-        Message::build(new_id(), type_.into(), body)
-            .from(self.did.clone())
-            .to(inviter.did.clone())
-            .pthid(inviter.invitation.id.clone())
-            .created_time(now())
-            .finalize()
+        self.address(Message::new(type_, body), inviter)
     }
 
-    pub async fn pack(&self, msg: &Message, to: &str) -> Result<String> {
-        envelope::pack(msg, to, &self.did, &self.resolver, &self.secrets).await
+    fn address(&self, message: Message, inviter: &Inviter) -> Message {
+        let mut message = message.pthid(inviter.invitation.id.clone());
+        message.from = Some(self.did().to_string());
+        message.to = Some(vec![inviter.did.clone()]);
+        message
     }
 
-    pub async fn unpack(&self, packed: &str) -> Result<Message> {
-        Ok(envelope::unpack(packed, &self.resolver, &self.secrets).await?.message)
+    pub fn pack(&self, msg: &Message, to: &str) -> Result<String> {
+        Ok(self.identity.pack(msg, &resolve_local(to)?)?.to_string())
+    }
+
+    pub fn unpack(&self, packed: &str) -> Result<Message> {
+        let unpacked = self.identity.unpack(packed.as_bytes(), &LocalResolver)?;
+        if !unpacked.metadata.authenticated {
+            bail!("only authcrypt messages are accepted");
+        }
+        Ok(unpacked.message)
     }
 
     /// Sends `msg` over HTTP with `return_route: all` and returns the reply,
     /// if any.
     pub async fn send_http(&self, inviter: &Inviter, mut msg: Message) -> Result<Option<Message>> {
         let endpoint = inviter.http_endpoint.as_deref().ok_or_else(|| anyhow!("inviter has no HTTP endpoint"))?;
-        msg.extra_headers.insert("return_route".into(), json!("all"));
-        let packed = self.pack(&msg, &inviter.did).await?;
-        let res = self.http.post(endpoint).header("content-type", MEDIA_TYPE_ENCRYPTED).body(packed).send().await?;
+        msg.return_route = Some("all".into());
+        let packed = self.pack(&msg, &inviter.did)?;
+        let res = self.http.post(endpoint).header("content-type", DIDCOMM_ENCRYPTED_MEDIA_TYPE).body(packed).send().await?;
         let status = res.status();
         let body = res.text().await?;
         if !status.is_success() {
@@ -101,12 +92,12 @@ impl WalletClient {
         if body.trim().is_empty() {
             return Ok(None);
         }
-        Ok(Some(self.unpack(&body).await?))
+        Ok(Some(self.unpack(&body)?))
     }
 
     /// Sends a trust ping over HTTP and returns the ping-response.
     pub async fn ping_http(&self, inviter: &Inviter) -> Result<Message> {
-        let ping = self.message(inviter, TRUST_PING, json!({ "response_requested": true }));
+        let ping = self.address(trust_ping(true), inviter);
         self.send_http(inviter, ping).await?.ok_or_else(|| anyhow!("no ping-response"))
     }
 
@@ -132,7 +123,7 @@ impl WsSession {
     /// Sends `msg` to the inviter (filling in `from` and `to` if unset).
     pub async fn send(&mut self, msg: &Message) -> Result<()> {
         let msg = self.address(msg);
-        let packed = self.client.pack(&msg, &self.inviter.did).await?;
+        let packed = self.client.pack(&msg, &self.inviter.did)?;
         self.stream.send(WsMessage::text(packed)).await?;
         Ok(())
     }
@@ -142,14 +133,12 @@ impl WsSession {
     pub async fn send_with_proof(&mut self, msg: &Message, key: &SigningKey) -> Result<()> {
         let mut msg = self.address(msg);
         crate::proof::attach(&mut msg, key)?;
-        let packed = self.client.pack(&msg, &self.inviter.did).await?;
-        self.stream.send(WsMessage::text(packed)).await?;
-        Ok(())
+        self.send(&msg).await
     }
 
     fn address(&self, msg: &Message) -> Message {
         let mut msg = msg.clone();
-        msg.from.get_or_insert_with(|| self.client.did.clone());
+        msg.from.get_or_insert_with(|| self.client.did().to_string());
         msg.to.get_or_insert_with(|| vec![self.inviter.did.clone()]);
         msg
     }
@@ -158,8 +147,8 @@ impl WsSession {
     pub async fn recv(&mut self) -> Result<Message> {
         while let Some(frame) = self.stream.next().await {
             match frame? {
-                WsMessage::Text(text) => return self.client.unpack(text.as_str()).await,
-                WsMessage::Binary(bytes) => return self.client.unpack(std::str::from_utf8(&bytes)?).await,
+                WsMessage::Text(text) => return self.client.unpack(text.as_str()),
+                WsMessage::Binary(bytes) => return self.client.unpack(std::str::from_utf8(&bytes)?),
                 WsMessage::Close(_) => break,
                 _ => {}
             }
@@ -169,7 +158,7 @@ impl WsSession {
 
     /// Sends a trust ping and waits for the ping-response.
     pub async fn ping(&mut self) -> Result<Message> {
-        let ping = self.client.message(&self.inviter, TRUST_PING, json!({ "response_requested": true }));
+        let ping = self.client.address(trust_ping(true), &self.inviter);
         self.send(&ping).await?;
         self.recv().await
     }

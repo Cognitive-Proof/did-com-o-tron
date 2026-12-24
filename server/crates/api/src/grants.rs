@@ -28,12 +28,11 @@ use std::{
 
 use anyhow::{anyhow, bail, Context as _, Result};
 use cawg_consent_test::{add_proof, build_status_list, did_of_vm, now, unsecured, verify_proofs};
-use didcomm::Message;
 use didcomm_agent::{
-    agent::{new_id, now as unix_now, PROBLEM_REPORT},
+    agent::{now as unix_now, PROBLEM_REPORT},
     keys,
     signoff::{self, problem, AckBody, DelegationRequest, GrantBody, NoticeBody, RequestBody, RevokeBody, Scope, StatusEntry, X509Params},
-    Agent, AgentEvent, Inbound,
+    Agent, AgentEvent, Inbound, Message,
 };
 use ed25519_dalek::SigningKey;
 use rand_core::RngCore as _;
@@ -383,10 +382,9 @@ impl GrantExchange {
             delegation: Some(self.delegation.clone()),
         };
         let connection = agent.connection_by_did(&self.our_did).context("connection gone")?;
-        let request = Message::build(new_id(), signoff::REQUEST.into(), serde_json::to_value(&body)?)
+        let request = Message::new(signoff::REQUEST, serde_json::to_value(&body)?)
             .pthid(connection.invitation_id.clone())
-            .expires_time(unix_now() + REQUEST_TTL.as_secs())
-            .finalize();
+            .expires_time(unix_now() + REQUEST_TTL.as_secs());
         let request_id = agent.send_on(&self.our_did, request).await?;
         self.status("requested", Some("waiting for the person to approve in their wallet".into()), None);
 
@@ -406,7 +404,7 @@ impl GrantExchange {
                 signoff::GRANT if signoff::thread_of(msg) == request_id => match self.check_grant(&inbound, &request_id, &challenge) {
                     Ok(grant) => break grant,
                     Err((code, e)) => {
-                        let report = Message::build(new_id(), PROBLEM_REPORT.into(), json!({ "code": code, "comment": e })).pthid(request_id.clone()).finalize();
+                        let report = Message::new(PROBLEM_REPORT, json!({ "code": code, "comment": e })).pthid(request_id.clone());
                         let _ = agent.send_on(&self.our_did, report).await;
                         bail!("grant refused: {e}");
                     }
@@ -422,7 +420,7 @@ impl GrantExchange {
             Ok(())
         })?;
         let ack = AckBody { status: "granted".into(), grant_id: Some(id.clone()), manifest_label: None, asset_sha256: None, identity_label: None };
-        let mut ack = Message::build(new_id(), signoff::ACK.into(), serde_json::to_value(ack)?).thid(request_id).finalize();
+        let mut ack = Message::new(signoff::ACK, serde_json::to_value(ack)?).thid(request_id);
         ack.attachments = Some(vec![signoff::json_attachment(signoff::ATTACH_DELEGATION, signoff::MEDIA_TYPE_VC, grant.credential.clone())]);
         agent.send_on(&self.our_did, ack).await?;
         self.status("granted", None, Some(id.clone()));
@@ -518,9 +516,9 @@ async fn listen(state: AppState, grant_id: String, our_did: String, mut inbox: m
                     Err(e) => tracing::warn!("revoke failed: {e:#}"),
                 }
                 let ack = AckBody { status: "revoked".into(), grant_id: Some(body.grant_id), manifest_label: None, asset_sha256: None, identity_label: None };
-                Message::build(new_id(), signoff::ACK.into(), serde_json::to_value(ack).unwrap_or_default()).thid(msg.id.clone()).finalize()
+                Message::new(signoff::ACK, serde_json::to_value(ack).unwrap_or_default()).thid(msg.id.clone())
             }
-            Err((code, e)) => Message::build(new_id(), PROBLEM_REPORT.into(), json!({ "code": code, "comment": e })).pthid(msg.id.clone()).finalize(),
+            Err((code, e)) => Message::new(PROBLEM_REPORT, json!({ "code": code, "comment": e })).pthid(msg.id.clone()),
         };
         if let Err(e) = state.agent.send_on(&our_did, reply).await {
             tracing::debug!("revoke reply not delivered: {e:#}");
@@ -625,7 +623,7 @@ async fn deliver(agent: &Agent, our_did: Option<&str>, notice: &NoticeBody) -> b
     if !agent.connection_by_did(our_did).is_some_and(|c| c.websocket) {
         return false;
     }
-    let msg = Message::build(new_id(), signoff::NOTICE.into(), serde_json::to_value(notice).unwrap_or_default()).finalize();
+    let msg = Message::new(signoff::NOTICE, serde_json::to_value(notice).unwrap_or_default());
     agent.send_on(our_did, msg).await.is_ok()
 }
 
@@ -677,7 +675,7 @@ pub fn spawn_notice_flusher(state: AppState) {
 pub async fn notify_revoked(agent: &Agent, grant: &Grant, reason: Option<String>) {
     if let Some(our_did) = &grant.our_did {
         let body = RevokeBody { grant_id: grant.id.clone(), reason };
-        let msg = Message::build(new_id(), signoff::REVOKE.into(), serde_json::to_value(body).unwrap_or_default()).finalize();
+        let msg = Message::new(signoff::REVOKE, serde_json::to_value(body).unwrap_or_default());
         let _ = agent.send_on(our_did, msg).await;
     }
 }

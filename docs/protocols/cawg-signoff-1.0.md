@@ -120,7 +120,10 @@ and verifies the signature with the `kid`'s key. A proof that doesn't hold is re
     },
     "assertions": [                        // labels the identity assertion will reference
       { "label": "c2pa.actions.v2", "summary": "Opened and signed off by did-com-o-tron" },
-      { "label": "cawg.consent",    "summary": "Consent: editorial use, worldwide, 1 year" }
+      { "label": "cawg.consent",    "summary": "Consent: editorial use, worldwide, 1 year" },
+      // with `content`: the wallet shows it and checks the assertion's bytes in `sign-request`
+      { "label": "cawg.registry",   "summary": "Belongs to a film in the Utopia Film Registry",
+        "content": { "registries": [{ "url": "https://film-registry.utopia-world.dev/f/arqwmiAVdD" }] } }
     ],
     "role": ["cawg.creator"],
     "x509": { "accepted_roots": ["b64url(sha256 of CAWG root DER)"], "alg": ["Ed25519"] },
@@ -168,6 +171,10 @@ Rules:
 - The wallet MUST show the purpose, requester DID/domain, thumbnail, assertion summaries, roles, the
   consent's public terms, and (for `delegate`) the scope and period before asking for approval.
 - Thumbnail ≤ 256 KB.
+- An announced assertion MAY carry `content`: the assertion's content, as the JSON form of its CBOR. The requester MUST
+  give `content` for `cawg.registry`, and the wallet MUST refuse (`…payload-mismatch`) a `request` that announces
+  `cawg.registry` without it. The wallet shows what `content` says (for `cawg.registry`, each registry URL) in place of,
+  or beside, the summary. See "Checked assertions" under `sign-request`.
 
 ### `consent` (*signed*; `direct`, `delegated`)
 `type: …/consent`
@@ -238,8 +245,34 @@ Before signing, the wallet MUST decode `["Signature1", protected, external_aad, 
 - the `x5chain` in the protected header (if present) is the chain it sent.
 
 It must refuse a `sign-request` that has no prior `consent` in the thread or that arrives after
-`expires_time`. The wallet can't check assertion contents from hashes alone, which is the same trust
-level as consent-a-tron's wallet.
+`expires_time`. From hashes alone the wallet can't check what an assertion says, so for assertions
+announced with `content` the requester sends their bytes as well.
+
+#### Checked assertions
+
+For every assertion announced with `content`, the `sign-request` carries an attachment with the
+assertion's bytes, its `id` the label:
+
+```jsonc
+{ "id": "cawg.registry", "media_type": "application/x-jumbf-payload", "data": { "base64": "…" } }
+```
+
+The bytes are the payload of the assertion's JUMBF superbox, without the superbox's own 8-byte header:
+exactly what the claim hashes for that assertion's hashed URI. For a CBOR assertion that is a
+description box `jumd` (the CBOR type UUID `63626F72-0011-0010-8000-00AA00389B71`, toggles, the
+NUL-terminated label and, when the assertion is salted, a `c2sh` salt box) followed by a `cbor`
+content box. The wallet MUST:
+
+1. hash the bytes with the reference's `alg` (SHA-256 when absent) and require the result to be the
+   `hash` of the `referenced_assertions` entry for that label;
+2. parse them: a `jumd` box whose UUID is the CBOR type and whose label is the announced label, then
+   one `cbor` box and nothing after it;
+3. decode the CBOR and require it to equal the announced `content` (maps compared without regard
+   to key order).
+
+If an attachment is missing, or any step fails, the wallet refuses with `…assertion-mismatch` and
+signs nothing. The requester checks the same before it sends: it builds the bytes from the salt
+c2pa-rs used and refuses to ask for a signature if they don't hash to the reference.
 
 ### `signature` (`direct`, `delegated`)
 `type: …/signature`. Body: `{ "signature": "b64url(64-byte Ed25519 over to_be_signed)" }`. The
@@ -370,6 +403,9 @@ the requester logs the report.
 `…revocation-unavailable`, `…revocation-failed`,
 `…out-of-scope`, `…payload-mismatch`, `…assertion-mismatch`, `…unsupported-mode`, `…too-large`, `…timeout`.
 
+`e.p.me.cawg-signoff.signing-failed`: the requester couldn't finish signing for a reason of its own, not because
+of anything the wallet sent. Nothing was signed off.
+
 ## Proposed `cawg.delegation` assertion
 
 Schemas: [cawg-delegation-assertion.schema.json](../../schemas/cawg-delegation-assertion.schema.json)
@@ -453,7 +489,8 @@ isn't yet pinned to anyone: a list fetched from the URL is trusted as the URL's)
   another person's signature or grant.
 - **Consent spoofing:** the requester supplies the thumbnail and summaries. The wallet shows the
   verified requester domain, and `asset.sha256` allows cross-checking.
-- **Blind signing:** the wallet checks the structure of `to_be_signed` but not assertion contents.
+- **Blind signing:** the wallet checks the structure of `to_be_signed`, and the contents of the
+  assertions announced with `content`. For the others it sees only hashes and the requester's summary.
 - **Delegation abuse:** exact domain/production, uses ⊆, at most one month, no onward delegation,
   live revocation, and a per-asset `notice`.
 - **Custodial agent (flow 2):** the requester's agent key can sign as the principal within scope. Keep
