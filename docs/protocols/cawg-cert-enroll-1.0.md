@@ -66,6 +66,9 @@ Both carry `keyUsage = digitalSignature` (critical), `basicConstraints CA:FALSE`
 `scripts/make-pki.sh` and cert-site do today. Keys are Ed25519 (`alg: EdDSA`), or P-256 (`ES256`)
 when the CA allows it.
 
+A key for [CAWG Sign-off](cawg-signoff-1.0.md) MUST be Ed25519: Sign-off 1.0 has no other algorithm, so a wallet can't sign
+there with a P-256 certificate.
+
 Assurance: a CA that issues at more than one level SHOULD mark the level with a
 `certificatePolicies` OID in the leaf, so a validator can tell an LOA2 enrollment from mailbox
 control alone. The test CA has one level (LOA2, its web enrollment) and, if it accepts `email-code`,
@@ -156,7 +159,7 @@ an unsupported key type, or a key it has already certified for another identity
     "presentation": {                        // presentation: what the nested request will ask for
       "issuers": ["did:web:…"], "types": ["EmailCredential"]
     },
-    "alg": ["EdDSA"]                         // proof algorithms the CA accepts
+    "alg": ["EdDSA"]                         // proof algorithm for the requested key: ES256 for P-256
   }
 }
 ```
@@ -265,8 +268,8 @@ key. In `response` it adds `prior-proof`: the same statement, signed by the old 
 If the old certificate is unexpired, unrevoked and of the same profile and identity, the CA MAY skip
 proofing (the `challenge` then has `method: "renewal"`) and keep the old certificate's policy OID and issue with the same identity, then revoke the old one with reason `superseded` once
 the new one is acked. Otherwise it proofs as for a new enrollment. A CA MUST NOT renew a certificate
-for longer than its proofing allows (the test CA: one year from enrollment, as the payment covers a
-year).
+for longer than its proofing allows. Each CA sets that limit: the test CA one year from enrollment, as
+the payment covers a year; the example CA (`ca-example-cawg`) two years from the last proofing.
 
 ## Relation to CAWG Sign-off
 

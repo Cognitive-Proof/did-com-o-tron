@@ -146,18 +146,18 @@ and verifies the signature with the `kid`'s key. A proof that doesn't hold is re
     "consent": "#consent",                 // attachment: VC with the issuer proof already applied
 
     // delegate: what is being granted; delegated: what the agent must hold
-    // (credential form; for a ZCAP see "ZCAP delegation")
+    // (credential form; for a ZCAP see "ZCAP delegation"). Both have every field but `principal`
     "delegation": {
-      "agent": "did:key:z6Mk…agent",       // delegate only: the agent certificate's key
+      "agent": "did:key:z6Mk…agent",       // the agent certificate's key
       "principal": "mailto:b@example.com",                        // delegated only: whose grant
       "scope": {
         "domain": "asset",                 // or "identity"
         "production": "urn:example:production:summer-shoot",
         "uses": ["sign-off.photography", "consent.editorial"]
       },
-      "valid_from": "2026-12-08T00:00:00Z",                       // delegate only
+      "valid_from": "2026-12-08T00:00:00Z",
       "valid_until": "2027-01-08T00:00:00Z",                      // ≤ 31 days
-      "status": {                                                  // delegate only: assigned entry
+      "status": {                                                  // the entry the requester assigned
         "statusListCredential": "https://did-tron.cognitive-proof.com/status/delegations-1",
         "statusListIndex": "4821"
       }
@@ -183,13 +183,16 @@ Rules:
 - The **consent VC** follows consent-a-tron's schema (`https://cawg.io/consent/schemas/…`). It is
   bound to the asset's **expected C2PA hard-binding hash**, its subject is the principal (e.g.
   `mailto:`), and it already carries the issuer's `eddsa-jcs-2022` proof.
-- The wallet MUST show the purpose, requester DID/domain, thumbnail, assertion summaries, roles, the
-  consent's public terms, and (for `delegate`) the scope and period before asking for approval.
+- The wallet MUST show the purpose, `requester_did` (as a claim, see [Requester proof](#requester-proof-proposed)),
+  thumbnail, assertion summaries, roles, the consent's public terms, and (for `delegate`) the scope and period before
+  asking for approval.
 - Thumbnail ≤ 256 KB.
 - An announced assertion MAY carry `content`: the assertion's content, as the JSON form of its CBOR. The requester MUST
   give `content` for `cawg.registry`, and the wallet MUST refuse (`…payload-mismatch`) a `request` that announces
   `cawg.registry` without it. The wallet shows what `content` says (for `cawg.registry`, each registry URL) in place of,
-  or beside, the summary. See "Checked assertions" under `sign-request`.
+  or beside, the summary. See "Checked assertions" under `sign-request`. `content` is for CBOR assertions only:
+  `cawg.consent` and `cawg.delegation` are JSON, so for those the wallet sees only the credential, not the bytes that the
+  file will hold.
 
 #### `identify` and `cosign`
 
@@ -257,7 +260,8 @@ Requester checks:
 1. **Key binding:** the `proof` verifies and its `kid` is `signer_key`, and `signer_key` = the leaf
    cert key.
 2. The chain verifies to an accepted root, is in validity and is not revoked. We do our own checks
-   and don't rely on c2pa-rs alone.
+   and don't rely on c2pa-rs alone. **Not implemented:** did-com-o-tron checks the chain and the
+   validity, but not yet the CA's CRL, so it accepts a revoked certificate.
 3. **Consent:** the VC is unchanged except for the added proof, and the new proof verifies with
    `signer_key`.
    - `direct`: the cert's email = the consent subject (consent-a-tron rule).
@@ -393,6 +397,8 @@ was revoked on its side (the status bit is already set) and needs no reply. Asse
 are not withdrawn.
 
 ### `withdraw` (*signed*; wallet → consent VC issuer)
+**Not implemented:** did-com-o-tron has no handler for it.
+
 The wallet asks the requester that issued the W3C consent credential to revoke it.
 The request starts a new thread. The wallet cannot set the status bit itself; only the issuer can.
 There is no requester → wallet form: a requester that revokes a consent on its own just sets the bit,
@@ -466,6 +472,78 @@ the requester logs the report.
 `e.p.me.cawg-signoff.signing-failed`: the requester couldn't finish signing for a reason of its own, not because
 of anything the wallet sent. Nothing was signed off.
 
+## Requester proof (proposed)
+
+**Agreed, not implemented.** Until wallets and requesters implement it, `requester_did` is only what the requester says it
+is: messages come from a pairwise `did:peer`, so any requester can name somebody else's `did:web`.
+
+The requester signs its `request` with a key of its `did:web`. The wallet checks that before it shows the domain as
+verified.
+
+### What the requester sends
+
+One more attachment on the `request`, in every mode:
+
+```jsonc
+{
+  "id": "requester-proof",
+  "media_type": "application/json",
+  "data": {
+    "json": { /* the statement, as in a `proof` */ },
+    "jws": "<b64url header>..<b64url signature>"   // header: { "alg": "EdDSA", "kid": "did:web:did-tron.cognitive-proof.com#key-1" }
+  }
+}
+```
+
+It has the form of a [`proof`](#messages), with two differences:
+
+- the `kid` is a verification method of `requester_did`, not a `did:key`;
+- `attachments_sha256` covers every attachment but `requester-proof` itself.
+
+It has an `id` of its own because wallets refuse a `proof` whose `kid` isn't a `did:key`. A wallet that doesn't know
+`requester-proof` can ignore it.
+
+The key MUST be an Ed25519 key that the `did:web` document lists under `assertionMethod`, by reference or embedded.
+
+### What the wallet checks
+
+1. The statement, recomputed from the message, equals `data.json`. Its `from` is the authcrypt sender, and its `to` is the
+   wallet's own DID on this connection.
+2. The DID in `kid` is exactly `body.requester_did`, and is a `did:web`.
+3. The document, fetched over HTTPS from the host in the DID, has that DID as its `id`, and lists the key under
+   `assertionMethod`.
+4. The signature verifies with that key.
+
+| Result | The wallet |
+|---|---|
+| All hold | shows the host as verified. If the DID has a port or a path, it shows them too. It shows an internationalized name in its `xn--` form |
+| There is no `requester-proof`, or the document can't be fetched | MUST NOT show the host as verified. It says that the requester hasn't proven who it is. For a ZCAP it MUST refuse (`…requester-unverified`) |
+| Anything else fails | MUST refuse (`…requester-unverified`) |
+
+`…requester-unverified` is a new problem code, `e.p.msg.cawg-signoff.requester-unverified`.
+
+The result holds for this thread. The other messages of the thread need no proof of their own: they come from the same
+authcrypt sender. For a ZCAP, `link_url` MUST be on the verified host.
+
+### What it stops, and what it doesn't
+
+- **Stops:** a site that names a `did:web` it doesn't control. It can't pass on a real requester's signed `request`
+  either, because the statement names the DIDs of the connection it was made for.
+- **Doesn't stop a passed-on invitation.** Somebody can start a session at a real requester and send its invitation to
+  another person. The domain is then verified, and correct. The person has to recognize the asset, the purpose and the
+  terms.
+- **Doesn't stop a lookalike domain.** The proof shows which domain asks, not whether to trust it. That needs a list of
+  known requesters, e.g. over TRQP.
+
+### Decided
+
+1. **A missing proof** gets the warning above for now. Once the requesters in use send the proof, wallets refuse a
+   `request` without it in every mode, as they do for a ZCAP from the start.
+2. **`revoke` from the requester** needs no `requester-proof`. It only takes a permission away, and the status list shows
+   whether it is true.
+3. **Version:** this is part of 1.0 while the attachment is optional. Requiring it in every mode is a breaking change, and
+   needs a new version.
+
 ## ZCAP delegation
 
 The ZCAP form of `delegate` lets a person **without a CAWG certificate** allow an agent to sign for them, from their
@@ -521,7 +599,7 @@ unknown `delegate_type` or role, a `valid_until` that is past or further away th
 `cawg.ai_agent`, 90 for the others), and a name that is empty, over 80 characters, or has line breaks or invisible or
 direction-changing characters.
 
-Before asking for approval, the wallet MUST show the verified domain of `requester_did`, the agent's name, kind and
+Before asking for approval, the wallet MUST show the [verified domain](#requester-proof-proposed) of `requester_did`, the agent's name, kind and
 `did:key`, what each role says about the person, and the end date. It MUST also say that:
 
 - anyone with a file the agent signs can see the person's name and all of the above;
@@ -733,8 +811,8 @@ isn't yet pinned to anyone: a list fetched from the URL is trusted as the URL's)
   `revoke` and `withdraw`.
 - **Key binding:** `did:key` = cert key in every signed message. Otherwise a connection could relay
   another person's signature or grant.
-- **Consent spoofing:** the requester supplies the thumbnail and summaries. The wallet shows the
-  verified requester domain, and `asset.sha256` allows cross-checking.
+- **Consent spoofing:** the requester supplies the thumbnail and summaries. `asset.sha256` allows
+  cross-checking. The wallet can't verify who the requester is yet: see [Requester proof](#requester-proof-proposed).
 - **Blind signing:** the wallet checks the structure of `to_be_signed`, and the contents of the
   assertions announced with `content`. For the others it sees only hashes and the requester's summary.
 - **Delegation abuse:** exact domain/production, uses ⊆, at most one month, no onward delegation,

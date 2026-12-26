@@ -183,10 +183,13 @@ The wallet checks, against the `Sig_structure` it signed and the signature it re
 4. the pads are all zeros.
 
 This shows the person that the identity assertion in the manifest carries their signature over what
-they approved, and nothing else. It cannot show that the referenced hashes are those of the
-assertions they were told about (the wallet does not have them); that stays at the trust level of
-the `sign-request` check. A wallet keeps a record of each confirmed sign-off (manifest label, asset
-hash, identity label, roles, references) so the person can see what they signed.
+they approved, and nothing else. Whether the referenced hashes are those of the
+assertions they were told about depends on the assertion. For one announced with `content`, such as
+`cawg.registry`, the wallet has already checked its bytes against the hash (Sign-off, "Checked
+assertions"). For the others the wallet has only the hash and the requester's summary.
+
+A wallet keeps a record of each confirmed sign-off (manifest label, asset hash, identity label,
+roles, references) so the person can see what they signed.
 
 ## Verifier view
 
