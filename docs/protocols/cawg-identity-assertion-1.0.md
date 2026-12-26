@@ -239,8 +239,9 @@ What ended up in the manifest:
   `sigTst2` to the COSE unprotected header is the next step.
 - **Multiple signers.** The profile allows `cawg.identity__n`, but Sign-off runs one wallet per
   manifest today. Several wallets would need one `request` per signer and a shared reservation.
-- **Other `sig_type`s.** `cawg.identity_claims_aggregation` (VC-based) is out of scope; the wallets
-  here hold X.509 certificates.
+- **Other `sig_type`s.** `cawg.identity_claims_aggregation` (VC-based) is out of scope: this profile is for signers with
+  X.509 certificates. Sign-off's [ZCAP delegation](cawg-signoff-1.0.md#zcap-delegation) leads to such assertions, but a
+  delegation service signs them.
 - **`expected_*` fields.** Binding the identity to the partial claim would stop an identity
   assertion being lifted into another manifest with the same referenced assertions. Not used yet
   because the wallet could not show or check it.
