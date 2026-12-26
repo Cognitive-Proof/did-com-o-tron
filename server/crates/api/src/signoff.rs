@@ -249,7 +249,7 @@ impl Exchange {
         if !attachments.is_empty() {
             request.attachments = Some(attachments);
         }
-        let request_id = agent.send_on(&self.our_did, request).await?;
+        let request_id = agent.send_request(&self.our_did, request).await?;
         self.status("requested", Some("waiting for the person to approve in their wallet".into()), None);
 
         // consent (or decline / problem report)

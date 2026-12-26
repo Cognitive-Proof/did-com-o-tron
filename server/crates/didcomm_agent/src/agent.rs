@@ -87,6 +87,8 @@ pub struct Inbound {
 pub struct ServiceDid {
     pub did: String,
     pub keys: KeyPair,
+    /// The id of the Ed25519 key, which the document lists under `assertionMethod`.
+    kid: String,
     document: Value,
 }
 
@@ -219,7 +221,7 @@ impl Agent {
         };
         let didcomm = owt_agent::Agent::new(config)?;
         didcomm.register(Arc::new(SignoffProtocol(sessions.clone())));
-        Ok(Self { didcomm, service: ServiceDid { document: web.document(), did: web.did, keys: service_keys }, sessions })
+        Ok(Self { didcomm, service: ServiceDid { document: web.document(), kid: web.authentication_kid(), did: web.did, keys: service_keys }, sessions })
     }
 
     pub fn web_did(&self) -> &ServiceDid {
@@ -314,6 +316,16 @@ impl Agent {
     /// a WebSocket are sent on the socket.
     pub async fn receive(&self, packed: &str, channel: Channel) -> Result<Option<String>> {
         Ok(self.didcomm.receive_on(packed.as_bytes(), channel).await?)
+    }
+
+    /// Sends a Sign-off `request` on the connection `our_did`, with a proof
+    /// by our did:web key, so that the wallet can tell who asks.
+    pub async fn send_request(&self, our_did: &str, mut request: Message) -> Result<String> {
+        let their_did = self.connection_by_did(our_did).and_then(|c| c.their_did).ok_or_else(|| anyhow!("the wallet has not connected yet"))?;
+        request.from = Some(our_did.to_string());
+        request.to = Some(vec![their_did]);
+        proof::attach_requester(&mut request, &self.service.kid, &self.service.keys.ed25519)?;
+        self.send_on(our_did, request).await
     }
 
     /// Sends `msg` on the connection `our_did` over the wallet's WebSocket,

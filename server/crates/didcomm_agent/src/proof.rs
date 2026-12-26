@@ -14,11 +14,18 @@
 //! and the SHA-256 of its body and of every other attachment, and a compact
 //! JWS with detached payload (`EdDSA`, `kid` = the did:key verification
 //! method) over the statement's JCS.
+//!
+//! The requester signs its `request` in the same way, with its did:web key
+//! and in an attachment of its own, `requester-proof`: wallets that don't
+//! know it can ignore it, and a `proof` must be by a did:key.
 
 use anyhow::{anyhow, bail, Context as _, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64URL, Engine as _};
 use ed25519_dalek::{Signature, Signer as _, SigningKey, Verifier as _, VerifyingKey};
-use owt_didcomm::{Attachment, Message};
+use owt_didcomm::{
+    did::{did_of, DidDoc},
+    Attachment, Message, PublicKey,
+};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -26,24 +33,36 @@ use crate::keys;
 
 /// The attachment id.
 pub const ATTACHMENT_ID: &str = "proof";
+/// The attachment id of the requester's proof.
+pub const REQUESTER_ATTACHMENT_ID: &str = "requester-proof";
 /// The statement's `type`.
 pub const STATEMENT_TYPE: &str = "https://cawg.io/protocols/cawg-signoff/1.0/proof";
 
 /// Adds a proof by `key` (whose did:key signs) to `msg`. `from` and `to`
 /// must already be set; they are part of what is signed.
 pub fn attach(msg: &mut Message, key: &SigningKey) -> Result<()> {
+    let kid = keys::did_key_kid(&keys::did_key(&key.verifying_key().to_bytes()))?;
+    attach_as(msg, ATTACHMENT_ID, &kid, key)
+}
+
+/// Adds the requester's proof to a `request`: by `key`, which the
+/// requester's did:web document lists as `kid` under `assertionMethod`.
+pub fn attach_requester(msg: &mut Message, kid: &str, key: &SigningKey) -> Result<()> {
+    attach_as(msg, REQUESTER_ATTACHMENT_ID, kid, key)
+}
+
+fn attach_as(msg: &mut Message, id: &str, kid: &str, key: &SigningKey) -> Result<()> {
     if msg.from.is_none() || msg.to.is_none() {
         bail!("set `from` and `to` before adding a proof");
     }
-    remove(msg);
+    remove(msg, id);
     let statement = statement(msg)?;
-    let kid = keys::did_key_kid(&keys::did_key(&key.verifying_key().to_bytes()))?;
     let header = B64URL.encode(json!({ "alg": "EdDSA", "kid": kid }).to_string());
     let input = format!("{header}.{}", B64URL.encode(jcs(&statement)?));
     let signature = B64URL.encode(key.sign(input.as_bytes()).to_bytes());
-    let mut attachment = Attachment::json(ATTACHMENT_ID, statement);
+    let mut attachment = Attachment::json(id, statement);
     attachment.data["jws"] = json!(format!("{header}..{signature}"));
-    attachment.description = Some("did:key signature over this message".into());
+    attachment.description = Some(format!("{} signature over this message", if id == ATTACHMENT_ID { "did:key" } else { "did:web" }));
     msg.attachments.get_or_insert_with(Vec::new).push(attachment);
     Ok(())
 }
@@ -52,7 +71,32 @@ pub fn attach(msg: &mut Message, key: &SigningKey) -> Result<()> {
 /// sender is `from`. Returns the did:key verification method that signed
 /// it, `None` without a proof, and an error for a proof that doesn't hold.
 pub fn verify(msg: &Message, from: &str) -> Result<Option<String>> {
-    let Some(attachment) = msg.attachment(ATTACHMENT_ID) else {
+    verify_as(msg, from, ATTACHMENT_ID, |kid| {
+        if !kid.starts_with("did:key:") {
+            bail!("the proof's kid must be a did:key");
+        }
+        keys::did_key_ed25519(kid)
+    })
+}
+
+/// Checks the requester's proof on a `request` whose authenticated sender is
+/// `from`, against the document of the did:web it says it is. `None` without
+/// a proof: then nothing shows who asks.
+pub fn verify_requester(msg: &Message, from: &str, document: &DidDoc) -> Result<Option<String>> {
+    verify_as(msg, from, REQUESTER_ATTACHMENT_ID, |kid| {
+        let requester = msg.body.get("requester_did").and_then(Value::as_str).unwrap_or_default();
+        if did_of(kid) != requester || document.id != requester {
+            bail!("the proof is by {kid}, not {requester}");
+        }
+        match document.assertion_key(kid).map(|method| &method.key) {
+            Some(PublicKey::Ed25519(key)) => Ok(*key),
+            _ => bail!("{requester} lists no such Ed25519 key"),
+        }
+    })
+}
+
+fn verify_as(msg: &Message, from: &str, id: &str, key_of: impl Fn(&str) -> Result<[u8; 32]>) -> Result<Option<String>> {
+    let Some(attachment) = msg.attachment(id) else {
         return Ok(None);
     };
     let (Some(claimed), Some(jws)) = (attachment.data.get("json"), attachment.data.get("jws").and_then(Value::as_str)) else {
@@ -62,7 +106,7 @@ pub fn verify(msg: &Message, from: &str) -> Result<Option<String>> {
         bail!("the proof is for a message from {:?}, not {from}", msg.from);
     }
     let mut unsigned = msg.clone();
-    remove(&mut unsigned);
+    remove(&mut unsigned, id);
     if *claimed != statement(&unsigned)? {
         bail!("the proof doesn't match this message");
     }
@@ -72,17 +116,17 @@ pub fn verify(msg: &Message, from: &str) -> Result<Option<String>> {
     if header_json["alg"] != "EdDSA" {
         bail!("the proof must be EdDSA");
     }
-    let kid = header_json["kid"].as_str().filter(|k| k.starts_with("did:key:")).ok_or_else(|| anyhow!("the proof's kid must be a did:key"))?;
-    let key = VerifyingKey::from_bytes(&keys::did_key_ed25519(kid)?).context("did:key")?;
+    let kid = header_json["kid"].as_str().ok_or_else(|| anyhow!("the proof names no key"))?;
+    let key = VerifyingKey::from_bytes(&key_of(kid)?).context("the proof's key")?;
     let signature = Signature::from_slice(&B64URL.decode(signature).context("JWS signature")?).context("JWS signature")?;
     let input = format!("{header}.{}", B64URL.encode(jcs(claimed)?));
     key.verify(input.as_bytes(), &signature).map_err(|_| anyhow!("the proof's signature doesn't verify"))?;
     Ok(Some(kid.to_string()))
 }
 
-fn remove(msg: &mut Message) {
+fn remove(msg: &mut Message, id: &str) {
     if let Some(list) = msg.attachments.as_mut() {
-        list.retain(|a| a.id.as_deref() != Some(ATTACHMENT_ID));
+        list.retain(|a| a.id.as_deref() != Some(id));
     }
 }
 
@@ -163,6 +207,45 @@ mod tests {
         // Replayed by another connection.
         let replayed = signed(&key);
         assert!(verify(&replayed, "did:peer:2.Ez6LSother").is_err());
+    }
+
+    #[test]
+    fn a_requester_proves_its_did_web() {
+        let (key, other) = (SigningKey::generate(&mut OsRng), SigningKey::generate(&mut OsRng));
+        let web = |did: &str, key: &SigningKey| owt_didcomm::did::web::WebDid {
+            did: did.into(),
+            authentication: PublicKey::Ed25519(key.verifying_key().to_bytes()),
+            key_agreement: owt_didcomm::X25519KeyPair::generate().public(),
+            endpoints: vec![],
+        };
+        let requester = web("did:web:requester.example", &key);
+        let document = |web: &owt_didcomm::did::web::WebDid| DidDoc::from_json(&web.did, &web.document()).unwrap();
+        let request = |key: &SigningKey, kid: &str| {
+            let mut msg = Message::new("https://cawg.io/protocols/cawg-signoff/1.0/request", json!({ "requester_did": "did:web:requester.example" }))
+                .attach(Attachment::json("consent", json!({ "a": 1 })));
+            msg.from = Some(FROM.into());
+            msg.to = Some(vec!["did:peer:2.Ez6LSwallet2".into()]);
+            attach_requester(&mut msg, kid, key).unwrap();
+            msg
+        };
+        let kid = requester.authentication_kid();
+        let good = request(&key, &kid);
+        assert_eq!(verify_requester(&good, FROM, &document(&requester)).unwrap(), Some(kid.clone()));
+        assert_eq!(verify(&good, FROM).unwrap(), None, "it is not a `proof`");
+
+        // Somebody else's key, and somebody else's DID
+        assert!(verify_requester(&request(&other, &kid), FROM, &document(&requester)).is_err());
+        let fake = web("did:web:fake.example", &other);
+        assert!(verify_requester(&request(&other, &fake.authentication_kid()), FROM, &document(&fake)).is_err());
+        // Passed on to another wallet, or by another sender
+        let mut passed_on = good.clone();
+        passed_on.to = Some(vec!["did:peer:2.Ez6LSvictim".into()]);
+        assert!(verify_requester(&passed_on, FROM, &document(&requester)).is_err());
+        assert!(verify_requester(&good, "did:peer:2.Ez6LSfake", &document(&requester)).is_err());
+        // Without one
+        let mut without = good;
+        remove(&mut without, REQUESTER_ATTACHMENT_ID);
+        assert_eq!(verify_requester(&without, FROM, &document(&requester)).unwrap(), None);
     }
 
     #[test]

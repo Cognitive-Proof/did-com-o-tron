@@ -235,6 +235,11 @@ async fn wallet_signs_off_over_didcomm() {
     assert!(req.thumbnail.as_ref().is_some_and(|(t, b)| t == "image/jpeg" && b.len() <= 256 * 1024));
     assert_eq!(req.body.announced_labels(), vec!["c2pa.actions.v2".to_string()]);
     assert!(req.body.requester_did.starts_with("did:web:127.0.0.1"));
+    // It proves who asks, with the key in the did.json it publishes.
+    let document = didcomm_agent::DidDoc::from_json(&req.body.requester_did, &server.get_json("/.well-known/did.json").await).unwrap();
+    let from = req.message.from.clone().unwrap();
+    let kid = didcomm_agent::proof::verify_requester(&req.message, &from, &document).unwrap().expect("a requester-proof");
+    assert_eq!(kid, format!("{}#key-ed25519", req.body.requester_did));
 
     // The signed asset: trusted, with the participant's identity assertion.
     let signed = server.http.get(format!("{}/api/sessions/{session}/asset", server.origin)).send().await.unwrap().bytes().await.unwrap();

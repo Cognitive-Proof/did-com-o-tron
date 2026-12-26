@@ -34,6 +34,8 @@ use crate::{
 #[derive(Debug, Clone)]
 pub struct RequestView {
     pub id: String,
+    /// The `request` as it came, e.g. to check the requester's proof.
+    pub message: Message,
     pub body: RequestBody,
     /// (media type, bytes) of the thumbnail, if one was attached.
     pub thumbnail: Option<(String, Vec<u8>)>,
@@ -125,6 +127,7 @@ impl SignoffWallet {
                 signoff::REQUEST => {
                     let view = RequestView {
                         id: msg.id.clone(),
+                        message: msg.clone(),
                         body: signoff::body(&msg)?,
                         thumbnail: signoff::base64_data(&msg, signoff::ATTACH_THUMB),
                         consent: signoff::json_data(&msg, signoff::ATTACH_CONSENT),
