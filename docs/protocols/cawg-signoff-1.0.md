@@ -183,7 +183,7 @@ Rules:
 - The **consent VC** follows consent-a-tron's schema (`https://cawg.io/consent/schemas/…`). It is
   bound to the asset's **expected C2PA hard-binding hash**, its subject is the principal (e.g.
   `mailto:`), and it already carries the issuer's `eddsa-jcs-2022` proof.
-- The wallet MUST show the purpose, `requester_did` (as a claim, see [Requester proof](#requester-proof-proposed)),
+- The wallet MUST show the purpose, `requester_did` (as a claim, unless it is [proven](#requester-proof-proposed)),
   thumbnail, assertion summaries, roles, the consent's public terms, and (for `delegate`) the scope and period before
   asking for approval.
 - Thumbnail ≤ 256 KB.
@@ -474,8 +474,9 @@ of anything the wallet sent. Nothing was signed off.
 
 ## Requester proof (proposed)
 
-**Agreed, not implemented.** Until wallets and requesters implement it, `requester_did` is only what the requester says it
-is: messages come from a pairwise `did:peer`, so any requester can name somebody else's `did:web`.
+**Implemented in did-com-o-tron (sends it) and Open Wallet (checks it).** Other requesters don't send it yet. Without it,
+`requester_did` is only what the requester says it is: messages come from a pairwise `did:peer`,
+so any requester can name somebody else's `did:web`.
 
 The requester signs its `request` with a key of its `did:web`. The wallet checks that before it shows the domain as
 verified.
@@ -812,7 +813,7 @@ isn't yet pinned to anyone: a list fetched from the URL is trusted as the URL's)
 - **Key binding:** `did:key` = cert key in every signed message. Otherwise a connection could relay
   another person's signature or grant.
 - **Consent spoofing:** the requester supplies the thumbnail and summaries. `asset.sha256` allows
-  cross-checking. The wallet can't verify who the requester is yet: see [Requester proof](#requester-proof-proposed).
+  cross-checking. Who the requester is can only be verified from its [proof](#requester-proof-proposed).
 - **Blind signing:** the wallet checks the structure of `to_be_signed`, and the contents of the
   assertions announced with `content`. For the others it sees only hashes and the requester's summary.
 - **Delegation abuse:** exact domain/production, uses ⊆, at most one month, no onward delegation,

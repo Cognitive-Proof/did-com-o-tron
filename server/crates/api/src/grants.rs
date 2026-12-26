@@ -385,7 +385,7 @@ impl GrantExchange {
         let request = Message::new(signoff::REQUEST, serde_json::to_value(&body)?)
             .pthid(connection.invitation_id.clone())
             .expires_time(unix_now() + REQUEST_TTL.as_secs());
-        let request_id = agent.send_on(&self.our_did, request).await?;
+        let request_id = agent.send_request(&self.our_did, request).await?;
         self.status("requested", Some("waiting for the person to approve in their wallet".into()), None);
 
         let deadline = Instant::now() + REQUEST_TTL;

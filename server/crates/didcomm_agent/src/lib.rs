@@ -16,4 +16,4 @@ pub mod signoff_wallet;
 pub use agent::{Agent, AgentEvent, ConnectionInfo, ConnectionState, EventKind, Inbound};
 pub use keys::KeyPair;
 pub use owt_agent::Channel;
-pub use owt_didcomm::{Attachment, Message};
+pub use owt_didcomm::{Attachment, DidDoc, Message};

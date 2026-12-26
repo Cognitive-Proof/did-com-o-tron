@@ -72,6 +72,8 @@ pub mod problem {
     pub const OUT_OF_SCOPE: &str = "e.p.msg.cawg-signoff.out-of-scope";
     /// The identity assertion returned in `ack` is not what the wallet signed.
     pub const ASSERTION_MISMATCH: &str = "e.p.msg.cawg-signoff.assertion-mismatch";
+    /// The `requester-proof` of our `request` doesn't hold.
+    pub const REQUESTER_UNVERIFIED: &str = "e.p.msg.cawg-signoff.requester-unverified";
 }
 
 /// Whether `type_` belongs to this protocol.
