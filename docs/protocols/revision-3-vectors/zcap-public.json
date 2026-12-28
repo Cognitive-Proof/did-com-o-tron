@@ -44,6 +44,7 @@
           }
         }
       },
+      "pthid": "zcap-public-invitation",
       "attachments": [
         {
           "id": "requester-proof",
@@ -60,12 +61,13 @@
                   "did:peer:2.wallet"
                 ],
                 "created_time": 1800000000,
-                "expires_time": 1800000300
+                "expires_time": 1800000300,
+                "pthid": "zcap-public-invitation"
               },
               "body_sha256": "Y0QdKv7dwAZ0yUHP93NrJxdBSzVFSq0UzHmlmMiQKGo",
               "attachments_sha256": {}
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..LY_qtCOn1H62gOEECXLyVGmuttGA6nKWXbUB1hJ0cWa8LIzUqwuq1ciI10d2C5oe_mjyqlVQM-ZRUQvrL8T9Aw"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..2YdgHouqy8EXXosOX2AJUJPAU7GGwRwN984lSJuOwNrA1d2Ve4Gk150Un2ucpEQFACC2Jnd7b_OseqBMi2mNAg"
           }
         }
       ]

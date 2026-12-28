@@ -252,7 +252,9 @@ def message(
         m["id"] = thread
     else:
         m["thid"] = thread
-    if kind == "request" and enroll:
+    if kind == "request":
+        if thread in ("remote", "accept"):
+            m["expires_time"] = now + (900 if thread == "remote" else 600)
         m["pthid"] = thread + "-invitation"
     if attachments or proofs:
         m["attachments"] = list(attachments)
@@ -595,7 +597,7 @@ def direct(level):
     signer = {
         "referenced_assertions": [
             {"url": "self#jumbf=c2pa.assertions/" + k, "hash": digest(v)}
-            for k, v in boxes.items()
+            for k, v in (reversed(boxes.items()) if level == "all" else boxes.items())
         ],
         "sig_type": "cawg.x509.cose",
     }
@@ -660,6 +662,19 @@ def direct(level):
     }
 
 
+def crl(revoked):
+    builder = (x509.CertificateRevocationListBuilder()
+               .issuer_name(authority.subject)
+               .last_update(dt(now))
+               .next_update(dt(now + 3600)))
+    if revoked:
+        entry = (x509.RevokedCertificateBuilder()
+                 .serial_number(leaves["wallet"].serial_number)
+                 .revocation_date(dt(now)).build())
+        builder = builder.add_revoked_certificate(entry)
+    return b(der(builder.sign(key("root"), None)))
+
+
 def vectors():
     salt = digest(b"synthetic salt")
     agreement = {"term": "one year", "fee": "100"}
@@ -683,10 +698,21 @@ def vectors():
             "ca": did_document("ca"),
             "root": b(der(authority)),
             "status": "active",
+            "wallet_leaf": b(der(leaves["wallet"])),
+            "active_crl": crl(False),
+            "revoked_crl": crl(True),
         },
     )
     yield "enrollment", enrollment("enrollment")
     yield "renewal", enrollment("renewal", True)
+    yield "cert-revoke", {
+        "stored": {"serial": "10", "authorized_key": did("wallet")},
+        "messages": [
+            message("cert-revoke", "revoke", {"serial": "10"},
+                    proofs={"proof": "wallet"}, reverse=True, enroll=True),
+            message("cert-revoke", "ack", {"serial": "10"}, enroll=True),
+        ],
+    }
     yield "remote", remote()
     for kind in ("withdraw", "revoke"):
         yield kind, revoke(kind)

@@ -59,6 +59,7 @@ pub const MEDIA_TYPE_CBOR: &str = "application/cbor";
 pub mod problem {
     pub const EXPIRED: &str = "e.p.msg.cawg-signoff.expired";
     pub const INVALID_CHALLENGE: &str = "e.p.msg.cawg-signoff.invalid-challenge";
+    pub const STATUS_UNAVAILABLE: &str = "e.p.msg.cawg-signoff.status-unavailable";
     pub const UNTRUSTED_CERT: &str = "e.p.msg.cawg-signoff.untrusted-cert";
     pub const KEY_BINDING: &str = "e.p.msg.cawg-signoff.key-binding";
     pub const EMAIL_MISMATCH: &str = "e.p.msg.cawg-signoff.email-mismatch";

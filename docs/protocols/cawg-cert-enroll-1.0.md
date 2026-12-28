@@ -305,6 +305,11 @@ subject to exact retry recovery. A replacement requires fresh evidence.
 
 The applicant MUST check, before storing it, that:
 - the leaf's public key is its key;
+- `serial` is the leaf serial in lowercase hexadecimal without leading zeros,
+  `not_after` is the leaf's notAfter instant in UTC (YYYY-MM-DDTHH:MM:SSZ),
+  and any `assurance` is an OID present in the leaf's certificatePolicies.
+  Reject mismatches before storage or acknowledgement. An omitted assurance
+  never waives local policy checks;
 - the chain builds to a root it expected (the CA's DID document `roots`, or the roots a requester
   lists in Sign-off `accepted_roots`);
 - the leaf has the profile's SAN, EKUs and key usage, and the SAN is the identity it asked for.
@@ -316,7 +321,14 @@ Persist the issued serial, chain and exact issue message under the
 certificate outstanding. Never repeat issuance or supersede the prior certificate on timeout.
 
 ### `ack`
-`type: …/ack`. Body: `{ "serial" }`. The CA records that the wallet accepted the certificate.
+`type: …/ack`. Body: `{ "serial" }`. The authenticated peers, thread and pending operation
+determine the meaning. Require exactly the canonical serial of the pending certificate.
+Reject a different thread, direction or serial and never infer the operation from serial alone.
+
+- After `issue`, the applicant sends `ack` on the enrollment request thread to
+  confirm acceptance. Only this ack may trigger renewal supersession.
+- After publishing an applicant-requested revocation, the CA sends `ack` on the
+  revoke thread to confirm publication. CA-initiated notifications receive no ack.
 
 ### `revoke` (*signed*; either party)
 `type: …/revoke`. Body: `{ "serial", "reason"? }` (reasons as RFC 5280 `CRLReason` names:

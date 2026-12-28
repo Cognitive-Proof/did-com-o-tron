@@ -67,7 +67,8 @@ requires both `proof` and `principal-proof`. Both carry the signed capability.
 | response | nonce, code for email-code, presentation_thid for presentation | — |
 | status | state, fingerprint | — |
 | issue | serial, not_after, assurance? | chain |
-| ack | serial | — |
+| ack (applicant accepts issue on request thread) | serial | — |
+| ack (CA confirms publication on revoke thread) | serial | — |
 | revoke | serial, reason? | — |
 | decline | reason? | — |
 
@@ -89,7 +90,8 @@ timeout. Local cancellation before commit stops processing and reports failure t
 | Local VC grant | request → grant → local acceptance → granted ack |
 | Remote VC grant | request → grant → pending. Separate accept request → acceptance → atomic approval of both threads → granted ack on each. Future grants wait for validFrom and fresh checks. |
 | ZCAP | request → grant → granted ack. Pending link and active authority are distinct from receipt. |
-| Applicant or principal revoke, withdraw | request of the corresponding type → published revocation → revoked ack |
+| Applicant certificate revoke | revoke → published revocation → CA ack with serial only |
+| Principal revoke, withdraw | request of the corresponding type → published revocation → revoked ack |
 | CA or requester notification, notice | authenticated notification → recorded, no response |
 
 ## Recovery

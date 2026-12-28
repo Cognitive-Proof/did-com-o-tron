@@ -35,6 +35,7 @@
           }
         ]
       },
+      "pthid": "direct-asset-invitation",
       "attachments": [
         {
           "id": "thumb",
@@ -58,14 +59,15 @@
                   "did:peer:2.wallet"
                 ],
                 "created_time": 1800000000,
-                "expires_time": 1800000300
+                "expires_time": 1800000300,
+                "pthid": "direct-asset-invitation"
               },
               "body_sha256": "nT1QQaADjjhIMrefAxkqt7uib8QttjbOm2crCyK2Ck0",
               "attachments_sha256": {
                 "thumb": "T9-Pz1-Qst-mOa1AWHpts5Cfr4x8eVLpWvxAK7Fp3OM"
               }
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..GpYaRKDvbw2vmVM0Ny2OJugnTnc79VpjXXohqUUDGXor4_198TKDKSL1YgC3yuqzIurVT7xkxG_PbF1TpBymAQ"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..VQ-Ln36NqwQB0J60_hYo4KOfIogDANlOx5d6ImvQOUBrovcGluKkHFfUwUD_MX56BV2fv6_F4vxIQmv_iBZDAw"
           }
         }
       ]

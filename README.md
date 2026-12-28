@@ -204,6 +204,7 @@ module through every flow against a running server (`npm run signoff` for the di
 |---|---|---|
 | `PORT` | `8080` | |
 | `PUBLIC_ORIGIN` | `http://localhost:$PORT` | Origin wallets reach the server at. Sets the `did:web` DID, the DIDComm endpoints (`/didcomm`, `/didcomm/ws`) and invitation links. Use `https://did-tron.cognitive-proof.com` for the test deployment. |
+| `CAWG_CRL_PATH` | `$PKI_DIR/cawg-root.crl` | Complete issuer-signed DER CRL for the single-issuer CAWG test profile. Replace atomically before nextUpdate or 24 hours, whichever comes first. Missing or invalid evidence blocks certificate use. |
 | `PKI_DIR` | `pki` | Test PKI from `scripts/make-pki.sh`. Individual files can be overridden with `PKI_<NAME>` (e.g. `PKI_CLAIM_SIGNER_KEY`). |
 | `WEB_DIST` | `web/dist` | Built UI |
 | `TSA_URL` | unset | Optional RFC 3161 time-stamp authority for the claim signature |
@@ -211,6 +212,17 @@ module through every flow against a running server (`npm run signoff` for the di
 | `CONSENT_ROOT` | `.` | Directory with `templates/` and `schemas/` for consent. Consent verification also reads `pki/` there unless `PKI_*` variables are set. |
 | `DATA_DIR` | `data` | Grants, the delegation status list and the signing log (`grants.json`). Git-ignored. |
 | `STUB_WALLET` | on | Set to `0` to turn off the test wallet. It is also off when `participant.*` is missing from the PKI. |
+
+For a test PKI created with the CRL-enabled generator, refresh the list
+from its existing revocation database using OpenSSL 3 in the PKI directory.
+Keep the database intact. Older PKIs need an issuer-provided CRL or a fresh
+test PKI in a separate directory.
+
+```sh
+openssl ca -config crl.cnf -gencrl -out crl.pem &&
+openssl crl -in crl.pem -outform DER -out cawg-root.crl.new &&
+mv cawg-root.crl.new cawg-root.crl
+```
 
 The PKI is **test-only**. Its keys are git-ignored, and signed output is only trusted by validators
 configured with the test roots. `service-ed25519.key` and `service-x25519.key` are the `did:web`

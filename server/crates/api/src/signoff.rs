@@ -182,7 +182,7 @@ impl Exchange {
         let under_grant = self.options.under_grant();
         let grant = match &under_grant {
             None => None,
-            Some(req) => Some(grants::authorize(&self.state.grants, req, &agent.web_did().did).map_err(|(code, e)| anyhow!("{code}: {e}"))?.0),
+            Some(req) => Some(grants::authorize(&self.state, req).map_err(|(code, e)| anyhow!("{code}: {e}"))?.0),
         };
         let mut announced = vec![AssertionSummary {
             label: "c2pa.actions.v2".into(),
@@ -287,7 +287,7 @@ impl Exchange {
             if countersigned != grant.credential {
                 self.state.grants.countersigned(&grant.id, countersigned)?;
             }
-            match grants::authorize(&self.state.grants, req, &agent.web_did().did) {
+            match grants::authorize(&self.state, req) {
                 Ok((grant, status_check)) => {
                     extra.push((grants::DELEGATION_LABEL.to_string(), grants::delegation_assertion(&grant, status_check, req)));
                     signed_grant = Some(grant);
@@ -487,13 +487,21 @@ pub(crate) fn verify_signer(
     if signed_by.split_once('#').map_or(signed_by, |(d, _)| d) != signer_key {
         return Err((problem::KEY_BINDING, format!("the proof is by {signed_by}, not the signer_key {signer_key}")));
     }
-    let key = keys::did_key_ed25519(signer_key).map_err(|e| (problem::KEY_BINDING, format!("{e:#}")))?;
     let chain = signoff::x5c(&inbound.message).map_err(|e| (problem::UNTRUSTED_CERT, format!("{e:#}")))?;
-    let leaf = signer::x509::verify_chain(&chain, state.engine.cawg_root()).map_err(|e| (problem::UNTRUSTED_CERT, format!("{e:#}")))?;
+    let leaf = verify_bound_chain(state, &chain, signer_key)?;
+    Ok((chain, leaf))
+}
+
+pub(crate) fn verify_bound_chain(state: &AppState, chain: &[Vec<u8>], signer_key: &str) -> std::result::Result<signer::x509::LeafCert, Refusal> {
+    let key = keys::did_key_ed25519(signer_key).map_err(|e| (problem::KEY_BINDING, format!("{e:#}")))?;
+    let leaf = signer::x509::verify_chain(chain, state.engine.cawg_root()).map_err(|e| {
+        let code = if e.is::<signer::x509::StatusUnavailable>() { problem::STATUS_UNAVAILABLE } else { problem::UNTRUSTED_CERT };
+        (code, format!("{e:#}"))
+    })?;
     if leaf.ed25519_key != key {
         return Err((problem::KEY_BINDING, "signer_key is not the certificate's key".into()));
     }
-    Ok((chain, leaf))
+    Ok(leaf)
 }
 
 /// Waits until the connection `our_did` has a WebSocket. `false` if the

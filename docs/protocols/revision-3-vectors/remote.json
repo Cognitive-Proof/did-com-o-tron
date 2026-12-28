@@ -8,7 +8,7 @@
         "did:peer:2.wallet"
       ],
       "created_time": 1800000000,
-      "expires_time": 1800000300,
+      "expires_time": 1800000900,
       "body": {
         "mode": "delegate",
         "purpose": "Test remote",
@@ -40,6 +40,7 @@
           }
         }
       },
+      "pthid": "remote-invitation",
       "attachments": [
         {
           "id": "requester-proof",
@@ -56,12 +57,13 @@
                   "did:peer:2.wallet"
                 ],
                 "created_time": 1800000000,
-                "expires_time": 1800000300
+                "expires_time": 1800000900,
+                "pthid": "remote-invitation"
               },
               "body_sha256": "6Oz4iFyao_lBqEUxXnOnx2Q1I1ip87uVu6oPVS9-0rQ",
               "attachments_sha256": {}
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..2eh66hy4KP3aqjZKMhNr5QEfpuOwcrfjoRdg0Poq1PTz7Ud9HGQ1o7x0Lht0GzhtnujOkO2se3POQu4JrCypAQ"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..eSvES58vodNIuM2HjRyrNxmOJlfNd1BpWTI15WkeAX2Fw71mDf3ddJBaZX857T_dt5RXOI_onbYfuvwtulDlAA"
           }
         }
       ]
@@ -191,7 +193,7 @@
         "did:peer:2.agent"
       ],
       "created_time": 1800000000,
-      "expires_time": 1800000300,
+      "expires_time": 1800000600,
       "body": {
         "mode": "accept",
         "purpose": "Test accept",
@@ -224,6 +226,7 @@
           "principal": "mailto:test@example.org"
         }
       },
+      "pthid": "accept-invitation",
       "attachments": [
         {
           "id": "delegation",
@@ -313,7 +316,8 @@
                   "did:peer:2.agent"
                 ],
                 "created_time": 1800000000,
-                "expires_time": 1800000300
+                "expires_time": 1800000600,
+                "pthid": "accept-invitation"
               },
               "body_sha256": "uKVq-P4FIgPZN3dqWd8qA5c2u8sxYeJKKdRLptNIFK0",
               "attachments_sha256": {
@@ -321,7 +325,7 @@
                 "principal_x5c": "LMB4b7Fbw3rYzXabRkxB1tCeLWp8oBRMrtxEO12pgg8"
               }
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..KxNgGqBv6nsL3040r6EZVyi8yK3gO0SDq56m0zOqkG5F8csCkhFWuJ8SIRjYGwqSHMo5wTx3NXhaymUA2DI3DA"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..8TzAKGwYoER3e1gRp7fBIbaO9OLmSwetcTq-G_tIZSOwgZL15Is6DcrUs02U9OEjDeaTcOhDRDalV0XVi2U8CQ"
           }
         }
       ]

@@ -96,7 +96,7 @@ One per signer. Label `cawg.identity`; a second identity in the same manifest ge
 
 | Field | Value |
 |---|---|
-| `referenced_assertions` | hashed URIs (`url`, `hash`) of the announced labels and the hard binding, in the order c2pa-rs writes them. No `alg`: the claim's algorithm (SHA-256) applies. Hashes are over the assertion's JUMBF box as the claim hashes it. |
+| `referenced_assertions` | hashed URIs (`url`, `hash`) of the announced labels and the hard binding, each exactly once in any order. Validate membership independently of order. Preserve the original array order when verifying signatures and confirming the signed payload. No `alg`: the claim's algorithm (SHA-256) applies. Hashes are over the assertion's JUMBF box as the claim hashes it. |
 | `sig_type` | `cawg.x509.cose`. Nothing else is produced by this profile. |
 | `role` | the Sign-off `request.body.role` values, e.g. `cawg.creator`, `cawg.editor`. Omitted when empty. |
 | `expected_partial_claim`, `expected_claim_generator`, `expected_countersigners` | not set. A validator MUST NOT expect them from this signer. |

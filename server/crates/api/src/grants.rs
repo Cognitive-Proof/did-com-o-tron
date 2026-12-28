@@ -43,7 +43,7 @@ use tokio::sync::{broadcast, mpsc};
 use uuid::Uuid;
 
 use crate::{
-    signoff::{recv_until, verify_signer, wait_for_websocket},
+    signoff::{recv_until, verify_bound_chain, verify_signer, wait_for_websocket},
     AppState,
 };
 
@@ -458,6 +458,7 @@ impl GrantExchange {
         // Our own agent countersigns now. A remote agent (flow 3) adds its
         // proof in its first `delegated` exchange.
         if let Some(agent) = self.state.grants.agent.as_ref().filter(|a| a.did_key == self.delegation.agent) {
+            verify_bound_chain(&self.state, &agent.chain, &agent.did_key)?;
             add_proof(&mut vc, &agent.key, &now()).map_err(|e| invalid(&e.to_string()))?;
         }
         Ok(Grant {
@@ -548,7 +549,9 @@ pub type Refused = (&'static str, String);
 
 /// The checks before signing: window, status bit (live, from our list),
 /// scope. Returns the grant and the status check to record.
-pub fn authorize(grants: &Grants, req: &SignUnderGrant, origin_did: &str) -> std::result::Result<(Grant, Value), Refused> {
+pub fn authorize(state: &AppState, req: &SignUnderGrant) -> std::result::Result<(Grant, Value), Refused> {
+    let grants = &state.grants;
+    let origin_did = &state.agent.web_did().did;
     let grant = grants.get(&req.grant_id).ok_or((problem::DELEGATION_INVALID, "no such grant".to_string()))?;
     let t = now();
     if t < grant.valid_from || t > grant.valid_until {
@@ -565,6 +568,11 @@ pub fn authorize(grants: &Grants, req: &SignUnderGrant, origin_did: &str) -> std
             format!("the grant covers {} for {}, not {} for {}", grant.scope.production, grant.scope.uses.join(", "), requested.production, requested.uses.join(", ")),
         ));
     }
+    // Recheck the stored principal before every delegated use.
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    let chain = grant.principal_x5c.iter().map(|der| STANDARD.decode(der))
+        .collect::<Result<Vec<_>, _>>().map_err(|e| (problem::UNTRUSTED_CERT, e.to_string()))?;
+    verify_bound_chain(state, &chain, &grant.principal_key)?;
     let status_check = json!({
         "statusListCredential": grants.list_url(),
         "statusListIndex": grant.status_index.to_string(),

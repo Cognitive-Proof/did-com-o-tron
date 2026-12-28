@@ -227,7 +227,11 @@ def check_direct(name, v):
     assert identity["signer_payload"] == cbor2.loads(payload)
     cose = cbor2.loads(identity["signature"])
     assert cose.tag == 18 and list(cose.value) == [protected, {}, None, sig]
-    for ref in identity["signer_payload"]["referenced_assertions"]:
+    refs = identity["signer_payload"]["referenced_assertions"]
+    labels = [ref["url"].split("/")[-1] for ref in refs]
+    expected_labels = [a["label"] for a in req["body"]["assertions"]] + ["c2pa.hash.data"]
+    assert sorted(labels) == sorted(expected_labels) and len(labels) == len(set(labels))
+    for ref in refs:
         label = ref["url"].split("/")[-1]
         if label not in evidence:
             continue
@@ -257,18 +261,43 @@ def check_recovery(case):
     assert lost["thid"] == trigger.get("thid", trigger["id"])
     assert lost["to"] == [trigger["from"]] and trigger["to"] == [lost["from"]]
     receipt = (j(trigger), j(lost))
+    opening = messages[trigger.get("thid", trigger["id"])]
+    deadline = opening["expires_time"]
+    if case["exchange"] == "remote":
+        deadline = max(messages[t]["expires_time"] for t in ("remote", "accept"))
+        assert trigger["expires_time"] < messages["accept"]["expires_time"] < deadline
 
     def retry(msg, at):
         if (
             msg["id"] != trigger["id"]
             or j(msg) != receipt[0]
-            or at >= trigger["expires_time"] + 86400
+            or at >= deadline + 86400
         ):
             return None
         return receipt[1]
 
     assert retry(deepcopy(trigger), trigger["expires_time"] + 1) == receipt[1]
+    assert retry(trigger, deadline + 86399) == receipt[1]
+    assert retry(trigger, deadline + 86400) is None
     assert retry(dict(trigger, body={}), trigger["created_time"]) is None
+
+
+def check_issue(body, leaf):
+    assert body["serial"] == format(leaf.serial_number, "x")
+    assert body["not_after"] == leaf.not_valid_after_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    if "assurance" in body:
+        policies = {p.policy_identifier.dotted_string for ext in leaf.extensions
+                    if isinstance(ext.value, x509.CertificatePolicies) for p in ext.value}
+        assert body["assurance"] in policies
+
+
+def check_ack(opening, ack, serial):
+    assert ack["type"] == opening["type"].rsplit("/", 1)[0] + "/ack"
+    assert ack["thid"] == opening["id"] and ack["body"] == {"serial": serial}
+    sender, recipient = opening["from"], opening["to"][0]
+    if opening["type"].endswith("/revoke"):
+        sender, recipient = recipient, sender
+    assert ack["from"] == sender and ack["to"] == [recipient]
 
 
 def run():
@@ -301,6 +330,8 @@ def run():
         messages = v.get("messages", [])
         openings = {m["id"]: m for m in messages if "thid" not in m}
         for m in messages:
+            if m["type"].endswith("/request"):
+                assert m["pthid"] == m["id"] + "-invitation"
             verify_message(m, methods)
             opening = openings[m.get("thid", m["id"])]
             assert on_time(m, opening, trust["now"])
@@ -310,6 +341,17 @@ def run():
             assert not on_time(late, opening, trust["now"])
         if name.startswith("direct-"):
             check_direct(name, v)
+        if name in ("enrollment", "renewal", "cert-revoke"):
+            ack = messages[-1]
+            serial = v["stored"]["serial"] if name == "cert-revoke" else messages[3]["body"]["serial"]
+            check_ack(messages[0], ack, serial)
+            for bad in (dict(ack, thid="other"), dict(ack, body={"serial": "ff"}),
+                        dict(ack, to=[ack["from"]], **{"from": ack["to"][0]})):
+                assert rejected(check_ack, messages[0], bad, serial)
+            if name == "cert-revoke":
+                assert messages[0]["body"] == {"serial": serial}
+                assert attachments(messages[0])["proof"]["jws"].startswith(
+                    u(j({"alg": "EdDSA", "kid": kid("wallet")})) + ".")
         if name in ("enrollment", "renewal"):
             csr = x509.load_der_x509_csr(
                 decode(attachments(messages[0])["csr"]["base64"])
@@ -319,6 +361,11 @@ def run():
                 decode(attachments(messages[3])["chain"]["base64"])
             )
             leaf.verify_directly_issued_by(ca)
+            body = messages[3]["body"]
+            check_issue(body, leaf)
+            for change in ({"serial": "ff"}, {"not_after": "2000-01-01T00:00:00Z"},
+                           {"assurance": "1.2.3"}):
+                assert rejected(check_issue, dict(body, **change), leaf)
             assert (
                 leaf.public_key()
                 == csr.public_key()

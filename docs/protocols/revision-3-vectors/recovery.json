@@ -1,4 +1,5 @@
 [
+  {"exchange":"cert-revoke","retry":"cert-revoke","lost":"cert-revoke-ack"},
   {"exchange":"enrollment","retry":"enrollment-response","lost":"enrollment-issue"},
   {"exchange":"renewal","retry":"renewal-response","lost":"renewal-issue"},
   {"exchange":"remote","retry":"remote-grant","lost":"remote-ack"},

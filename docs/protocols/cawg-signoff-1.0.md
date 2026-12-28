@@ -86,8 +86,9 @@ requester              wallet               requester              principal
  │── ack ─────────────▶│                     │◀────────── revoke ───│ (or ──▶)
 ```
 
-Threading: `thid` = the `request` `id`. `pthid` on `request` = the OOB invitation `id` (ties the
-exchange to the session). `notice`, `revoke` and `withdraw` start their own threads and name the
+Threading: `thid` = the `request` `id`. Every `request` MUST carry the OOB invitation
+`id` as `pthid`. Check it against the invitation for that connection, including the
+agent's own invitation on an acceptance thread. `notice`, `revoke` and `withdraw` start their own threads and name the
 grant or credential by id.
 
 ## Messages
@@ -285,9 +286,11 @@ Requester checks:
    and don't rely on c2pa-rs alone. Apply [status decisions](cawg-didcomm-common-1.0.md#status-decisions)
    at receipt and immediately before signing or committing. Refuse revoked certificates
    with `…untrusted-cert` and unknown status with `…status-unavailable`. Apply the same
-   active-status requirement to card answers. **Release blocker** — the documented
-   did-com-o-tron implementation lacks CRL checks and can accept revoked certificates.
-   Disable affected operations until revoked, unavailable and stale evidence tests pass.
+   active-status requirement to card answers. The reference signer's single-issuer test
+   profile reads a complete direct DER CRL at each chain check. Require an
+   authorized signature, matching issuer, thisUpdate no more than 24 hours old
+   (reject at 24 hours) and nextUpdate strictly in the future. Missing, stale,
+   malformed or unsupported evidence blocks use. See [configuration](../../README.md).
 3. **Consent:** the VC is unchanged except for the added proof, and the new proof verifies with
    `signer_key`.
    - `direct`: the cert's email = the consent subject (consent-a-tron rule).
