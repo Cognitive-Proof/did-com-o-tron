@@ -100,7 +100,7 @@ which it prefers.
 applicant                                   ca
  │  (scans the CA's invitation; enrollment: the one on its finished enrollment page)
  │── request ──────────────────────────────▶│ CSR, profile, identifier
- │◀──────────────────────────── challenge ──│ nonce, proofing method(s)
+ │◀──────────────────────────── challenge ──│ signed: CA domain, nonce, proofing method
  │   email-code: the code arrives by email
  │   presentation: ◀── request-presentation / presentation ──▶ (nested thread)
  │── response ─────────────────────────────▶│ signed: proof of possession over the nonce
@@ -124,7 +124,8 @@ Before the `request`, the applicant MAY send a Discover Features 2.0 `queries` f
 All messages are **authcrypt**ed between the connection's pairwise peer DIDs (`did:peer:2`, or
 `did:peer:4`). Messages marked *signed* also carry a **proof** attachment in
 [shared proof format](cawg-didcomm-common-1.0.md#proof-attachments), with the statement `type`
-`https://cawg.io/protocols/cawg-cert-enroll/1.0/proof`. For a response the main JWS `kid` identifies the CSR key using the common fragment rule
+`https://cawg.io/protocols/cawg-cert-enroll/1.0/proof`. The CA signs its `challenge` with
+[`ca-proof`](cawg-didcomm-common-1.0.md#ca-proof) instead. For a response the main JWS `kid` identifies the CSR key using the common fragment rule
 (`z6Mk…` for Ed25519, `zDn…` for P-256) and `alg` matches it. This is the proof of possession that
 counts: the CSR's own signature is checked but can be replayed, the proof cannot, because it covers
 the CA's nonce, the thread and the connection DIDs.
@@ -154,13 +155,15 @@ The CA checks the CSR's signature and that its key is `body.key`, and refuses an
 an unsupported key type, or a key it has already certified for another identity
 (`…key-reused`).
 
-### `challenge`
-`type: …/challenge`, with `expires_time` (default +15 min; 10 min maximum for `email-code`).
+### `challenge` (*signed*)
+`type: …/challenge`, with `expires_time` (default +15 min; 10 min maximum for `email-code`). It limits
+receipt of the `response`. Later steps run to the [operation deadline](cawg-didcomm-common-1.0.md#deadlines).
 
 ```jsonc
 {
   "thid": "<request id>",
   "body": {
+    "ca_did": "did:web:certs.cognitive-proof.com",   // the CA, verified by `ca-proof`
     "nonce": "b64url(32 random bytes)",     // fresh and single-use
     "method": "email-code",                  // the one the CA chose from request.body.proofing, or "renewal"
     "sent_to": "b@example.com",              // email-code
@@ -168,13 +171,43 @@ an unsupported key type, or a key it has already certified for another identity
       "issuers": ["did:web:…"], "types": ["EmailCredential"]
     },
     "alg": ["EdDSA"]                         // proof algorithm for the requested key: ES256 for P-256
-  }
+  },
+  "attachments": [
+    { "id": "ca-proof", … }                  // by a key of ca_did
+  ]
 }
 ```
 
 For `enrollment`, the CA MUST already have found the finished enrollment from `pthid` and checked
 that the enrollment's email is `request.body.identifier`; otherwise it answers with a problem
 report (`…enrollment-not-found`), not a challenge.
+
+#### CA authentication
+
+The wallet MUST verify the [`ca-proof`](cawg-didcomm-common-1.0.md#ca-proof) before it does anything else with
+the challenge. It then shows the verified CA domain and the
+[fingerprint](#key-fingerprint) of its own key, and continues only if the CA is one it is configured to trust or the
+person approves that domain.
+
+For `email-code`, somebody posing as a CA could ask the real one for a certificate for the
+person's address and their own key, and collect the code from the person. So the email MUST contain,
+besides the code:
+
+- the CA's domain, as in `ca_did`;
+- the fingerprint of `request.body.key`;
+- an instruction to enter the code only in a wallet that shows the same domain and fingerprint, and to
+  ignore the email otherwise.
+
+Beside the code field the wallet MUST show the domain and its own key's fingerprint, and MUST require the person to confirm
+that both match the email before it sends the code. In a relayed enrollment the
+fingerprint in the email is that of the attacker's key, so it differs.
+
+For `presentation`, `ca_did` is the audience the wallet requires, see [presentation binding](#presentation-binding).
+
+#### Key fingerprint
+
+The first 16 bytes of SHA-256 over the key's DER SubjectPublicKeyInfo, as uppercase hex in groups of
+four. The CA computes it from the CSR key, the wallet from the key it holds.
 
 #### Email challenge limits
 
@@ -212,8 +245,7 @@ CA checks:
 2. **Identity**, by method:
    - `enrollment`: the enrollment is finished (cert-site: `verified && paid && id_checked &&
      address_confirmed`) and has no certificate yet. The CA and wallet MUST display the same
-     fingerprint (first 16 bytes of SHA-256 over DER SubjectPublicKeyInfo, uppercase hex
-     in groups of four). The CA MUST require explicit confirmation in the original
+     [fingerprint](#key-fingerprint). The CA MUST require explicit confirmation in the original
      authenticated enrollment session before issuance. Bind confirmation to the enrollment,
      thread, CSR key and nonce. On cancellation, mismatch or expiry invalidate the pending
      request and invitation and issue nothing (`…not-confirmed` or `…expired`). Never carry
@@ -233,13 +265,14 @@ While waiting for the person to confirm (`enrollment`), the CA MAY send a `statu
 ### Presentation binding
 
 For `method: "presentation"` the CA MUST persist a single pending record keyed
-by the fresh nonce. Bind it to the CA’s configured bare `did:web`, authenticated
+by the fresh nonce. Bind it to the CA’s `did:web` as sent in `ca_did`, authenticated
 applicant and CA peer DIDs, enrollment request ID, profile, identifier, CSR
 key, SHA-256 of the DER CSR, expiry and the CA-created Present Proof thread ID.
 Do not reassign that record. The nested exchange MUST use the same authenticated
 peers, with `pthid` equal to the enrollment request ID. The CA sends the nonce
-as the presentation challenge and its configured DID as the audience (domain).
-The wallet checks both against the enrollment before presenting.
+as the presentation challenge and `ca_did` as the audience (domain).
+Before presenting, the wallet MUST check that they equal the nonce and `ca_did` of the
+challenge whose `ca-proof` it verified on this thread.
 
 Require a verified holder proof covering that challenge, audience and presented
 credential. Check issuer and type against the CA challenge, current validity and
@@ -301,12 +334,14 @@ signed keep their signatures. Whether a validator still accepts them depends on 
 and revocation policy.
 
 ### `decline`
-`type: …/decline`. Body: `{ "reason"? }`. Either party abandons the enrollment.
+`type: …/decline`. Body: `{ "reason"? }`. Either party abandons the enrollment, at any time before `issue`.
+The CA then invalidates the pending request and nonce and issues nothing. After `issue`, use `revoke`.
 
 ### Errors (Report Problem 2.0)
 `e.p.msg.cawg-cert-enroll.expired`, `…invalid-csr`, `…unsupported-key`, `…unsupported-profile`,
 `…key-reused`, `…key-binding`, `…invalid-nonce`, `…enrollment-not-found`, `…proofing-failed`,
-`…not-confirmed`, `…chain-mismatch`, `…renewal-refused`, `…unexpected-message`. All have scope
+`…not-confirmed`, `…chain-mismatch`, `…renewal-refused`, `…ca-unverified`, `…status-unavailable`,
+`…unexpected-message`. All have scope
 `p` (the exchange ends) except a wrong email code (`e.m.…proofing-failed`, see `response`).
 
 ## Renewal
@@ -318,7 +353,8 @@ Exclude both proofs as specified in the common table. Verify the old signature w
 leaf identified by `renews` and the new signature against the pending CSR. Bind the nonce
 to that serial, CSR, profile, identifier, peer pair and thread. A missing or invalid proof
 ends renewal with `…renewal-refused`. A wallet without the old key starts a fresh enrollment
-without `renews`. Unknown old certificate status cannot authorize a renewal.
+without `renews`. Unknown old certificate status cannot authorize a renewal: refuse it with
+`…status-unavailable`. Use the same code when the status of a presented credential is unknown.
 
 If the old certificate is unexpired, unrevoked and of the same profile and identity, the CA MAY skip
 proofing (the `challenge` then has `method: "renewal"`) and keep the old certificate's policy OID and issue with the same identity, then revoke the old one with reason `superseded` once
@@ -358,6 +394,8 @@ UI flow, not a protocol change.
   the enrolled person's browser session, and the person confirms the key fingerprint on that page.
 - **Weak proofing:** `email-code` proves only mailbox control. A CA that offers it marks such
   certificates with their own policy OID, and requesters that need more can refuse them.
+- **Fake CA:** the `ca-proof` shows which domain asks, and the fingerprint in the email shows whose key the code is for.
+  Both rely on the person comparing them, so `email-code` stays the weaker method.
 - **Wrong CA:** the applicant checks the chain against roots it already trusts, not against what the
   CA says. A CA's DID document `roots` is a hint, not a trust anchor.
 - **Correlation:** the pairwise `did:peer` is not in the certificate. The certificate does reveal the

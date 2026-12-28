@@ -48,7 +48,7 @@ optionally `signer_key` as in [`identify`](cawg-signoff-1.0.md#identify-and-cosi
   "valid_until": "2027-01-05T09:00:00Z",
   "status": {                              // the entry the service assigned
     "statusListCredential": "https://delegate.utopia-world.dev/status/1",
-    "statusListIssuer": "did:key:z6Mk…status",
+    "statusListIssuer": "did:web:delegate.utopia-world.dev:status",
     "statusListIndex": "48213"
   }
 }
@@ -65,23 +65,17 @@ direction-changing characters.
 ### Status authority
 
 This revision extends Route A. Require the [status entry](../../schemas/revision-3.schema.json)
-(`$defs/status`) in the signed request. Before approval the wallet MUST resolve the
-authenticated requester’s current DID document and match the Ed25519 public key
-of `statusListIssuer` to an authorized `assertionMethod` by key bytes. Copy all
-three fields unchanged into the signed `CawgDelegationStatus` caveat. Append
-`https://cawg.io/delegation/status/v3` to the ZCAP context using the
-[pinned context](../../schemas/status-list-issuer-v3.jsonld). The service MUST
+(`$defs/status`) in the signed request, and apply the
+[status authority](cawg-didcomm-common-1.0.md#status-authority) rules, with the delegation service as requester. Copy all
+three fields unchanged into the signed `CawgDelegationStatus` caveat. The service MUST
 compare the caveat to the request before acceptance.
 
-For activation, invocation and current file status, repeat the authorization
-check and apply the [common status rules](cawg-didcomm-common-1.0.md#status-decisions).
+At activation, invocation and when checking a file's current status, resolve the status document again
+and apply the [common status rules](cawg-didcomm-common-1.0.md#status-decisions).
 File verifiers obtain the requester DID from a trusted mapping for the verified
-ICA issuer. Never derive authority from the list URL or an untrusted capability.
-Verify the principal signature over the caveat, then require the list VC issuer
-to equal the signed pin and its proof to verify with that exact key. Missing
-mapping, missing pin, removed key or mismatch gives unknown status and blocks
-new use. Rotation requires a new grant. Keep historical results separate.
-Peers MUST negotiate this extension before use. Refuse unsupported profiles.
+ICA issuer, and require the caveat's `statusListIssuer` to be on that host.
+Never derive authority from an untrusted capability: verify the principal signature over the caveat first.
+A missing mapping gives unknown status and blocks new use. Keep historical results separate.
 
 ### Attribution
 
@@ -125,7 +119,7 @@ On approval the wallet:
 
    | ZCAP | Value |
    |---|---|
-   | `@context` | as in the profile |
+   | `@context` | exactly the [array below](#capability-context) |
    | `id` | a fresh `urn:uuid` |
    | `invocationTarget` | the principal key's `did:key` |
    | `parentCapability` | `urn:zcap:root:` and the percent-encoded `invocationTarget` |
@@ -136,6 +130,24 @@ On approval the wallet:
    | `proof` | `eddsa-jcs-2022` by the principal key, `proofPurpose: "capabilityDelegation"`, `capabilityChain` with only `parentCapability`, `created` now |
 
 3. sends the `grant`. This example shows a pseudonymous card grant.
+
+#### Capability context
+
+The ZCAP, and its proof's own `@context`, MUST have exactly these four entries in this order: the three of the
+profile's example, then the revision 3 status extension.
+
+```json
+[
+  "https://w3id.org/zcap/v1",
+  "https://w3id.org/security/data-integrity/v2",
+  "https://cawg.io/identity/1.5/delegation/context/",
+  "https://cawg.io/delegation/status/v3"
+]
+```
+
+The service refuses any other array with `…delegation-invalid`.
+
+#### Example
 
 ```jsonc
 {
@@ -185,7 +197,7 @@ Before accepting a new grant, the service MUST check that:
    `principal-proof`. For pseudonymous require a fresh key distinct from signer and agent and verify
    `principal-proof` with the fresh key. Enforce any requested `signer_key`;
 5. the ZCAP follows the profile, says exactly what the request asked for, and was `created` between the
-   `request` and now (allowing for a small clock difference);
+   `request` and now, with 60 seconds allowed on each side for clock differences;
 6. the ZCAP ID is fresh. For a pseudonymous grant reject any principal key
    previously seen by the service as an identity, agent or principal key. Never
    accept a prior pseudonymous key as a later identity, principal or agent key.

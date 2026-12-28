@@ -39,13 +39,40 @@
       "created_time": 1800000000,
       "expires_time": 1800000300,
       "body": {
+        "ca_did": "did:web:ca.example",
         "nonce": "eL-O50n-Fv09g8Th9CfPPTj8hxR2CvvaOzyuElb-o0A",
         "method": "renewal",
         "alg": [
           "EdDSA"
         ]
       },
-      "thid": "renewal"
+      "thid": "renewal",
+      "attachments": [
+        {
+          "id": "ca-proof",
+          "media_type": "application/json",
+          "data": {
+            "json": {
+              "type": "https://cawg.io/protocols/cawg-cert-enroll/1.0/proof",
+              "revision": 3,
+              "message": {
+                "id": "renewal-challenge",
+                "type": "https://cawg.io/protocols/cawg-cert-enroll/1.0/challenge",
+                "from": "did:peer:2.ca",
+                "to": [
+                  "did:peer:2.wallet"
+                ],
+                "created_time": 1800000000,
+                "expires_time": 1800000300,
+                "thid": "renewal"
+              },
+              "body_sha256": "navlN-O9d5WR2neA-uccowpxly8mZ_W_Byho9jzb4Aw",
+              "attachments_sha256": {}
+            },
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6Y2EuZXhhbXBsZSNrZXktMSJ9..c4VRx1ccPFemuVl0jCuW0ILWV5_835h49mE1PFc-rvaJzXLwOiLXSYfSr4DKsVPrOoB5nZaP6zL__3lB3d2sDw"
+          }
+        }
+      ]
     },
     {
       "id": "renewal-response",

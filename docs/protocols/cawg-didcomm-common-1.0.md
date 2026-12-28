@@ -11,22 +11,19 @@
 
 ## Migration
 
-These are proposed requirements for the provisional 1.0 drafts. Existing implementations may
-lack mandatory proofs, agent acceptance, assurance checks and status validation. Revision 3
-is wire-incompatible with the earlier drafts. Keep existing PIURIs for coordinated draft
-testing only. Peers MUST agree on this revision before exchanging messages, through deployment
-configuration or an explicit capability agreement. Refuse incompatible peers. A published
-earlier version requires a new PIURI before deployment. Never silently fall back.
+Revision 3 replaces the earlier 1.0 drafts and keeps their PIURIs. No wallet for those drafts
+was released, so there is nothing to negotiate: implementations move to this revision together.
+Refuse a message without a proof that this revision requires. Never fall back to an earlier draft.
+Once a 1.0 wallet or service is released to others, any further incompatible change
+requires a new PIURI with a new major version.
 
-Revision 3 changes signed statements, cosign evidence and delegation validation.
-For ZCAP, negotiate the [signed status issuer](cawg-zcap-delegation-1.0.md#status-authority) and [explicit attribution](cawg-zcap-delegation-1.0.md#attribution)
-before exchanging grants. Never interpret an older grant without attribution as
+Earlier proofs cannot be upgraded by adding fields. Start new threads and issue new grants.
+Never interpret an older grant without [attribution](cawg-zcap-delegation-1.0.md#attribution) as
 permission to publish. Require fresh approval for a change of disclosure.
-The default applies only in the wallet before approval. The signed ZCAP grant
+The attribution default applies only in the wallet before approval. The signed ZCAP grant
 body always includes `attribution`. The authcrypted ack echoes it. The capability
 proof inside `delegation` remains covered by the attachment digest in both modes.
 The certificate-backed delegation VC uses its existing public form without this field.
-Revision 2 proofs cannot be upgraded by adding fields. Start new threads after negotiation.
 Use the normative [wire tables and transitions](revision-3.md) alongside each profile.
 The [verification fixture](revision-3-fixture.json) uses synthetic identities.
 
@@ -71,9 +68,10 @@ this works the same over DIDComm v1.
 
 Use the family PIURI followed by `/proof` as the statement type. Require integer revision 3 in the statement. Require id, type, from, a single-element
 to array, created_time and expires_time on every application message. Times are integer
-Unix seconds UTC. Require created_time <= now < expires_time for first processing.
+Unix seconds UTC. For first processing require created_time <= now + 60 and now < expires_time.
+The 60 seconds allow for a sender whose clock is fast. Expiry has no such allowance.
 Include thid and pthid exactly when present, never null. Validate parent IDs against
-the invitation or parent exchange. Replies cannot extend the applicable operation deadline.
+the invitation or parent exchange. Apply the [deadlines](#deadlines) below.
 Retain the original signed request alongside approval proofs for audit.
 Preserve the wire values
 of the listed message fields. Use unpadded base64url and a detached JWS over JCS(statement).
@@ -83,6 +81,7 @@ when computing `attachments_sha256`. Include every other attachment's complete `
 
 | Message | Required and excluded IDs | Authorized keys in order |
 |---|---|---|
+| Enrollment challenge | `ca-proof` | CA's authorized DID method |
 | Enrollment response | `proof` | CSR key |
 | Renewal response | `proof`, `prior-proof` | New CSR key, old leaf key |
 | Enrollment revoke | `proof` | Applicant leaf or configured CA notification key, according to sender |
@@ -100,6 +99,24 @@ the fragment to identify that key. For every did:key K = did:key:M, require prot
 JWS kid exactly K#M. Reject bare K, a different fragment or an unprotected kid.
 Body fields use K. This applies equally to prior-proof and notification keys. Enrollment also permits ES256 for P-256. Reject failure
 with the family's `…key-binding` or the more specific requester error below.
+
+## Deadlines
+
+The **operation deadline** is the `expires_time` of the message that opened the thread. Every
+later message on the thread MUST have an `expires_time` no later than it. A thread opened to
+complete another one, such as agent acceptance or a nested presentation, MUST NOT outlast
+its parent. A step may have a shorter limit of its own, which ends only that step.
+
+| Opening message | Longest lifetime | Shorter limits inside it |
+|---|---|---|
+| Sign-off `request` | 24 hours, or 7 days for `delegate` and `accept` | `sign-request`: 5 minutes by default |
+| Enrollment `request` | 24 hours, or 7 days when `enrollment` is offered | `challenge`: 15 minutes, 10 for `email-code`. It limits receipt of the `response` only |
+| `revoke`, `withdraw`, `notice` | 24 hours | none |
+
+Refuse an opening message with a longer lifetime. Waiting for a person, for example to confirm a
+fingerprint, runs to the operation deadline and not to the limit of an earlier step. At the operation
+deadline the operation fails unless its effect was already committed.
+[Recovery](revision-3.md#recovery) then applies.
 
 ## Status decisions
 
@@ -120,6 +137,28 @@ Verifiers MUST expose current status separately from file integrity and historic
 Missing status support is a release blocker for any operation requiring active evidence.
 A conforming implementation MUST refuse when it cannot perform these checks.
 Unknown never establishes authorization. Revocation requests themselves remain possible.
+
+### Status authority
+
+A status entry names who may sign its list in `statusListIssuer`. It is a `did:web` used only for
+status, for example `did:web:example.org:status`, whose document is at
+`https://example.org/status/did.json`. The same rules apply to delegation VCs, ZCAPs and consent
+credentials:
+
+1. The host, with any port, MUST be the one in the requester's `did:web`. The DID MUST differ from it, so it has a path.
+2. Its document lists the status keys under `assertionMethod`. No key may appear in both that document and
+   the requester's. Compare key bytes. A status key then cannot sign requests or
+   revocation notices, and a requester key cannot sign status lists.
+3. Before approving, the wallet resolves both documents over HTTPS, checks rules 1 and 2, and copies the entry
+   unchanged into what it signs. For a consent credential the entry is already there. The wallet checks it before adding its proof.
+4. To use a list, require its VC `issuer` to equal the signed `statusListIssuer`, and its proof to
+   verify with an Ed25519 key that the current status document lists under `assertionMethod`.
+   Never derive authority from the list URL.
+
+To rotate a key, add the new one to the status document, sign every list again, then remove the old one.
+Existing grants and consents stay valid. A list signed by a removed key gives **unknown**
+until it is signed again. Changing the DID itself requires a new grant or consent.
+A missing entry, a failed resolution or a mismatch also gives **unknown**.
 
 ## Requester proof
 
@@ -151,6 +190,7 @@ It has the form of a [`proof`](#proof-attachments), with two differences:
 - `attachments_sha256` covers every attachment but `requester-proof` itself.
 
 The key MUST be an Ed25519 key that the `did:web` document lists under `assertionMethod`, by reference or embedded.
+Every key listed there can speak for the requester. Keep [status keys](#status-authority) out of it.
 
 ### What the wallet checks
 
@@ -181,3 +221,16 @@ For ZCAP, `link_url` MUST be on the verified host.
   terms.
 - **Doesn't stop a lookalike domain.** The proof shows which domain asks, not whether to trust it. That needs a list of
   known requesters, e.g. over TRQP.
+
+## CA proof
+
+Every Enrollment `challenge` MUST carry `ca-proof`, for every method including `renewal`. It has the form of a
+[requester proof](#requester-proof), with `body.ca_did` in place of `body.requester_did`, and
+`attachments_sha256` covers every attachment but `ca-proof` itself. The wallet makes the same four checks
+and shows the host in the same way. On a missing proof or a failed check it MUST refuse with
+`e.p.msg.cawg-cert-enroll.ca-unverified`. Until the proof verifies, the wallet MUST NOT ask for a
+code, present a credential or send a `response`.
+
+The statement names both connection DIDs, so a fake CA cannot pass on a real CA's challenge.
+It can still sign with a domain of its own. See
+[the wallet's checks](cawg-cert-enroll-1.0.md#ca-authentication) for what stops that.

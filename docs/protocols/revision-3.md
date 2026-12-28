@@ -46,8 +46,8 @@ the same display and digest checks. Number credentials consecutively from zero.
 | decline | reason? | — |
 
 Use the [asset digest definitions](cawg-signoff-1.0.md#asset-digests) for all modes.
-Require the [ZCAP status pin](cawg-zcap-delegation-1.0.md#status-authority) in both
-the request and signed capability. The [component schemas](../../schemas/revision-3.schema.json)
+Require the [status authority](cawg-didcomm-common-1.0.md#status-authority) in the request and in the signed
+capability or credential. The [component schemas](../../schemas/revision-3.schema.json)
 define status, presentation state, file digests and revoked replies. Validate
 the corresponding fragment and enforce cross-message equality separately.
 
@@ -63,12 +63,13 @@ requires both `proof` and `principal-proof`. Both carry the signed capability.
 | Message | Body | Attachments |
 |---|---|---|
 | request | profile, identifier, key, proofing, renews? | csr |
-| challenge | nonce, method, alg, sent_to for email-code, presentation for presentation | — |
+| challenge | ca_did, nonce, method, alg, sent_to for email-code, presentation for presentation | — |
 | response | nonce, code for email-code, presentation_thid for presentation | — |
 | status | state, fingerprint | — |
 | issue | serial, not_after, assurance? | chain |
 | ack | serial | — |
 | revoke | serial, reason? | — |
+| decline | reason? | — |
 
 For presentation require [presentation binding](cawg-cert-enroll-1.0.md#presentation-binding).
 The pending record is local CA state. Never send it as an extra body field.
@@ -82,7 +83,7 @@ timeout. Local cancellation before commit stops processing and reports failure t
 
 | Operation | Allowed sequence |
 |---|---|
-| Enrollment or renewal | request → challenge → response → optional pending status → issue → ack. A retryable code error returns to waiting for response. Pending confirmation blocks issue. |
+| Enrollment or renewal | request → challenge → response → optional pending status → issue → ack. A retryable code error returns to waiting for response. Pending confirmation blocks issue. Either party may decline before issue. |
 | Direct or delegated | request → consent → sign-request → signature → signed ack. A missing ack leaves file inclusion unknown. |
 | Identify or cosign | request → consent → signed ack |
 | Local VC grant | request → grant → local acceptance → granted ack |
@@ -129,7 +130,20 @@ Run each mutation independently against a fresh receiver unless stated otherwise
 | Same ID and changed reason after acceptance | Reject changed replay |
 | Exact duplicate after expiry within retention | No second effect |
 | Remove statusListIssuer from a delegation | Reject schema, unknown authority |
-| Issuer differs from signed pin | Refuse use even if the list reports active |
+| List issuer differs from the signed statusListIssuer | Refuse use even if the list reports active |
+| Status DID on another host, or equal to the requester DID | Refuse before approval |
+| Same key in the requester and status documents | Refuse before approval |
+| Request or revocation notice signed by a status key | Reject key binding |
+| Status key rotated, lists signed again | Existing grants stay usable |
+| List still signed by a removed status key | Unknown, refuse new use |
+| Consent status without statusListIssuer | Reject schema |
+| created_time 60 seconds ahead, then 61 | Accept, then reject |
+| Reply expires after the opening message | Reject |
+| Challenge without ca-proof, or with one by another DID | Refuse, send no code or presentation |
+| Real CA's challenge passed on over another connection | Refuse, the statement names other DIDs |
+| Email names another key fingerprint than the wallet shows | Person does not confirm, no code sent |
+| Presentation audience differs from ca_did | Refuse to present |
+| Capability with a missing, extra or reordered context | Refuse delegation-invalid |
 | Expired CRL, unavailable evidence or revoked leaf | Refuse new signing in all three cases |
 | Matching cosign VCs but different asset.binding | Refuse before signing |
 | Revoke pending ZCAP then link holder | Remain revoked |

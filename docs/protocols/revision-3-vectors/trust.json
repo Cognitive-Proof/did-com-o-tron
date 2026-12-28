@@ -12,15 +12,35 @@
           "crv": "Ed25519",
           "x": "hgwiiIk11TVXVmdvxr2xhxbEWZz657CB5mnei9WX0ho"
         }
-      },
+      }
+    ]
+  },
+  "status_authority": {
+    "id": "did:web:example.org:status",
+    "assertionMethod": [
       {
-        "id": "did:web:example.org#status",
-        "controller": "did:web:example.org",
+        "id": "did:web:example.org:status#key-1",
+        "controller": "did:web:example.org:status",
         "type": "JsonWebKey2020",
         "publicKeyJwk": {
           "kty": "OKP",
           "crv": "Ed25519",
           "x": "60_vVVoCULO-88jVCb-7o3i4oQNZQuZlllnB_d25zoU"
+        }
+      }
+    ]
+  },
+  "ca": {
+    "id": "did:web:ca.example",
+    "assertionMethod": [
+      {
+        "id": "did:web:ca.example#key-1",
+        "controller": "did:web:ca.example",
+        "type": "JsonWebKey2020",
+        "publicKeyJwk": {
+          "kty": "OKP",
+          "crv": "Ed25519",
+          "x": "mdyFpPBeUi1Dr0Tlrvqf6qD_WHcB013BwJvonnsE5Xs"
         }
       }
     ]

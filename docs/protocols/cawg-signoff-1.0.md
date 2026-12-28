@@ -37,8 +37,9 @@ form, show the principal certificate, email, agent and scope that will be public
 For ZCAP follow the [attribution rules](cawg-zcap-delegation-1.0.md#attribution).
 W3C card holders choose public or pseudonymous for each grant.
 
-**Implementation:** did-com-o-tron and Open Wallet Tauri implement the credential form. Nothing implements the ZCAP
-form over DIDComm yet: the Utopia Delegation Service (`utopia-delegate`) takes ZCAPs on its web page only.
+**Implementation:** nothing implements revision 3 yet. did-com-o-tron and Open Wallet Tauri implement the credential form of the
+earlier draft, without agent acceptance, the status authority or certificate status checks. Nothing implements the ZCAP
+form over DIDComm: the Utopia Delegation Service (`utopia-delegate`) takes ZCAPs on its web page only.
 
 Why a dedicated protocol: the wallet can present the proposed sign-off (thumbnail, terms,
 assertions), carry the bytes the wallet must sign, cosign consent credentials, and grant and revoke
@@ -145,7 +146,7 @@ time. For principal revocation use the VC issuer or the original ZCAP grant’s 
       "valid_until": "2027-01-08T00:00:00Z",                      // ≤ 31 days
       "status": {                                                  // the entry the requester assigned
         "statusListCredential": "https://did-tron.cognitive-proof.com/status/delegations-1",
-        "statusListIssuer": "did:key:z6Mk…status",
+        "statusListIssuer": "did:web:did-tron.cognitive-proof.com:status",
         "statusListIndex": "4821"
       }
     }
@@ -174,7 +175,9 @@ Rules:
   email (`…email-mismatch`).
 - The **consent VC** follows consent-a-tron's schema (`https://cawg.io/consent/schemas/…`). It is
   bound to the asset's **expected C2PA hard-binding hash**, its subject is the principal (e.g.
-  `mailto:`), and it already carries the issuer's `eddsa-jcs-2022` proof.
+  `mailto:`), and it already carries the issuer's `eddsa-jcs-2022` proof. If it can be withdrawn, its
+  `credentialStatus` has a `statusListIssuer`, its `@context` includes `https://cawg.io/delegation/status/v3`,
+  and the [status authority](cawg-didcomm-common-1.0.md#status-authority) rules apply. This holds for `cosign` too.
 - The wallet MUST show the purpose, `requester_did` ([verified](cawg-didcomm-common-1.0.md#requester-proof)),
   and all applicable fields before approval. For file requests show the thumbnail,
   assertion summaries, roles and any public consent terms. For VC delegation show
@@ -225,7 +228,8 @@ stage:
   and it must be a certificate's key, since the same key signs the file later;
 - **one valid `proof`, by the `issuer`:** the wallet signs as the one who consents. The subject is an
   `https` URL (the requester's opaque id for this person), the wallet's own `did:key`, or `mailto:`
-  its certificate's email.
+  its certificate's email. An `https` subject MUST be on the verified requester's host. It says nothing about
+  who the person is, so a verifier takes that from `signerIdentity` in the proof.
 
 For both cosign stages require `asset.binding` in the [consent schema](../../schemas/cawg-consent-credential.schema.json)
 assetBinding format. Require exact bindingType, alg and equal decoded hash bytes in every
@@ -310,7 +314,7 @@ The requester then builds the manifest and starts signing, as
 [CAWG Identity Assertion Profile 1.0](cawg-identity-assertion-1.0.md) describes.
 
 ### `sign-request` (`direct`, `delegated`)
-`type: …/sign-request`, with `expires_time` (default +300 s).
+`type: …/sign-request`, with `expires_time` (default +300 s, and never past the `request`'s).
 Body: `{ "alg": "Ed25519", "to_be_signed": "b64url(COSE Sig_structure)" }`.
 
 Before signing, the wallet MUST decode `["Signature1", protected, external_aad, payload]` and check:
@@ -419,7 +423,7 @@ the principal's `did:key`:
     "id": "https://did-tron.cognitive-proof.com/status/delegations-1#4821",
     "type": "BitstringStatusListEntry", "statusPurpose": "revocation",
     "statusListCredential": "https://did-tron.cognitive-proof.com/status/delegations-1",
-    "statusListIssuer": "did:key:z6Mk…status",
+    "statusListIssuer": "did:web:did-tron.cognitive-proof.com:status",
     "statusListIndex": "4821"
   },
   "evidence": [{ "type": "CawgSignoffRequest", "request": "<request id>", "challenge": "<echo>" }]
@@ -451,7 +455,7 @@ Use [durable receipts](revision-3.md#recovery) for both threads.
    expiry, purpose, requester DID, X.509 policy and the original delegation parameters
    including principal. Attach the principal-signed VC as `delegation` and chain as
    `principal_x5c` using the `x5c` encoding. Omit asset and consent. Keep the principal
-   thread open. The acceptance deadline cannot exceed the original request expiry.
+   thread open. The acceptance `request` cannot outlast the original one ([deadlines](cawg-didcomm-common-1.0.md#deadlines)).
 2. The agent checks requester authentication, principal chain and email, issuer proof,
    exact parameters, its own subject key, status, no onward delegation and a positive
    window of at most 31 days that has not ended. Future grants remain unusable until
@@ -470,18 +474,16 @@ later substitution or new proof. The same rule applies to locally countersigned 
 
 ### Status authority
 
-The requester hosts the list. It MUST put its status signing DID key in
-`delegation.status.statusListIssuer` and authorize that key in the authenticated requester's
-DID document under `assertionMethod`. The principal wallet verifies the authorization and
+The requester hosts the list and puts its status DID in `delegation.status.statusListIssuer`. The
+principal wallet applies the [status authority](cawg-didcomm-common-1.0.md#status-authority) rules and
 copies the value to `credentialStatus.statusListIssuer` before signing. Both credential
 proofs cover it. Apply [status decisions](cawg-didcomm-common-1.0.md#status-decisions)
-to this issuer, both participant and agent chains, and the grant before each use.
-A missing pin or mismatch gives unknown status. Existing grants without a pin require
-reissuance for new use. Use the [credential schema](../../schemas/cawg-delegation-credential.schema.json)
+to the grant and to both participant and agent chains before each use.
+Existing grants without a `statusListIssuer` require reissuance for new use. Use the
+[credential schema](../../schemas/cawg-delegation-credential.schema.json)
 and append the [revision 3 context](../../schemas/status-list-issuer-v3.jsonld)
 after the delegation context. Resolve the extension from this pinned local copy during
-draft testing. Require the list VC issuer to equal the pin and its proof method to
-identify that exact key. Changing this pin requires a new grant.
+draft testing.
 
 ### `notice` (requester → principal)
 `type: …/notice`. Body: `{ "grant_id", "asset_sha256", "manifest_label", "signed_at", "agent" }`.
@@ -501,7 +503,7 @@ the grant. A requester notification MUST include `request_id` in the body and a
 Apply requester proof resolution to the stored DID, excluding only `proof`.
 Require matching grant, request ID and authenticated requester connection. Refresh
 the DID document before accepting a rotated key. Reject removed keys, resolution
-failure or mismatches with `…key-binding`. Rotation never changes the status issuer.
+failure or mismatches with `…key-binding`. Rotation never changes the status authority.
 Check authoritative status independently. A notification alone cannot establish
 current status. A principal request omits request_id.
 
@@ -652,7 +654,7 @@ The codes, each reported pass or fail:
 | Consent | `cawg.delegation.consent.referenced`, `.delegation_evidence`, `.subject_is_principal`, `.agent_proof`, `.uses_in_scope`, `.in_window` |
 
 
-Verify the status list against the signed issuer pin above. Report unknown as
+Verify the status list against the signed [status authority](#status-authority). Report unknown as
 `cawg.delegation.status_unchecked` and leave current authority undetermined.
 The earlier implementation trusted the list URL alone. Its passing cases do not
 establish conformance to these revised checks.

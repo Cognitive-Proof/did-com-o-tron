@@ -22,7 +22,7 @@
       "properties": {
         "statusListCredential": { "type": "string", "format": "uri", "pattern": "^https://" },
         "statusListIndex": { "type": "string", "pattern": "^[0-9]+$" },
-        "statusListIssuer": { "type": "string", "pattern": "^did:key:z6Mk[1-9A-HJ-NP-Za-km-z]+$" }
+        "statusListIssuer": { "description": "The status DID: a did:web with a path, on the requester's host.", "type": "string", "pattern": "^did:web:[^:#/? ]+(:[^:#/? ]+)+$" }
       }
     },
     "revoked": {

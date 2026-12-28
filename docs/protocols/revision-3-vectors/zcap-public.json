@@ -38,7 +38,7 @@
           ],
           "valid_until": "2027-01-16T08:00:00Z",
           "status": {
-            "statusListIssuer": "did:key:z6MkvHpYp2v6mMQfcJUvyZrbDWha3VajVSLkxZ3XpKMEXwTA",
+            "statusListIssuer": "did:web:example.org:status",
             "statusListIndex": "2",
             "statusListCredential": "https://example.org/status/1"
           }
@@ -62,10 +62,10 @@
                 "created_time": 1800000000,
                 "expires_time": 1800000300
               },
-              "body_sha256": "O5RDTyFVjNqReeGHGokuX-jxg_FM9ynVe7Ku7ILL-8Y",
+              "body_sha256": "Y0QdKv7dwAZ0yUHP93NrJxdBSzVFSq0UzHmlmMiQKGo",
               "attachments_sha256": {}
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..4LeputJU89dinjSwRrRadRRTxGqRT949YkwP9V1Kra-hdskIDhoySxu5Awd6sP-DZ5TH8EQCtz_s5IkFUw1FCQ"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..LY_qtCOn1H62gOEECXLyVGmuttGA6nKWXbUB1hJ0cWa8LIzUqwuq1ciI10d2C5oe_mjyqlVQM-ZRUQvrL8T9Aw"
           }
         }
       ]
@@ -94,6 +94,8 @@
             "json": {
               "@context": [
                 "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
                 "https://cawg.io/delegation/status/v3"
               ],
               "id": "urn:uuid:c3f48cad-ad5a-5c79-89e3-4b506141dffe",
@@ -113,7 +115,7 @@
                 {
                   "type": "CawgDelegationStatus",
                   "statusPurpose": "revocation",
-                  "statusListIssuer": "did:key:z6MkvHpYp2v6mMQfcJUvyZrbDWha3VajVSLkxZ3XpKMEXwTA",
+                  "statusListIssuer": "did:web:example.org:status",
                   "statusListIndex": "2",
                   "statusListCredential": "https://example.org/status/1"
                 }
@@ -121,6 +123,8 @@
               "proof": {
                 "@context": [
                   "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
                   "https://cawg.io/delegation/status/v3"
                 ],
                 "type": "DataIntegrityProof",
@@ -131,7 +135,7 @@
                 "capabilityChain": [
                   "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc"
                 ],
-                "proofValue": "zrKNB17FSadd8AxCwhzsMqZmMbG934pcVukhY966PDFtzQnJS4uDLS1LkhCEhWzKfowCDDuaA43soWrbGp1bEuQR"
+                "proofValue": "z2wiqXoKQfBekms9jY3LTR3q5FGwDiSePUH7ZyijkoxoxENnbWzfrk421SSrJ1ihrsMWANCJRMSgDFrvXPfhUBwte"
               }
             }
           }
@@ -166,11 +170,11 @@
               },
               "body_sha256": "0BSMnwT5y1gAX2xlTok7nWTlNvwfJwQwsQFqxSzzWYw",
               "attachments_sha256": {
-                "delegation": "_baJn0G2Yy8HbU08d0yrSTALLoU1yRTzLPn_Rw9NK5U",
+                "delegation": "uJwVwqYjwBOzMNy-lyNf54QexLbE8jyVyWoKTGvbTMA",
                 "x5c": "LMB4b7Fbw3rYzXabRkxB1tCeLWp8oBRMrtxEO12pgg8"
               }
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3NZNVYyS2dydzhtTkFCZU5pNkVMY0xEVUFRdjJZYTFBTlpDRDd6TldQUVdjI3o2TWtzWTVWMktncnc4bU5BQmVOaTZFTGNMRFVBUXYyWWExQU5aQ0Q3ek5XUFFXYyJ9..eoXwQlcJysggXUc3MVInFp1cguOoPR43TaGwD8yUHwCxrp8haFHVwtwhB3YjzDFYkwktKc8bZIPtfoWYMvMZDw"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3NZNVYyS2dydzhtTkFCZU5pNkVMY0xEVUFRdjJZYTFBTlpDRDd6TldQUVdjI3o2TWtzWTVWMktncnc4bU5BQmVOaTZFTGNMRFVBUXYyWWExQU5aQ0Q3ek5XUFFXYyJ9..oqMzOFOa4CWuMxNaN1VLV4KWXNknuXaLIYoGQQxdhkWxMuuk7JcRh5KpvppCPynBfHJI2PoIq3B9fmOU-ILCBg"
           }
         }
       ]

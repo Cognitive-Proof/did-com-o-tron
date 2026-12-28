@@ -7,9 +7,25 @@ from copy import deepcopy
 import cbor2
 from base58 import b58decode
 from cryptography import x509
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from jsonschema import Draft202012Validator as Validator
-from revision3 import b, did, digest, j, message, out, root, statement, u, vectors
+from revision3 import (
+    b,
+    ca_did,
+    digest,
+    j,
+    kid,
+    message,
+    out,
+    root,
+    service,
+    statement,
+    status_did,
+    u,
+    vectors,
+    did,
+)
 
 
 def read(path):
@@ -30,9 +46,37 @@ def attachments(m):
     return {a["id"]: a["data"] for a in m.get("attachments", [])}
 
 
+def raw(k):
+    return k.public_bytes_raw()
+
+
+def rejected(check, *args):
+    try:
+        check(*args)
+    except (AssertionError, KeyError, InvalidSignature):
+        return True
+    return False
+
+
+def host(d):
+    return d.split(":")[2]
+
+
 def verify_message(m, methods):
+    """`methods` maps each DID to its document's assertion keys."""
     a = attachments(m)
-    ids = set(a) & {"proof", "principal-proof", "requester-proof", "prior-proof"}
+    ids = set(a) & {
+        "proof",
+        "principal-proof",
+        "requester-proof",
+        "prior-proof",
+        "ca-proof",
+    }
+    kind = m["type"].rsplit("/", 1)[1]
+    if "/cawg-signoff/" in m["type"] and kind == "request":
+        assert "requester-proof" in ids
+    if kind == "challenge":
+        assert ids == {"ca-proof"}
     assert len(a) == len(m.get("attachments", []))
     for label in ids:
         data = a[label]
@@ -41,10 +85,12 @@ def verify_message(m, methods):
         header = json.loads(decode(h))
         assert not empty and header["alg"] == "EdDSA"
         kid = header["kid"]
-        if kid.startswith("did:web:"):
-            key = methods[kid]
+        d, fragment = kid.split("#")
+        if label in ("requester-proof", "ca-proof"):
+            assert d == m["body"]["requester_did" if label[0] == "r" else "ca_did"]
+        if d.startswith("did:web:"):
+            key = methods[d][kid]
         else:
-            d, fragment = kid.split("#")
             assert d[8:] == fragment
             key = public(d)
         key.verify(decode(sig), (h + "." + u(j(data["json"]))).encode())
@@ -70,11 +116,29 @@ def schema(name):
 
 
 wire = schema("revision-3")
-consent = schema("cawg-consent-credential").evolve(
-    schema=read(root / "schemas/cawg-consent-credential.schema.json")["properties"][
-        "credentialSubject"
-    ]["properties"]["privateTermsDigest"]
+consent_schema = read(root / "schemas/cawg-consent-credential.schema.json")
+schema("cawg-consent-credential")
+subject = consent_schema["properties"]["credentialSubject"]["properties"]
+consent = Validator(subject["privateTermsDigest"])
+consent_subject = Validator(subject["id"])
+consent_status = Validator(
+    {
+        "dependentSchemas": consent_schema["dependentSchemas"],
+        "properties": {
+            "credentialStatus": {
+                k: v
+                for k, v in consent_schema["properties"]["credentialStatus"].items()
+                if k in ("required", "properties")
+            }
+        },
+    }
 )
+zcap_context = [
+    "https://w3id.org/zcap/v1",
+    "https://w3id.org/security/data-integrity/v2",
+    "https://cawg.io/identity/1.5/delegation/context/",
+    "https://cawg.io/delegation/status/v3",
+]
 delegation = schema("cawg-delegation-credential")
 
 
@@ -84,6 +148,22 @@ def valid(part, obj):
 
 def load(name):
     return read(out / (name + ".json"))
+
+
+def authorized(status, requester, methods):
+    """The status authority rules, on the entry's DID and both documents."""
+    d = status["statusListIssuer"]
+    if d == requester or host(d) != host(requester) or not methods.get(d):
+        return False
+    keys = [{raw(k) for k in methods[x].values()} for x in (d, requester)]
+    return not keys[0] & keys[1]
+
+
+def on_time(m, opening, at):
+    return (
+        m["created_time"] <= at + 60
+        and at < m["expires_time"] <= opening["expires_time"]
+    )
 
 
 def check_presentation(v):
@@ -102,7 +182,7 @@ def check_presentation(v):
         == q["body"]["nonce"]
         == r["body"]["nonce"]
         == vp["proof"]["challenge"]
-        and p["audience"] == vp["proof"]["domain"]
+        and p["audience"] == vp["proof"]["domain"] == q["body"]["ca_did"]
         and vp["holder"] == subject["id"]
         and p["identifier"] == "mailto:" + subject["email"]
         and credential["issuer"] in q["body"]["presentation"]["issuers"]
@@ -197,25 +277,37 @@ def run():
     print("PASS lost replies and changed replays")
     trust = load("trust")
     methods = {
-        m["id"]: Ed25519PublicKey.from_public_bytes(decode(m["publicKeyJwk"]["x"]))
-        for m in trust["requester"]["assertionMethod"]
+        doc["id"]: {
+            m["id"]: Ed25519PublicKey.from_public_bytes(decode(m["publicKeyJwk"]["x"]))
+            for m in doc["assertionMethod"]
+        }
+        for doc in (trust["requester"], trust["status_authority"], trust["ca"])
     }
     fixture = read(out.parent / "revision-3-fixture.json")
     notify = fixture["document"]["assertionMethod"][0]
     verify_message(
         fixture["plaintext"],
         {
-            notify["id"]: Ed25519PublicKey.from_public_bytes(
-                decode(notify["publicKeyJwk"]["x"])
-            )
+            fixture["document"]["id"]: {
+                notify["id"]: Ed25519PublicKey.from_public_bytes(
+                    decode(notify["publicKeyJwk"]["x"])
+                )
+            }
         },
     )
     for name, expected in vectors():
         v = load(name)
         assert v == expected, name
         messages = v.get("messages", [])
+        openings = {m["id"]: m for m in messages if "thid" not in m}
         for m in messages:
             verify_message(m, methods)
+            opening = openings[m.get("thid", m["id"])]
+            assert on_time(m, opening, trust["now"])
+            assert on_time(m, opening, m["created_time"] - 60)
+            assert not on_time(m, opening, m["created_time"] - 61)
+            late = dict(m, expires_time=opening["expires_time"] + 1)
+            assert not on_time(late, opening, trust["now"])
         if name.startswith("direct-"):
             check_direct(name, v)
         if name in ("enrollment", "renewal"):
@@ -246,9 +338,9 @@ def run():
             status = messages[0]["body"]["delegation"]["status"]
             assert (
                 valid("status", status)
-                and public(status["statusListIssuer"])
-                == methods["did:web:example.org#status"]
+                and authorized(status, messages[0]["body"]["requester_did"], methods)
             )
+            assert cap["@context"] == cap["proof"]["@context"] == zcap_context
             assert cap["caveat"][1] == dict(
                 type="CawgDelegationStatus", statusPurpose="revocation", **status
             )
@@ -256,12 +348,16 @@ def run():
                 "status", {k: v for k, v in status.items() if k != "statusListIssuer"}
             )
 
-            def authorized(issuer, keys, status=status):
-                return issuer == status["statusListIssuer"] and public(issuer) in keys
-
-            assert authorized(did("status"), methods.values())
-            assert not authorized(did("agent"), methods.values())
-            assert not authorized(did("status"), [])
+            for wrong in (did("status"), service):
+                assert not valid("status", dict(status, statusListIssuer=wrong))
+            elsewhere = dict(status, statusListIssuer="did:web:other.example:status")
+            also = {elsewhere["statusListIssuer"]: methods[status_did]}
+            assert not authorized(elsewhere, service, {**methods, **also})
+            assert not authorized(status, service, {**methods, status_did: {}})
+            shared = {**methods[service], **methods[status_did]}
+            assert not authorized(status, service, {**methods, service: shared})
+            rotated = {status_did + "#key-2": public(did("agent"))}
+            assert authorized(status, service, {**methods, status_did: rotated})
             grant = messages[1]
             pseudonymous = name == "zcap-pseudonymous"
             assert ("principal-proof" in attachments(grant)) == pseudonymous
@@ -311,6 +407,45 @@ def run():
     verify_message(other["messages"][2], methods)
     assert not check_presentation(other)
     print("PASS notification, presentation mismatches and negative checks")
+
+    challenge = enrollment["messages"][1]
+    unsigned = dict(challenge, attachments=[])
+    assert rejected(verify_message, unsigned, methods)
+    relayed = dict(challenge, to=["did:peer:2.victim"])
+    assert rejected(verify_message, relayed, methods)
+    other_ca = {**methods, ca_did: {kid("ca"): public(did("agent"))}}
+    assert rejected(verify_message, challenge, other_ca)
+    by_status = message(
+        "zcap-public",
+        "request",
+        load("zcap-public")["messages"][0]["body"],
+        proofs={"requester-proof": "status"},
+    )
+    assert rejected(verify_message, by_status, methods)
+    print("PASS CA proof and key separation")
+
+    for good in ("https://example.org/p/abc", did("wallet"), "mailto:a@example.org"):
+        assert consent_subject.is_valid(good)
+    for bad in ("http://example.org/p/abc", "https://example.org", "abc"):
+        assert not consent_subject.is_valid(bad)
+    entry = {
+        "type": "BitstringStatusListEntry",
+        "statusPurpose": "revocation",
+        "statusListIndex": "7",
+        "statusListCredential": "https://example.org/status/1",
+        "statusListIssuer": status_did,
+    }
+    contexts = ["https://www.w3.org/ns/credentials/v2", "https://cawg.io/consent/v1"]
+    withdrawable = {
+        "@context": [*contexts, zcap_context[3]],
+        "credentialStatus": entry,
+    }
+    assert consent_status.is_valid(withdrawable)
+    assert consent_status.is_valid({"@context": contexts})
+    assert not consent_status.is_valid(dict(withdrawable, **{"@context": contexts}))
+    entry.pop("statusListIssuer")
+    assert not consent_status.is_valid(withdrawable)
+    print("PASS consent subject and status schema")
 
 
 if __name__ == "__main__":

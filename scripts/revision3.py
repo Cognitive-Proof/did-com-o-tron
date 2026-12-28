@@ -20,9 +20,22 @@ root = Path(__file__).resolve().parents[1]
 out = root / "docs/protocols/revision-3-vectors"
 now = 1800000000
 service = "did:web:example.org"
+status_did = service + ":status"
+ca_did = "did:web:ca.example"
 email = "test@example.org"
 vc = "https://www.w3.org/ns/credentials/v2"
 extension = "https://cawg.io/delegation/status/v3"
+zcap_context = [
+    "https://w3id.org/zcap/v1",
+    "https://w3id.org/security/data-integrity/v2",
+    "https://cawg.io/identity/1.5/delegation/context/",
+    extension,
+]
+web_keys = {
+    "service": service + "#request",
+    "status": status_did + "#key-1",
+    "ca": ca_did + "#key-1",
+}
 
 
 def digest(data):
@@ -72,9 +85,27 @@ def did(name):
 
 
 def kid(name):
-    return (
-        service + "#request" if name == "service" else did(name) + "#" + did(name)[8:]
-    )
+    return web_keys.get(name) or did(name) + "#" + did(name)[8:]
+
+
+def did_document(name):
+    method = web_keys[name]
+    controller = method.split("#")[0]
+    return {
+        "id": controller,
+        "assertionMethod": [
+            {
+                "id": method,
+                "controller": controller,
+                "type": "JsonWebKey2020",
+                "publicKeyJwk": {
+                    "kty": "OKP",
+                    "crv": "Ed25519",
+                    "x": u(key(name).public_key().public_bytes_raw()),
+                },
+            }
+        ],
+    }
 
 
 def cert(name, serial):
@@ -274,6 +305,7 @@ def enrollment(t, renew=False):
     }
     nonce = challenge(t)
     q = {
+        "ca_did": ca_did,
         "nonce": nonce,
         "method": "renewal" if renew else "presentation",
         "alg": ["EdDSA"],
@@ -292,7 +324,7 @@ def enrollment(t, renew=False):
             applicant=peer("wallet"),
             ca=peer("ca"),
             request_id=t,
-            audience=service,
+            audience=ca_did,
             csr_sha256=u(digest(csr)),
             expires_time=now + 300,
             **{k: body[k] for k in ("profile", "identifier", "key")},
@@ -311,7 +343,7 @@ def enrollment(t, renew=False):
             "verifiableCredential": [credential],
         }
         vp["proof"] = data_proof(
-            vp, "holder", "authentication", challenge=nonce, domain=service
+            vp, "holder", "authentication", challenge=nonce, domain=ca_did
         )
         extra = {
             "pending": record,
@@ -336,7 +368,7 @@ def enrollment(t, renew=False):
                 reverse=True,
                 enroll=True,
             ),
-            message(t, "challenge", q, enroll=True),
+            message(t, "challenge", q, proofs={"ca-proof": "ca"}, enroll=True),
             message(t, "response", response, proofs=proofs, reverse=True, enroll=True),
             message(
                 t,
@@ -352,7 +384,7 @@ def enrollment(t, renew=False):
 
 def status(index):
     return {
-        "statusListIssuer": did("status"),
+        "statusListIssuer": status_did,
         "statusListIndex": str(index),
         "statusListCredential": "https://example.org/status/1",
     }
@@ -373,7 +405,7 @@ def zcap(mode, index):
         "status": status(index),
     }
     cap = {
-        "@context": ["https://w3id.org/zcap/v1", extension],
+        "@context": zcap_context,
         "id": uid(t),
         "invocationTarget": target,
         "parentCapability": parent,
@@ -646,22 +678,9 @@ def vectors():
         "trust",
         {
             "now": now + 10,
-            "requester": {
-                "id": service,
-                "assertionMethod": [
-                    {
-                        "id": service + "#" + name,
-                        "controller": service,
-                        "type": "JsonWebKey2020",
-                        "publicKeyJwk": {
-                            "kty": "OKP",
-                            "crv": "Ed25519",
-                            "x": u(key(n).public_key().public_bytes_raw()),
-                        },
-                    }
-                    for name, n in [("request", "service"), ("status", "status")]
-                ],
-            },
+            "requester": did_document("service"),
+            "status_authority": did_document("status"),
+            "ca": did_document("ca"),
             "root": b(der(authority)),
             "status": "active",
         },

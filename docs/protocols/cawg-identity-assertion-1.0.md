@@ -130,7 +130,7 @@ for participants. Its key MUST equal the `signer_key` (`did:key`) bound in the S
 
 Before building and again before committing, enforce the [shared status rules](cawg-didcomm-common-1.0.md#status-decisions)
 for every relied-on credential and non-root certificate. For delegation require the
-[revision 3 issuer pin](cawg-signoff-1.0.md#status-authority). Missing evidence
+[status authority](cawg-didcomm-common-1.0.md#status-authority). Missing evidence
 blocks new signing. Historical verification remains a separate decision.
 
 ## Build order

@@ -15,17 +15,17 @@ The generator's JSON serializer covers the restricted values used here only.
 ## Inputs and expected results
 
 Use a fresh receiver per case at the clock in [trust.json](trust.json).
-Treat peer values as opaque authenticated endpoints. Supply the test root, requester
-document and an active status decision from the harness. Only the objects in
+Treat peer values as opaque authenticated endpoints. Supply the test root, the requester,
+status and CA documents, and an active status decision from the harness. Only the objects in
 `messages` are DIDComm plaintext. Process them in order and expect success
 within the stated scope. The outer fields supply test state.
 
 | File | Checks |
 |---|---|
-| [Enrollment](enrollment.json) | Verify the email credential and holder presentation against the pending record. The holder and CSR keys differ. Reject a different parent, audience, peer, nonce, CSR or signed response naming another presentation. |
+| [Enrollment](enrollment.json) | Verify the `ca-proof` on the challenge against the CA document before anything else. Verify the email credential and holder presentation against the pending record. The holder and CSR keys differ. Reject a different parent, audience, peer, nonce, CSR or signed response naming another presentation. |
 | [Renewal](renewal.json) | Preload the enrollment leaf, serial 10 hex. Require both proofs on the same statement. Return the new serial 11 hex. |
 | [Remote](remote.json) | Hold the first grant pending. Check both proofs before returning the same countersigned VC on each thread. |
-| [Public](zcap-public.json) and [pseudonymous](zcap-pseudonymous.json) | Certificate-backed choices with one and two grant proofs respectively. Verify the signed caveat against the request and requester document. Reject missing or unauthorized pins. |
+| [Public](zcap-public.json) and [pseudonymous](zcap-pseudonymous.json) | Certificate-backed choices with one and two grant proofs respectively. Verify the signed caveat against the request, and its status DID against the requester and status documents. Require the exact four-entry context. Reject a missing `statusListIssuer`, one on another host, or a key listed in both documents. |
 | [Revoke](revoke.json) and [withdraw](withdraw.json) | Load the stored authority. Require exactly the identifier from the triggering message in the reply. |
 | [Agreement](agreement.json) | Hash decoded salt and canonical agreement. Reject a different algorithm or malformed digest. |
 | [Preview](direct-preview.json), [verified asset](direct-asset.json), [verified asset and assertions](direct-all.json) | Inspect progressively more evidence against [original.jpg](original.jpg). Verify the COSE signature, assertion references when supplied and separate full-file digests. |
