@@ -150,7 +150,14 @@ Run each mutation independently against a fresh receiver unless stated otherwise
 | Matching cosign VCs but different asset.binding | Refuse before signing |
 | Revoke pending ZCAP then link holder | Remain revoked |
 | Drop issue or either granted ack and replay triggering response | Same serial or grant and same receipt |
-| Fifth wrong code split across replacement threads | Block further attempts across threads |
+| Fifth wrong code on one challenge | End that exchange. A challenge on another connection for the same mailbox still works |
+| Resend, or request for the same mailbox, on another connection | The first connection's code still works |
+| Fourth code delivery for a mailbox within an hour, over all connections | Long code, not a refusal |
+| Renewal acked | Old certificate not revoked, grants that rely on it still work |
+| Second renewal of the same serial with a new request | Refuse renewal-refused |
+| CA revocation notice by a key the stored ca_did does not list, or by the CA of another certificate | Reject key binding |
+| consent or acceptance without proof, or with one by a key other than signer_key | Reject key binding |
+| Withdraw naming an unknown consent, or signed by an unrelated key | Same key-binding reply for both |
 | ZCAP certificate default, matching leaf and principal, proof attachment only | Public after approval, retain certificate key |
 | Card presented without a holder selection | No grant, including at renewal |
 | Explicit public card, matching keys, proof only | Publish verified name and holder DID, keep card private |

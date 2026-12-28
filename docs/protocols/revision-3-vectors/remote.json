@@ -28,7 +28,7 @@
             "domain": "asset",
             "production": "urn:example:production",
             "uses": [
-              "sign-off.photography"
+              "editorial"
             ]
           },
           "valid_from": "2027-01-15T08:00:00Z",
@@ -60,10 +60,10 @@
                 "expires_time": 1800000900,
                 "pthid": "remote-invitation"
               },
-              "body_sha256": "6Oz4iFyao_lBqEUxXnOnx2Q1I1ip87uVu6oPVS9-0rQ",
+              "body_sha256": "4eclfEUdS7ZhfdZdQn5rfi7z88y0CyzD3t7X6LIYHe4",
               "attachments_sha256": {}
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..eSvES58vodNIuM2HjRyrNxmOJlfNd1BpWTI15WkeAX2Fw71mDf3ddJBaZX857T_dt5RXOI_onbYfuvwtulDlAA"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..CiywhKyybItyRG1s9iD8EPw82tOWjPvtwk2-9mEXPp8PwtlV90Q6d7_b-sokKz6hK22GjK63yuofaAuXeavYBA"
           }
         }
       ]
@@ -108,7 +108,7 @@
                   "domain": "asset",
                   "production": "urn:example:production",
                   "uses": [
-                    "sign-off.photography"
+                    "editorial"
                   ]
                 },
                 "onwardDelegation": false
@@ -140,7 +140,7 @@
                   "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
                   "proofPurpose": "assertionMethod",
                   "created": "2027-01-15T08:00:00Z",
-                  "proofValue": "z59zMpktaV7ZWznz3cQqZhsRShY4RjApxV8L6yJmbVSPWQtpLDoW6tLPzfQpaxEFXdbr8Hg75wU9EGLgpFnnPcskH"
+                  "proofValue": "z3bUKuQW5Kb75Zk8JRTAZWgPAWKQUoGjKSzpmsX4hAyQP39ejg2wgSrLYUeEWJ8AvryXjDkc8TkixC43yLoLboJ7X"
                 }
               ]
             }
@@ -176,11 +176,11 @@
               },
               "body_sha256": "NCghQNueNmOTzy2Z8iBOP0M8N19TLDIN5YhSh-i32_M",
               "attachments_sha256": {
-                "delegation": "jsXBSEbWUwyT5o40lHy7AxyZiFYPXGvYn09FFABrT7s",
+                "delegation": "L5ZEVo7-cX7H0fWGrxeLdZC5qMKwQzUDX-73fdaPmXo",
                 "x5c": "LMB4b7Fbw3rYzXabRkxB1tCeLWp8oBRMrtxEO12pgg8"
               }
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3NZNVYyS2dydzhtTkFCZU5pNkVMY0xEVUFRdjJZYTFBTlpDRDd6TldQUVdjI3o2TWtzWTVWMktncnc4bU5BQmVOaTZFTGNMRFVBUXYyWWExQU5aQ0Q3ek5XUFFXYyJ9..jdSTI3DSPYg-zZY3AHXQ8aLnBSXFhn9uCvxwOKHs42h25hmep5eDX8CCrvLiCaULstFLMWPrDTD3TgGaj513DQ"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3NZNVYyS2dydzhtTkFCZU5pNkVMY0xEVUFRdjJZYTFBTlpDRDd6TldQUVdjI3o2TWtzWTVWMktncnc4bU5BQmVOaTZFTGNMRFVBUXYyWWExQU5aQ0Q3ek5XUFFXYyJ9..7RvGW_py9oAuD2Wv2PUq3HlpFhUE6GT9bbXIx1XfbQ4AsLcTcPkHwI6C1tyfvwnMDyOdYpJ42V9fiYKawYSnBw"
           }
         }
       ]
@@ -213,7 +213,7 @@
             "domain": "asset",
             "production": "urn:example:production",
             "uses": [
-              "sign-off.photography"
+              "editorial"
             ]
           },
           "valid_from": "2027-01-15T08:00:00Z",
@@ -253,7 +253,7 @@
                   "domain": "asset",
                   "production": "urn:example:production",
                   "uses": [
-                    "sign-off.photography"
+                    "editorial"
                   ]
                 },
                 "onwardDelegation": false
@@ -285,7 +285,7 @@
                   "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
                   "proofPurpose": "assertionMethod",
                   "created": "2027-01-15T08:00:00Z",
-                  "proofValue": "z59zMpktaV7ZWznz3cQqZhsRShY4RjApxV8L6yJmbVSPWQtpLDoW6tLPzfQpaxEFXdbr8Hg75wU9EGLgpFnnPcskH"
+                  "proofValue": "z3bUKuQW5Kb75Zk8JRTAZWgPAWKQUoGjKSzpmsX4hAyQP39ejg2wgSrLYUeEWJ8AvryXjDkc8TkixC43yLoLboJ7X"
                 }
               ]
             }
@@ -319,13 +319,13 @@
                 "expires_time": 1800000600,
                 "pthid": "accept-invitation"
               },
-              "body_sha256": "uKVq-P4FIgPZN3dqWd8qA5c2u8sxYeJKKdRLptNIFK0",
+              "body_sha256": "uNlUC18vJwnMPcyP3e-el2w0FiEQXUOutqMw_jo1g1U",
               "attachments_sha256": {
-                "delegation": "jsXBSEbWUwyT5o40lHy7AxyZiFYPXGvYn09FFABrT7s",
+                "delegation": "L5ZEVo7-cX7H0fWGrxeLdZC5qMKwQzUDX-73fdaPmXo",
                 "principal_x5c": "LMB4b7Fbw3rYzXabRkxB1tCeLWp8oBRMrtxEO12pgg8"
               }
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..8TzAKGwYoER3e1gRp7fBIbaO9OLmSwetcTq-G_tIZSOwgZL15Is6DcrUs02U9OEjDeaTcOhDRDalV0XVi2U8CQ"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..wbD0vt0iRItUxDFtbWFFUUGs433pJF06IQ7SRShIyf3C81tJTl6_X9WsKY8hQzX2Oq8_2gvieDKvVA_4foq3Ag"
           }
         }
       ]
@@ -371,7 +371,7 @@
                   "domain": "asset",
                   "production": "urn:example:production",
                   "uses": [
-                    "sign-off.photography"
+                    "editorial"
                   ]
                 },
                 "onwardDelegation": false
@@ -403,7 +403,7 @@
                   "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
                   "proofPurpose": "assertionMethod",
                   "created": "2027-01-15T08:00:00Z",
-                  "proofValue": "z59zMpktaV7ZWznz3cQqZhsRShY4RjApxV8L6yJmbVSPWQtpLDoW6tLPzfQpaxEFXdbr8Hg75wU9EGLgpFnnPcskH"
+                  "proofValue": "z3bUKuQW5Kb75Zk8JRTAZWgPAWKQUoGjKSzpmsX4hAyQP39ejg2wgSrLYUeEWJ8AvryXjDkc8TkixC43yLoLboJ7X"
                 },
                 {
                   "@context": [
@@ -416,7 +416,7 @@
                   "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
                   "proofPurpose": "assertionMethod",
                   "created": "2027-01-15T08:00:00Z",
-                  "proofValue": "z3tRaSkVP4hmQrNxpDaNtgYvhQ7MGfXh8m2LnZRqtcpWiAb3B4Q9B7N8MjE6FvnJnMXjH7GBX6kXAbD86Zxyuvyq4"
+                  "proofValue": "z2aAtxXCCzjjbSCqR2HM3fqsjrbFotMJrWCeUFE1XVUnc6xcreG5tUA1BLSxx65ywJiDgaNP43dCfcwnvjGsjcEr4"
                 }
               ]
             }
@@ -452,11 +452,11 @@
               },
               "body_sha256": "htIQobBSgKrGbWl88bad9e5Rk5XA7U2NuPugHgsRLfk",
               "attachments_sha256": {
-                "delegation": "OAnIYEDu6ZgjW-TsntbibJmEU70ww5ci-EVsgeKkx_Q",
+                "delegation": "HQqaCDTx1IknHTW_QHpBaHCvufbB757u0GHYOos6Who",
                 "x5c": "bT1WZcgpaRm9Jcks3_Jm_tc3oteByXvr5zoB9YiQabA"
               }
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa2gxN1FZaHhpVVBTVWQ2cjh4UmE5M056M1g1Uk1wUnNwaDFKWWJ3R1Z1d1dRI3o2TWtoMTdRWWh4aVVQU1VkNnI4eFJhOTNOejNYNVJNcFJzcGgxSllid0dWdXdXUSJ9..yf7jiekJW3_z7S8X02ZUgmHqSeBgP9mr6ShRdPBFt1Yhf7e0LvjPncFwFVQPruW4mzNGCTg8ctfFpSsd_FGVCQ"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa2gxN1FZaHhpVVBTVWQ2cjh4UmE5M056M1g1Uk1wUnNwaDFKWWJ3R1Z1d1dRI3o2TWtoMTdRWWh4aVVQU1VkNnI4eFJhOTNOejNYNVJNcFJzcGgxSllid0dWdXdXUSJ9..tQobwts53S6muP3h_SISbmhXwlYqzl6gW4Sfm7sG72P1Kii8dmvXuXELYbCeo4iXZQVnEv5Kb13mDqmpbERsAA"
           }
         }
       ]
@@ -501,7 +501,7 @@
                   "domain": "asset",
                   "production": "urn:example:production",
                   "uses": [
-                    "sign-off.photography"
+                    "editorial"
                   ]
                 },
                 "onwardDelegation": false
@@ -533,7 +533,7 @@
                   "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
                   "proofPurpose": "assertionMethod",
                   "created": "2027-01-15T08:00:00Z",
-                  "proofValue": "z59zMpktaV7ZWznz3cQqZhsRShY4RjApxV8L6yJmbVSPWQtpLDoW6tLPzfQpaxEFXdbr8Hg75wU9EGLgpFnnPcskH"
+                  "proofValue": "z3bUKuQW5Kb75Zk8JRTAZWgPAWKQUoGjKSzpmsX4hAyQP39ejg2wgSrLYUeEWJ8AvryXjDkc8TkixC43yLoLboJ7X"
                 },
                 {
                   "@context": [
@@ -546,7 +546,7 @@
                   "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
                   "proofPurpose": "assertionMethod",
                   "created": "2027-01-15T08:00:00Z",
-                  "proofValue": "z3tRaSkVP4hmQrNxpDaNtgYvhQ7MGfXh8m2LnZRqtcpWiAb3B4Q9B7N8MjE6FvnJnMXjH7GBX6kXAbD86Zxyuvyq4"
+                  "proofValue": "z2aAtxXCCzjjbSCqR2HM3fqsjrbFotMJrWCeUFE1XVUnc6xcreG5tUA1BLSxx65ywJiDgaNP43dCfcwnvjGsjcEr4"
                 }
               ]
             }
@@ -594,7 +594,7 @@
                   "domain": "asset",
                   "production": "urn:example:production",
                   "uses": [
-                    "sign-off.photography"
+                    "editorial"
                   ]
                 },
                 "onwardDelegation": false
@@ -626,7 +626,7 @@
                   "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
                   "proofPurpose": "assertionMethod",
                   "created": "2027-01-15T08:00:00Z",
-                  "proofValue": "z59zMpktaV7ZWznz3cQqZhsRShY4RjApxV8L6yJmbVSPWQtpLDoW6tLPzfQpaxEFXdbr8Hg75wU9EGLgpFnnPcskH"
+                  "proofValue": "z3bUKuQW5Kb75Zk8JRTAZWgPAWKQUoGjKSzpmsX4hAyQP39ejg2wgSrLYUeEWJ8AvryXjDkc8TkixC43yLoLboJ7X"
                 },
                 {
                   "@context": [
@@ -639,7 +639,7 @@
                   "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
                   "proofPurpose": "assertionMethod",
                   "created": "2027-01-15T08:00:00Z",
-                  "proofValue": "z3tRaSkVP4hmQrNxpDaNtgYvhQ7MGfXh8m2LnZRqtcpWiAb3B4Q9B7N8MjE6FvnJnMXjH7GBX6kXAbD86Zxyuvyq4"
+                  "proofValue": "z2aAtxXCCzjjbSCqR2HM3fqsjrbFotMJrWCeUFE1XVUnc6xcreG5tUA1BLSxx65ywJiDgaNP43dCfcwnvjGsjcEr4"
                 }
               ]
             }

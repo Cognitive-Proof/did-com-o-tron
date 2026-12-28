@@ -204,13 +204,15 @@ Before accepting a new grant, the service MUST check that:
    Public identity keys may recur in public grants. Apply these checks after
    exact retry lookup and atomically with registration.
 
-It refuses with `…invalid-challenge`, `…key-binding` (2 and 4), `…untrusted-cert` (3) or `…delegation-invalid` (5 and 6).
+It refuses with `…expired` or `…invalid-challenge` (1), `…key-binding` (2 and 4), `…untrusted-cert` (3) or
+`…delegation-invalid` (5 and 6). When the status of the card, a certificate or the grant is
+[unknown](cawg-didcomm-common-1.0.md#status-decisions), it refuses with `…status-unavailable` instead.
 Otherwise it ties the ZCAP to the person and sends `ack`: `status: "granted"`, `grant_id`, `delegation_url` and the accepted `attribution`.
 Include `link_url` only for an unlinked card holder.
 
 For check 3 the service can use a verifier it trusts instead of its own code. In Utopia that is `POST /verify` of the
-Utopia Verifier, which checks the card's proof, issuer and status. Anything but a full pass is a refusal, also when a status
-list can't be reached. Checks 1, 2, 4, 5 and 6 are always the service's own.
+Utopia Verifier, which checks the card's proof, issuer and status. Anything but a full pass is a refusal. If the only
+failure is that a status list can't be reached or trusted, the code is `…status-unavailable`. Checks 1, 2, 4, 5 and 6 are always the service's own.
 
 The wallet checks the ack against its stored attribution and grant ID. Treat a
 mismatch as an unresolved outcome and reconcile with the service. Never delete a

@@ -37,8 +37,9 @@ form, show the principal certificate, email, agent and scope that will be public
 For ZCAP follow the [attribution rules](cawg-zcap-delegation-1.0.md#attribution).
 W3C card holders choose public or pseudonymous for each grant.
 
-**Implementation:** nothing implements revision 3 yet. did-com-o-tron and Open Wallet Tauri implement the credential form of the
-earlier draft, without agent acceptance, the status authority or certificate status checks. Nothing implements the ZCAP
+**Implementation:** nothing implements all of revision 3 yet. did-com-o-tron and Open Wallet Tauri implement the credential form of the
+earlier draft, without agent acceptance or the status authority, and their proof statements lack `revision`, `pthid`
+and the two times. Of revision 3, did-com-o-tron has the certificate status checks, against a CRL. Nothing implements the ZCAP
 form over DIDComm: the Utopia Delegation Service (`utopia-delegate`) takes ZCAPs on its web page only.
 
 Why a dedicated protocol: the wallet can present the proposed sign-off (thumbnail, terms,
@@ -141,7 +142,7 @@ time. For principal revocation use the VC issuer or the original ZCAP grant’s 
       "scope": {
         "domain": "asset",                 // or "identity"
         "production": "urn:example:production:summer-shoot",
-        "uses": ["sign-off.photography", "consent.editorial"]
+        "uses": ["editorial", "archival"]  // see "Uses"
       },
       "valid_from": "2026-12-08T00:00:00Z",
       "valid_until": "2027-01-08T00:00:00Z",                      // ≤ 31 days
@@ -163,6 +164,9 @@ time. For principal revocation use the VC issuer or the original ZCAP grant’s 
 
 Rules:
 - `challenge` is fresh and single-use.
+- **Uses.** `scope.uses` and the `use` of an asset share one set of names, compared exactly: what the asset is for,
+  as in a consent's `permittedUses` (`editorial`, `archival`), plus `aiTraining`, `digitalReplica` and
+  `consent.withdraw`. Don't add a prefix such as `consent.`: the name would never match a consent.
 - The **issuer** of the consent VC is the requester's Ed25519 key as a `did:key` (verifiers resolve
   `eddsa-jcs-2022` proofs by `did:key`). The requester's `did:web` lists it in `alsoKnownAs`.
 - The `agreement` attachment carries the salt and private agreement behind `privateTermsDigest`.
@@ -419,7 +423,7 @@ the principal's `did:key`:
   "credentialSubject": {
     "id": "did:key:z6Mk…agent",                             // the agent certificate's key
     "principal": "mailto:b@example.com",                    // must match the principal's cert email
-    "scope": { "domain": "asset", "production": "urn:…", "uses": ["…"] },
+    "scope": { "domain": "asset", "production": "urn:example:production:summer-shoot", "uses": ["editorial", "archival"] },
     "onwardDelegation": false
   },
   "credentialStatus": {
@@ -536,11 +540,13 @@ VC's `id`. The wallet MAY include a string `reason` in the body.
    - for a consent that carries `DelegationEvidence`, the delegation's `issuer` key (the
      principal), so a principal can withdraw a consent their agent gave.
 
+   Check this first. The issuer rejects an unknown `consent_id`, a failed proof and a proof by any
+   other key alike with `…key-binding`, so that the reply does not reveal which credentials exist.
+
    An agent's proof is accepted only if the agent also holds a currently valid delegation for that
-   principal whose `scope.uses` includes `consent.withdraw`. The issuer rejects unknown
-   credentials and unauthorized requests alike with `…key-binding`, so that the reply does not
-   reveal which credentials exist. A delegation that fails its checks gets the applicable
-   delegation error.
+   principal whose `scope.uses` includes `consent.withdraw`. Only after the proof has verified with the
+   agent key recorded for that VC may the issuer answer with the applicable delegation error:
+   that agent already knows the credential.
 2. The issuer MUST use the recorded VC's `credentialStatus` entry with
    `statusPurpose: "revocation"`. If none exists, report `…revocation-unavailable`.
    The issuer sets the bit to 1 and publishes the updated signed status list.
@@ -610,7 +616,8 @@ scope and the status are checked by the verifier below.
     "result": "active",
     "checked_by": "did:web:did-tron.cognitive-proof.com"
   },
-  "use": { "domain": "identity", "production": "urn:…", "uses": ["editorial"] }  // what this asset is for
+  // what this asset is for: the grant's domain and production, and a subset of its uses
+  "use": { "domain": "asset", "production": "urn:example:production:summer-shoot", "uses": ["editorial"] }
 }
 ```
 

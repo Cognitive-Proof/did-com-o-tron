@@ -13,7 +13,7 @@ import cbor2
 from base58 import b58encode
 from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.serialization import Encoding
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID, ObjectIdentifier
 
 root = Path(__file__).resolve().parents[1]
@@ -91,8 +91,11 @@ def kid(name):
 def did_document(name):
     method = web_keys[name]
     controller = method.split("#")[0]
+    # Consent credentials are issued by the requester's key as a did:key.
+    known = {"alsoKnownAs": [did(name)]} if name == "service" else {}
     return {
         "id": controller,
+        **known,
         "assertionMethod": [
             {
                 "id": method,
@@ -192,12 +195,20 @@ def x5(n="wallet", id="x5c"):
     return attachment(id, list(map(b, chain(n))), "application/pkix-cert")
 
 
+def key_fingerprint(n):
+    spki = key(n).public_key().public_bytes(
+        Encoding.DER, PublicFormat.SubjectPublicKeyInfo
+    )
+    text = digest(spki)[:16].hex().upper()
+    return " ".join(text[i : i + 4] for i in range(0, 32, 4))
+
+
 def data_proof(doc, n, purpose="assertionMethod", **options):
     config = {
         "@context": doc["@context"],
         "type": "DataIntegrityProof",
         "cryptosuite": "eddsa-jcs-2022",
-        "verificationMethod": kid(n),
+        "verificationMethod": did(n) + "#" + did(n)[8:],
         "proofPurpose": purpose,
         "created": iso(now),
         **options,
@@ -248,7 +259,7 @@ def message(
         "expires_time": now + 300,
         "body": body,
     }
-    if kind in ("request", "withdraw", "revoke"):
+    if kind in ("request", "withdraw", "revoke", "notice"):
         m["id"] = thread
     else:
         m["thid"] = thread
@@ -291,7 +302,8 @@ def request(t, mode, attachments=(), wallet="wallet", **options):
     )
 
 
-def enrollment(t, renew=False):
+def enrollment(t, method="presentation"):
+    renew = method == "renewal"
     n = "new" if renew else "wallet"
     csr = der(
         x509.CertificateSigningRequestBuilder()
@@ -303,13 +315,13 @@ def enrollment(t, renew=False):
         "profile": "participant",
         "identifier": "mailto:" + email,
         "key": did(n),
-        "proofing": ["presentation"],
+        "proofing": ["presentation" if renew else method],
     }
     nonce = challenge(t)
     q = {
         "ca_did": ca_did,
         "nonce": nonce,
-        "method": "renewal" if renew else "presentation",
+        "method": method,
         "alg": ["EdDSA"],
     }
     response = {"nonce": nonce}
@@ -318,6 +330,17 @@ def enrollment(t, renew=False):
     if renew:
         body["renews"] = "10"
         proofs["prior-proof"] = "wallet"
+    elif method == "email-code":
+        q["sent_to"] = email
+        response["code"] = "482910"
+        extra = {
+            "email": {
+                "to": email,
+                "domain": ca_did.split(":")[2],
+                "fingerprint": key_fingerprint(n),
+                "code": response["code"],
+            }
+        }
     else:
         q["presentation"] = {"issuers": [did("issuer")], "types": ["EmailCredential"]}
         response["presentation_thid"] = "nested-1"
@@ -392,9 +415,27 @@ def status(index):
     }
 
 
-def zcap(mode, index):
-    t = "zcap-" + mode
-    principal = "wallet" if mode == "public" else "fresh"
+def card():
+    doc = {
+        "@context": [vc],
+        "type": ["VerifiableCredential", "NameCard"],
+        "issuer": did("issuer"),
+        "validFrom": iso(now),
+        "credentialSubject": {"id": did("holder"), "name": "Test Person"},
+    }
+    return dict(doc, proof=data_proof(doc, "issuer"))
+
+
+cards = [{"issuer": did("issuer"), "type": "NameCard"}]
+
+
+def zcap(mode, index, by_card=False):
+    t = "zcap-" + ("card-" if by_card else "") + mode
+    signer = "holder" if by_card else "wallet"
+    principal = signer if mode == "public" else "fresh" + (" card" if by_card else "")
+    evidence = attachment("card", card(), "application/vc") if by_card else x5()
+    # Only a card holder can be unlinked.
+    link = {"link_url": "https://example.org/link/" + str(index)} if by_card else {}
     target = did(principal)
     parent = "urn:zcap:root:" + quote(target, safe="")
     d = {
@@ -428,7 +469,7 @@ def zcap(mode, index):
     cap["proof"] = data_proof(
         cap, principal, "capabilityDelegation", capabilityChain=[parent]
     )
-    proofs = {"proof": "wallet"}
+    proofs = {"proof": signer}
     if mode != "public":
         proofs["principal-proof"] = principal
     return {
@@ -436,7 +477,7 @@ def zcap(mode, index):
             request(
                 t,
                 "delegate",
-                cards=[{"issuer": did("issuer"), "type": "EmailCredential"}],
+                cards=cards,
                 delegation=d,
             ),
             message(
@@ -445,10 +486,10 @@ def zcap(mode, index):
                 {
                     "challenge": challenge(t),
                     "attribution": mode,
-                    "signer_key": did("wallet"),
+                    "signer_key": did(signer),
                     "principal_key": target,
                 },
-                [attachment("delegation", cap), x5()],
+                [attachment("delegation", cap), evidence],
                 proofs,
                 reverse=True,
             ),
@@ -460,6 +501,7 @@ def zcap(mode, index):
                     "attribution": mode,
                     "grant_id": uid(t),
                     "delegation_url": "https://example.org/grants/" + str(index),
+                    **link,
                 },
             ),
         ]
@@ -474,7 +516,7 @@ def remote():
         "scope": {
             "domain": "asset",
             "production": "urn:example:production",
-            "uses": ["sign-off.photography"],
+            "uses": ["editorial"],
         },
         "valid_from": iso(now),
         "valid_until": iso(now + 86400),
@@ -559,22 +601,108 @@ def revoke(kind):
     }
 
 
+def ca_revoke():
+    """The CA tells the wallet. The key is one of the DID stored at enrollment."""
+    return {
+        "stored": {"serial": "10", "ca_did": ca_did, "peer": peer("ca")},
+        "messages": [
+            message(
+                "cert-revoke-ca",
+                "revoke",
+                {"serial": "10", "reason": "keyCompromise"},
+                proofs={"proof": "ca"},
+                enroll=True,
+            )
+        ],
+    }
+
+
 def box(name, data):
     return (len(data) + 8).to_bytes(4, "big") + name + data
 
 
 def payload(label, data):
+    kind = b"json" if label in ("cawg.consent", "cawg.delegation") else b"cbor"
     desc = (
-        bytes.fromhex("63626f7200110010800000aa00389b71")
+        kind
+        + bytes.fromhex("00110010800000aa00389b71")
         + b"\x03"
         + label.encode()
         + b"\0"
     )
-    return box(b"jumd", desc) + box(b"cbor", cbor2.dumps(data))
+    return box(b"jumd", desc) + box(kind, j(data) if kind == b"json" else cbor2.dumps(data))
 
 
-def direct(level):
-    t = "direct-" + level
+salt = digest(b"synthetic salt")
+agreement = {"term": "one year", "fee": "100"}
+terms_digest = {"alg": "sha256", "digest": b(digest(salt + j(agreement)))}
+
+
+def private_terms(id="agreement"):
+    return attachment(id, {"salt": b(salt), "agreement": agreement})
+
+
+def binding():
+    original = (out / "original.jpg").read_bytes()
+    return {
+        "bindingType": "c2pa.hash.data",
+        "alg": "sha256",
+        "hash": b(digest(original)),
+    }
+
+
+def consent(t, issuer, subject, index, **extra):
+    """A consent credential without proofs."""
+    entry = status(index)
+    return {
+        "@context": [vc, "https://cawg.io/consent/v1", extension],
+        "type": ["VerifiableCredential", "CawgConsentCredential"],
+        "id": uid(t + "-consent"),
+        "issuer": did(issuer),
+        "validFrom": iso(now),
+        "credentialSchema": [
+            {
+                "id": "https://cawg.io/consent/schemas/cawg-consent-credential.schema.json",
+                "type": "JsonSchema",
+            }
+        ],
+        "credentialSubject": {
+            "id": subject,
+            "consentDomain": "identity",
+            "assetBinding": binding(),
+            "privateTermsDigest": terms_digest,
+            "consent": {"permittedUses": ["editorial"]},
+        },
+        "credentialStatus": dict(
+            id=entry["statusListCredential"] + "#" + str(index),
+            type="BitstringStatusListEntry",
+            statusPurpose="revocation",
+            **entry,
+        ),
+        **extra,
+    }
+
+
+def signed(doc, *names, **options):
+    """Adds one proof per name, each over the credential without its proofs."""
+    unsigned = {k: v for k, v in doc.items() if k != "proof"}
+    added = [data_proof(unsigned, n, **options) for n in names]
+    return dict(doc, proof=doc.get("proof", []) + added)
+
+
+def sign_file(
+    t,
+    level,
+    n="wallet",
+    mode="direct",
+    extra=(),
+    request_attachments=(),
+    consent_attachments=(),
+    ack_fields=None,
+    **options,
+):
+    """request to ack for one file. `extra` maps JSON assertion labels to contents."""
+    extra = dict(extra)
     original = (out / "original.jpg").read_bytes()
     # JPEG APP11 slot. The output is an opaque digest sample, not a C2PA claim.
     slot = b"\xff\xeb\x10\x02" + bytes(4096)
@@ -593,6 +721,7 @@ def direct(level):
                 "pad": b"",
             },
         ),
+        **{k: payload(k, v) for k, v in extra.items()},
     }
     signer = {
         "referenced_assertions": [
@@ -601,9 +730,11 @@ def direct(level):
         ],
         "sig_type": "cawg.x509.cose",
     }
-    protected = cbor2.dumps({1: -8, 33: chain("wallet")})
+    if "role" in options:
+        signer["role"] = options["role"]
+    protected = cbor2.dumps({1: -8, 33: chain(n)})
     to_sign = cbor2.dumps(["Signature1", protected, b"", cbor2.dumps(signer)])
-    sig = key("wallet").sign(to_sign)
+    sig = key(n).sign(to_sign)
     cose = cbor2.dumps(cbor2.CBORTag(18, [protected, {}, None, sig]))
     identity = cbor2.dumps(
         {"signer_payload": signer, "signature": cose, "pad1": bytes(16)}
@@ -616,9 +747,11 @@ def direct(level):
             attachment(hard, boxes[hard], "application/x-jumbf-payload"),
         ]
     if level == "all":
-        evidence.append(
-            attachment(action, boxes[action], "application/x-jumbf-payload")
-        )
+        evidence += [
+            attachment(k, boxes[k], "application/x-jumbf-payload")
+            for k in boxes
+            if k != hard
+        ]
     asset = {
         "format": "image/jpeg",
         "sha256": u(digest(original)),
@@ -629,37 +762,205 @@ def direct(level):
         "identity_label": "cawg.identity",
         "manifest_label": uid(t),
         "asset_sha256": u(digest(output)),
+        **(ack_fields or {}),
     }
     return {
         "output_sample": u(output),
         "messages": [
             request(
                 t,
-                "direct",
-                [attachment("thumb", original, "image/jpeg")],
+                mode,
+                [attachment("thumb", original, "image/jpeg"), *request_attachments],
+                wallet=n,
                 asset=asset,
-                assertions=[{"label": action, "summary": "Opened"}],
+                assertions=[{"label": action, "summary": "Opened"}]
+                + [{"label": k, "summary": "Fixture " + k} for k in extra],
+                **options,
             ),
             message(
                 t,
                 "consent",
-                {"challenge": challenge(t), "signer_key": did("wallet")},
-                [x5()],
-                {"proof": "wallet"},
+                {"challenge": challenge(t), "signer_key": did(n)},
+                [x5(n), *consent_attachments],
+                {"proof": n},
                 reverse=True,
+                wallet=n,
             ),
             message(
                 t,
                 "sign-request",
                 {"alg": "Ed25519", "to_be_signed": u(to_sign)},
                 evidence,
+                wallet=n,
             ),
-            message(t, "signature", {"signature": u(sig)}, reverse=True),
+            message(t, "signature", {"signature": u(sig)}, reverse=True, wallet=n),
             message(
-                t, "ack", ack, [attachment("identity", identity, "application/cbor")]
+                t,
+                "ack",
+                ack,
+                [attachment("identity", identity, "application/cbor")],
+                wallet=n,
             ),
         ],
     }
+
+
+def direct(level):
+    return sign_file("direct-" + level, level)
+
+
+def direct_consent():
+    t = "direct-consent"
+    issued = signed(consent(t, "service", "mailto:" + email, 5), "service")
+    cosigned = signed(issued, "wallet")
+    return sign_file(
+        t,
+        "all",
+        extra={"cawg.consent": {"credentials": [cosigned]}},
+        request_attachments=[
+            attachment("consent", issued, "application/vc"),
+            private_terms(),
+        ],
+        consent_attachments=[attachment("consent", cosigned, "application/vc")],
+        role=["cawg.creator"],
+        consent="#consent",
+    )
+
+
+def delegated():
+    """The agent of the remote grant signs, and consents for the principal."""
+    t = "delegated"
+    grant = remote()["messages"]
+    params = grant[2]["body"]["delegation"]
+    countersigned = grant[-1]["attachments"][0]
+    doc = countersigned["data"]["json"]
+    issued = signed(
+        consent(
+            t,
+            "service",
+            params["principal"],
+            6,
+            evidence=[{"type": "DelegationEvidence", "delegationCredential": doc}],
+        ),
+        "service",
+    )
+    cosigned = signed(issued, "agent")
+    assertion = {
+        "delegation": doc,
+        "principal_x5c": x5()["data"]["json"],
+        "status_check": {
+            "statusListCredential": params["status"]["statusListCredential"],
+            "statusListIndex": params["status"]["statusListIndex"],
+            "checked_at": iso(now),
+            "result": "active",
+            "checked_by": service,
+        },
+        "use": params["scope"],
+    }
+    v = sign_file(
+        t,
+        "all",
+        "agent",
+        "delegated",
+        extra={
+            "cawg.consent": {"credentials": [cosigned]},
+            "cawg.delegation": assertion,
+        },
+        request_attachments=[
+            countersigned,
+            attachment("consent", issued, "application/vc"),
+            private_terms(),
+        ],
+        consent_attachments=[
+            attachment("consent", cosigned, "application/vc"),
+            countersigned,
+        ],
+        ack_fields={"grant_id": doc["id"]},
+        delegation=params,
+        role=["cawg.creator"],
+        consent="#consent",
+    )
+    ack = v["messages"][-1]["body"]
+    v["messages"].append(
+        message(
+            "delegated-notice",
+            "notice",
+            {
+                "grant_id": doc["id"],
+                "asset_sha256": ack["asset_sha256"],
+                "manifest_label": ack["manifest_label"],
+                "signed_at": iso(now),
+                "agent": did("agent"),
+            },
+        )
+    )
+    return v
+
+
+def answer(t, request_message, n, attachments):
+    """consent and ack for the modes that sign no file."""
+    return {
+        "messages": [
+            request_message,
+            message(
+                t,
+                "consent",
+                {"challenge": challenge(t), "signer_key": did(n)},
+                attachments,
+                {"proof": n},
+                reverse=True,
+                wallet=n,
+            ),
+            message(t, "ack", {"status": "signed"}, wallet=n),
+        ]
+    }
+
+
+def identify():
+    t = "identify"
+    return answer(
+        t,
+        request(t, "identify", wallet="holder", cards=cards),
+        "holder",
+        [attachment("card", card(), "application/vc")],
+    )
+
+
+def cosign(stage):
+    """The one who asks signs first, then the one who consents, with a card."""
+    t = "cosign-" + stage
+    doc = consent("cosign", "wallet", "https://example.org/p/abc", 7)
+    asked = signed(doc, "wallet")
+    if stage == "issuer":
+        n, before, after = "wallet", doc, asked
+    else:
+        n, before = "holder", asked
+        identity = {"type": "credential", "credential": card()}
+        after = signed(asked, n, signerIdentity=identity)
+    original = (out / "original.jpg").read_bytes()
+    return answer(
+        t,
+        request(
+            t,
+            "cosign",
+            [
+                attachment("thumb", original, "image/jpeg"),
+                attachment("credential-0", before, "application/vc"),
+                private_terms("agreement-0"),
+            ],
+            wallet=n,
+            asset={
+                "format": "image/jpeg",
+                "sha256": u(digest(original)),
+                "thumbnail": "#thumb",
+                "binding": binding(),
+            },
+            **({"cards": cards} if n == "holder" else {"signer_key": did(n)}),
+        ),
+        n,
+        ([x5()] if n == "wallet" else [])
+        + [attachment("credential-0", after, "application/vc")],
+    )
 
 
 def crl(revoked):
@@ -676,17 +977,12 @@ def crl(revoked):
 
 
 def vectors():
-    salt = digest(b"synthetic salt")
-    agreement = {"term": "one year", "fee": "100"}
     yield (
         "agreement",
         {
             "salt": b(salt),
             "agreement": agreement,
-            "privateTermsDigest": {
-                "alg": "sha256",
-                "digest": b(digest(salt + j(agreement))),
-            },
+            "privateTermsDigest": terms_digest,
         },
     )
     yield (
@@ -704,7 +1000,8 @@ def vectors():
         },
     )
     yield "enrollment", enrollment("enrollment")
-    yield "renewal", enrollment("renewal", True)
+    yield "renewal", enrollment("renewal", "renewal")
+    yield "email-code", enrollment("email-code", "email-code")
     yield "cert-revoke", {
         "stored": {"serial": "10", "authorized_key": did("wallet")},
         "messages": [
@@ -713,13 +1010,20 @@ def vectors():
             message("cert-revoke", "ack", {"serial": "10"}, enroll=True),
         ],
     }
+    yield "cert-revoke-ca", ca_revoke()
     yield "remote", remote()
     for kind in ("withdraw", "revoke"):
         yield kind, revoke(kind)
     for i, mode in enumerate(("public", "pseudonymous"), 2):
         yield "zcap-" + mode, zcap(mode, i)
+        yield "zcap-card-" + mode, zcap(mode, i + 6, by_card=True)
     for level in ("preview", "asset", "all"):
         yield "direct-" + level, direct(level)
+    yield "direct-consent", direct_consent()
+    yield "delegated", delegated()
+    yield "identify", identify()
+    for stage in ("issuer", "participant"):
+        yield "cosign-" + stage, cosign(stage)
 
 
 if __name__ == "__main__":

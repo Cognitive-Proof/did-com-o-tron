@@ -59,6 +59,7 @@ ingredient:
 | `c2pa.ingredient.v3` | CBOR | c2pa-rs | no |
 | `cawg.consent` | JSON, `created: true` | requester, from the cosigned VC | yes, when consent was given |
 | `cawg.delegation` | JSON, `created: true` | requester ([schema](../../schemas/cawg-delegation-assertion.schema.json)) | yes, in `delegated` mode and flow 2 |
+| `cawg.registry` | CBOR | requester, equal to the `content` announced in the `request` | yes, when the asset belongs to a registry |
 | `cawg.identity` | CBOR | c2pa-rs, with the wallet's signature | (itself) |
 
 Rules:
@@ -67,6 +68,8 @@ Rules:
   refuses a `sign-request` whose references differ (Sign-off, `sign-request`).
 - `cawg.consent` and `cawg.delegation` are `created` assertions: they are made by this signer for
   this asset, not carried over from the parent.
+- `cawg.registry` is always announced with `content`, and its bytes go to the wallet in the `sign-request`
+  ([checked assertions](cawg-signoff-1.0.md#checked-assertions)). Any other CBOR assertion announced with `content` follows the same rule.
 - The JSON assertions are written as the VC / object exactly as checked. No re-serialization
   that changes key order or whitespace after their hash is taken.
 
@@ -138,7 +141,7 @@ blocks new signing. Historical verification remains a separate decision.
 c2pa-rs drives this through a credential holder whose raw signer is the wallet
 (`WalletRawSigner`). In order:
 
-1. Build every other assertion (actions, ingredient, `cawg.consent`, `cawg.delegation`).
+1. Build every other assertion (actions, ingredient, `cawg.consent`, `cawg.delegation`, `cawg.registry`).
 2. **Reserve** space for `cawg.identity` in the manifest and lay out the JUMBF, so the asset's byte
    ranges are fixed.
 3. Compute the hard binding (`c2pa.hash.*`) over the asset with the manifest excluded.
@@ -250,6 +253,7 @@ publication if the required evidence cannot be obtained.
 |---|---|---|
 | `direct`, no consent | `c2pa.actions.v2` | principal, `participant` |
 | `direct`, with consent | `c2pa.actions.v2`, `cawg.consent` | principal, `participant` |
+| `direct`, asset in a registry | `c2pa.actions.v2`, `cawg.registry` | principal, `participant` |
 | flow 2 (requester's agent key) | `c2pa.actions.v2`, `cawg.delegation`, optionally `cawg.consent` | requester, `agent` |
 | `delegated` (flow 3) | `c2pa.actions.v2`, `cawg.delegation`, optionally `cawg.consent` | remote agent, `participant` |
 
@@ -276,7 +280,9 @@ What ended up in the manifest:
 
 - **Time-stamps.** `IdentityAssertionSigner` takes no TSA, so neither the identity signature nor the
   claim has a trusted time when an identity assertion is present. Without one, a verifier cannot
-  tell whether the certificate (or the delegation) was valid *at signing time*. Adding an RFC 3161
+  tell whether the certificate (or the delegation) was valid *at signing time*. After the certificate
+  expires or is revoked, historical authority is undetermined. [Renewal](cawg-cert-enroll-1.0.md#the-old-certificate) leaves the old
+  certificate unrevoked, which only postpones this to its expiry. Adding an RFC 3161
   `sigTst2` to the COSE unprotected header is the next step.
 - **Multiple signers.** The profile allows `cawg.identity__n`, but Sign-off runs one wallet per
   manifest today. Several wallets would need one `request` per signer and a shared reservation.

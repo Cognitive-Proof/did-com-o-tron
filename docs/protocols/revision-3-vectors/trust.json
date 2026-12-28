@@ -2,6 +2,9 @@
   "now": 1800000010,
   "requester": {
     "id": "did:web:example.org",
+    "alsoKnownAs": [
+      "did:key:z6MkoUXQgcMEk8TRxHsjj27uUcqeM4DJQ196jtu5T6LUp5wf"
+    ],
     "assertionMethod": [
       {
         "id": "did:web:example.org#request",

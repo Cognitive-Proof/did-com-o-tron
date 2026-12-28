@@ -84,7 +84,7 @@ when computing `attachments_sha256`. Include every other attachment's complete `
 | Enrollment challenge | `ca-proof` | CA's authorized DID method |
 | Enrollment response | `proof` | CSR key |
 | Renewal response | `proof`, `prior-proof` | New CSR key, old leaf key |
-| Enrollment revoke | `proof` | Applicant leaf or configured CA notification key, according to sender |
+| Enrollment revoke | `proof` | From the applicant: the certificate's key. From the CA: an `assertionMethod` key of the [stored `ca_did`](cawg-cert-enroll-1.0.md#revoke-signed-either-party) |
 | Sign-off request, including ZCAP and agent acceptance | `requester-proof` | Requester's authorized DID method |
 | Sign-off consent, grant (VC), acceptance | `proof` | Wallet signer, principal or accepting agent respectively |
 | Public ZCAP grant | `proof` | Card holder or leaf key, also the ZCAP principal |
@@ -97,7 +97,8 @@ key and algorithm. For Ed25519 use `EdDSA` and a verification method such as
 `did:key:z6Mk…#z6Mk…`. Compare its controlling DID with a bare `did:key` field and require
 the fragment to identify that key. For every did:key K = did:key:M, require protected
 JWS kid exactly K#M. Reject bare K, a different fragment or an unprotected kid.
-Body fields use K. This applies equally to prior-proof and notification keys. Enrollment also permits ES256 for P-256. Reject failure
+Body fields use K. This applies equally to prior-proof. A notification by a requester or a CA
+uses the full `did:web` verification method as kid. Enrollment also permits ES256 for P-256. Reject failure
 with the family's `…key-binding` or the more specific requester error below.
 
 ## Deadlines

@@ -90,7 +90,7 @@ which it prefers.
 | Method | The CA checks | Carried by |
 |---|---|---|
 | `enrollment` | The person already finished the CA's own identity proofing (cert-site's `/enroll`: mailbox link, payment with address check, ID check, enrollment code). The CA then shows a single-use invitation bound to that enrollment. | `pthid` = that invitation, plus key confirmation on the enrollment page |
-| `email-code` | Mailbox control only: a 6-digit code sent to the requested email. | `response.body.code` |
+| `email-code` | Mailbox control only: a [code](#email-challenge-limits) sent to the requested email. | `response.body.code` |
 | `presentation` | A verifiable presentation of a credential the CA trusts (issuer and type it names), whose subject is the requested email. | A nested Present Proof 3.0 exchange (`pthid` = this thread) |
 | `did-web` | (`agent`) The service's `did:web` document, fetched over HTTPS from the origin in the requested SAN, lists the CSR key as an `assertionMethod`. | The applicant's `did:web` in `request.body.identifier` |
 
@@ -211,15 +211,30 @@ four. The CA computes it from the CSR key, the wallet from the key it holds.
 
 #### Email challenge limits
 
-For each CA and canonical mailbox (same normalization as issuance), share counters
-across threads, connections, resends and replacement enrollments. Generate a fresh
-random six-digit code per delivery. Expire it with the challenge, within 600 seconds.
-Require at least 60 seconds between deliveries and at most three deliveries in any
-rolling hour. A resend starts a new request and invalidates the previous code and nonce.
-After five incorrect submissions in a rolling hour invalidate the current challenge
-and refuse new deliveries and attempts until fewer than five failures remain.
-Update limits atomically. Return `…proofing-failed` on exhaustion without disclosing
-other sessions. Count a duplicate message only once. A corrected response needs a fresh ID.
+Anyone can name another person's address, so one connection MUST NOT be able to cancel or
+use up the challenge of another. The limits below bound guessing without a lockout that
+others can trigger.
+
+| Counted per | Limit | At the limit |
+|---|---|---|
+| Challenge | 5 wrong codes | End that exchange only |
+| Connection and mailbox | 60 seconds between deliveries, 3 deliveries in a rolling hour | Refuse a new delivery on that connection |
+| Mailbox, over all connections | 3 deliveries of a six-digit code in a rolling hour | Send a long code instead |
+| Mailbox, over all connections | 10 deliveries in a rolling hour | Refuse `email-code` for that mailbox until the count falls. Other methods stay available |
+
+- Use the same mailbox normalization as issuance. Generate a fresh random code per delivery and
+  expire it with the challenge, within 600 seconds. Bind it to that challenge's thread and nonce.
+- A six-digit code has exactly six decimal digits. A long code is 26 characters of uppercase RFC 4648
+  base32 without padding, from at least 128 random bits. The wallet MUST accept both and send the code without
+  spaces or hyphens, letters in uppercase.
+- A resend starts a new request. It invalidates the previous code and nonce of the same
+  connection only.
+- Update limits atomically. Return `…proofing-failed` at a limit without disclosing other
+  sessions. Count a duplicate message only once. A corrected response needs a fresh ID.
+
+At most 15 guesses an hour can then be made at six-digit codes for one mailbox. Someone who
+floods a mailbox can still delay `email-code` for it, for up to an hour after the flood ends. The CA
+SHOULD also limit requests by network source, and SHOULD offer `enrollment` as the way around.
 
 ### `response` (*signed*)
 `type: …/response`
@@ -252,7 +267,7 @@ CA checks:
      confirmation to a replacement request. Consume the enrollment atomically on issuance.
    - `email-code`: the code matches (SHA-256 compare). A wrong code gets a problem report with
      scope `m`, `e.m.msg.cawg-cert-enroll.proofing-failed`, and the wallet MAY send another
-     `response` with the same nonce. After 5 wrong codes the CA ends the exchange with
+     `response` with the same nonce. After 5 wrong codes on one challenge the CA ends that exchange with
      `e.p.msg.cawg-cert-enroll.proofing-failed`.
    - `presentation`: enforce [presentation binding](#presentation-binding).
    - `did-web`: the `did:web` resolves over HTTPS at the origin that goes in the SAN, and its
@@ -318,7 +333,7 @@ Otherwise it sends a problem report (`…chain-mismatch`) and does not use the c
 
 Persist the issued serial, chain and exact issue message under the
 [shared recovery rules](revision-3.md#recovery). An ack timeout leaves the issued
-certificate outstanding. Never repeat issuance or supersede the prior certificate on timeout.
+certificate outstanding. Never repeat issuance on timeout.
 
 ### `ack`
 `type: …/ack`. Body: `{ "serial" }`. The authenticated peers, thread and pending operation
@@ -326,7 +341,7 @@ determine the meaning. Require exactly the canonical serial of the pending certi
 Reject a different thread, direction or serial and never infer the operation from serial alone.
 
 - After `issue`, the applicant sends `ack` on the enrollment request thread to
-  confirm acceptance. Only this ack may trigger renewal supersession.
+  confirm acceptance. On a renewal it does not revoke the [old certificate](#the-old-certificate).
 - After publishing an applicant-requested revocation, the CA sends `ack` on the
   revoke thread to confirm publication. CA-initiated notifications receive no ack.
 
@@ -336,9 +351,16 @@ Reject a different thread, direction or serial and never infer the operation fro
 
 From the applicant, the `proof` MUST be by the certificate's key (common fragment rule).
 A wallet that has lost the key can't do this and revokes through the CA's web page instead. The CA
-revokes, publishes it in its CRL (and OCSP, if it runs one) and replies `ack`. For CA notifications, the CA MUST use an independently configured CA notification key
-for the issuing CA. Reject an unknown key. From the CA it tells
-the wallet the certificate was revoked and needs no reply.
+revokes, publishes it in its CRL (and OCSP, if it runs one) and replies `ack`.
+
+From the CA it tells the wallet the certificate was revoked and needs no reply. The wallet stores
+the `ca_did` whose [`ca-proof`](cawg-didcomm-common-1.0.md#ca-proof) it verified with every certificate it accepts.
+The CA's `proof` MUST be by an Ed25519 key that the current document of that stored DID lists under
+`assertionMethod`, with the full verification method as `kid`. Resolve the document again over HTTPS for
+each notification, so that the CA can rotate keys. Require the serial of a certificate from that CA and the
+authenticated connection it was issued on. Reject anything else, including a failed resolution, with `…key-binding`.
+A notification alone does not establish status: check the CRL or OCSP. A wallet without a stored `ca_did`,
+for example for a certificate it got outside this protocol, ignores the notification and relies on that check.
 
 A revoked participant certificate also invalidates future CAWG Sign-off exchanges and delegations
 that rely on it. Requesters check revocation in Sign-off's `consent` check 2. Assets already
@@ -369,10 +391,32 @@ without `renews`. Unknown old certificate status cannot authorize a renewal: ref
 `…status-unavailable`. Use the same code when the status of a presented credential is unknown.
 
 If the old certificate is unexpired, unrevoked and of the same profile and identity, the CA MAY skip
-proofing (the `challenge` then has `method: "renewal"`) and keep the old certificate's policy OID and issue with the same identity, then revoke the old one with reason `superseded` once
-the new one is acked. Otherwise require a fresh enrollment without renewal privileges. A CA MUST NOT renew a certificate
+proofing (the `challenge` then has `method: "renewal"`), keep the old certificate's policy OID and issue with the same
+identity. Otherwise require a fresh enrollment without renewal privileges. A CA MUST NOT renew a certificate
 for longer than its proofing allows. Each CA sets that limit: the test CA one year from enrollment, as
 the payment covers a year; the example CA (`ca-example-cawg`) two years from the last proofing.
+
+### The old certificate
+
+Renewal is not a reason to revoke. The CA MUST NOT revoke the old certificate because it issued or
+got the `ack` for a new one. It stays valid until its `notAfter`, unless the applicant [revokes](#revoke-signed-either-party) it or
+the CA has another reason, such as a compromised key. Two certificates for one identity can therefore
+be valid at the same time.
+
+Revoking it would stop every grant that relies on it, because each use needs active
+[status](cawg-didcomm-common-1.0.md#status-decisions) for the principal's and the agent's chains. It would also leave
+files signed earlier without [historical authority](cawg-identity-assertion-1.0.md#time-and-authority) unless they have a trusted timestamp.
+
+- The wallet MUST keep the old key until that certificate has expired or been revoked, since it is needed to
+  revoke the certificate and the grants signed with it. It uses the new certificate for new
+  sign-offs and grants.
+- A grant stops working when a certificate it relies on expires, even if the grant itself runs longer. Before
+  approving a grant that ends after its own certificate, the wallet MUST show the earlier date or renew first.
+  To continue past that date, make a new grant with the new certificate.
+- After the `ack` the CA MUST refuse another renewal of the same serial (`…renewal-refused`). Renew the
+  latest certificate instead. An exact retry still gets the [stored response](revision-3.md#recovery).
+- A person who revokes the old certificate, for example with reason `superseded` or `keyCompromise`, MUST first be
+  told that its grants stop working.
 
 ## Relation to CAWG Sign-off
 
@@ -381,7 +425,8 @@ Certificate delegation defaults to public attribution. The delegation VC always
 publishes the principal chain when embedded. For [ZCAP](cawg-zcap-delegation-1.0.md#attribution)
 the holder may explicitly choose pseudonymous attribution. The service still
 checks the chain privately and enforces revocation in either mode. Renewing a
-certificate never replaces the key or evidence in an existing grant.
+certificate never replaces the key or evidence in an existing grant, and does not end it: see
+[the old certificate](#the-old-certificate).
 
 | Here | In [Sign-off](cawg-signoff-1.0.md) |
 |---|---|

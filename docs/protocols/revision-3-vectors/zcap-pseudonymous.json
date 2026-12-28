@@ -25,7 +25,7 @@
         "cards": [
           {
             "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
-            "type": "EmailCredential"
+            "type": "NameCard"
           }
         ],
         "delegation": {
@@ -64,10 +64,10 @@
                 "expires_time": 1800000300,
                 "pthid": "zcap-pseudonymous-invitation"
               },
-              "body_sha256": "RYODJjxg3oO-S7IMWe6cSTXpGjN4yYfowxXe6_fGoP8",
+              "body_sha256": "DGAdtLLmK2YiElqoGepGQoyw54Wk1A_R3e37W9OGAPQ",
               "attachments_sha256": {}
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..Bj6F8hp4od5bagsw5kZ8TZbkTxzZFLnVMmEaN5jGJceWDctFT6KO2H3ggReeBMFKyF1Tc5_iBC5vFgg5m4R2AQ"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..nIvTA1QoSqSVMGZWn_WxdhvwwWLzY9vNDRIfGFxuTu81KyxdXTdPeTiGwcgksw3YG-58rg1vN569MxhqQxubCw"
           }
         }
       ]
