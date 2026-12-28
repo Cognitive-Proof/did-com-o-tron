@@ -1,0 +1,39 @@
+# Revision 3 offline exchange vectors
+
+Run from the repository root with Python 3.11 or later in a virtual environment.
+
+```sh
+python -m pip install base58==2.1.1 cbor2==6.3.0 cryptography==51.0.1 'jsonschema>=4.20,<5'
+python scripts/check_revision3.py
+```
+
+Use `python scripts/revision3.py --write` only to regenerate the twelve generated JSON files.
+Keep the original JPEG and the hand-authored recovery cases as inputs.
+All keys and certificates are deterministic public test material. Never trust them outside tests.
+The generator's JSON serializer covers the restricted values used here only.
+
+## Inputs and expected results
+
+Use a fresh receiver per case at the clock in [trust.json](trust.json).
+Treat peer values as opaque authenticated endpoints. Supply the test root, requester
+document and an active status decision from the harness. Only the objects in
+`messages` are DIDComm plaintext. Process them in order and expect success
+within the stated scope. The outer fields supply test state.
+
+| File | Checks |
+|---|---|
+| [Enrollment](enrollment.json) | Verify the email credential and holder presentation against the pending record. The holder and CSR keys differ. Reject a different parent, audience, peer, nonce, CSR or signed response naming another presentation. |
+| [Renewal](renewal.json) | Preload the enrollment leaf, serial 10 hex. Require both proofs on the same statement. Return the new serial 11 hex. |
+| [Remote](remote.json) | Hold the first grant pending. Check both proofs before returning the same countersigned VC on each thread. |
+| [Public](zcap-public.json) and [pseudonymous](zcap-pseudonymous.json) | Certificate-backed choices with one and two grant proofs respectively. Verify the signed caveat against the request and requester document. Reject missing or unauthorized pins. |
+| [Revoke](revoke.json) and [withdraw](withdraw.json) | Load the stored authority. Require exactly the identifier from the triggering message in the reply. |
+| [Agreement](agreement.json) | Hash decoded salt and canonical agreement. Reject a different algorithm or malformed digest. |
+| [Preview](direct-preview.json), [verified asset](direct-asset.json), [verified asset and assertions](direct-all.json) | Inspect progressively more evidence against [original.jpg](original.jpg). Verify the COSE signature, assertion references when supplied and separate full-file digests. |
+| [Recovery](recovery.json) | Drop the named committed reply. Resend the named message at expiry plus one second. Expect identical reply plaintext and no second effect. Change its body under the same ID and expect rejection. |
+
+The checker verifies fixtures and models a receipt lookup. Test persistence and
+exactly-once effects separately against a running receiver. The nested presentation
+is the decoded proof result. Transport, live status retrieval, external JSON-LD
+contexts and ICA issuance are outside this harness. The JPEG uses a reserved APP11
+slot and an opaque `output_sample` for hashing. It contains no signed C2PA claim.
+These samples cannot establish file verification or test a renderer.

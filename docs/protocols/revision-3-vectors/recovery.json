@@ -1,0 +1,10 @@
+[
+  {"exchange":"enrollment","retry":"enrollment-response","lost":"enrollment-issue"},
+  {"exchange":"renewal","retry":"renewal-response","lost":"renewal-issue"},
+  {"exchange":"remote","retry":"remote-grant","lost":"remote-ack"},
+  {"exchange":"remote","retry":"accept-acceptance","lost":"accept-ack"},
+  {"exchange":"zcap-public","retry":"zcap-public-grant","lost":"zcap-public-ack"},
+  {"exchange":"zcap-pseudonymous","retry":"zcap-pseudonymous-grant","lost":"zcap-pseudonymous-ack"},
+  {"exchange":"withdraw","retry":"withdraw","lost":"withdraw-ack"},
+  {"exchange":"revoke","retry":"revoke","lost":"revoke-ack"}
+]

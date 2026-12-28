@@ -1,0 +1,30 @@
+{
+  "now": 1800000010,
+  "requester": {
+    "id": "did:web:example.org",
+    "assertionMethod": [
+      {
+        "id": "did:web:example.org#request",
+        "controller": "did:web:example.org",
+        "type": "JsonWebKey2020",
+        "publicKeyJwk": {
+          "kty": "OKP",
+          "crv": "Ed25519",
+          "x": "hgwiiIk11TVXVmdvxr2xhxbEWZz657CB5mnei9WX0ho"
+        }
+      },
+      {
+        "id": "did:web:example.org#status",
+        "controller": "did:web:example.org",
+        "type": "JsonWebKey2020",
+        "publicKeyJwk": {
+          "kty": "OKP",
+          "crv": "Ed25519",
+          "x": "60_vVVoCULO-88jVCb-7o3i4oQNZQuZlllnB_d25zoU"
+        }
+      }
+    ]
+  },
+  "root": "MIIBOzCB7qADAgECAgEBMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNDA4MDAwMFoXDTI4MDExNTA4MDAwMFowFTETMBEGA1UEAwwKRml4dHVyZSBDQTAqMAUGAytlcAMhAJsb/QAQBbThZzqi8LuIsrfGvudOo0H3+5QtLsu4wNWJo2MwYTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUYYSfPK5OeCd2T+iYqkkhPfegFs4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wBQYDK2VwA0EAUGpfx8iWBPa0K5tFfKVi3DVcgqdlud6qUCJIs73ZIe1eDh5BHriIYmK5euuJq34UFrPMIQATcLlVS12DgRlvDg==",
+  "status": "active"
+}
