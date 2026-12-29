@@ -1,0 +1,736 @@
+{
+  "output_sample": "_9j_6xACo25zaWduZXJfcGF5bG9hZKN1cmVmZXJlbmNlZF9hc3NlcnRpb25zhKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jYXdnLmRlbGVnYXRpb25kaGFzaFggq_3iu21USP5HcR0m0JgskHbZgahuRUlohz6kh1lG6a2iY3VybHgnc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvY2F3Zy5jb25zZW50ZGhhc2hYIKEPzm-c1MuSEvPDms3ADOJuYVI6XhCx722gz_dMjdH-omN1cmx4KXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaGFzaC5kYXRhZGhhc2hYIBXWHEf4t9cKgraQ2p34uzApLcIZDD0F9gy82neFwlP9omN1cmx4KnNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuYWN0aW9ucy52MmRoYXNoWCAhNH9THV7vnpHyL80IDpf14-mLijcsn0Pe__C8zBrmxmhzaWdfdHlwZW5jYXdnLng1MDkuY29zZWRyb2xlgWxjYXdnLmNyZWF0b3Jpc2lnbmF0dXJlWQMX0oRZAs6iAScYIYJZAYMwggF_MIIBMaADAgECAgESMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNTA4MDAwMFoXDTI3MDEyNTA4MDAwMFowHDEaMBgGA1UEAwwRYWdlbnRAZXhhbXBsZS5vcmcwKjAFBgMrZXADIQAl4DEjnxWsyhsuvKnZLSp2SZLz6ci8lRs9PFk06bfuAaOBnjCBmzAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB_wQEAwIHgDAdBgNVHQ4EFgQUlul-Y6j8XKLritETbN-sLJt8SD8wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T-iYqkkhPfegFs4wHAYDVR0RBBUwE4ERYWdlbnRAZXhhbXBsZS5vcmcwHQYDVR0lBBYwFAYIKwYBBQUHAwQGCCsGAQUFBwMkMAUGAytlcANBALqmwwwJmFaUE1mZtq5CuZzSq9IbiYQfbfF0w2mXlazjd_vO-3xVg2QR-6NZWOxcVnBHuQPAFSbn4Iz1QDai_ghZAT8wggE7MIHuoAMCAQICAQEwBQYDK2VwMBUxEzARBgNVBAMMCkZpeHR1cmUgQ0EwHhcNMjcwMTE0MDgwMDAwWhcNMjgwMTE1MDgwMDAwWjAVMRMwEQYDVQQDDApGaXh0dXJlIENBMCowBQYDK2VwAyEAmxv9ABAFtOFnOqLwu4iyt8a-506jQff7lC0uy7jA1YmjYzBhMA8GA1UdEwEB_wQFMAMBAf8wDgYDVR0PAQH_BAQDAgEGMB0GA1UdDgQWBBRhhJ88rk54J3ZP6JiqSSE996AWzjAfBgNVHSMEGDAWgBRhhJ88rk54J3ZP6JiqSSE996AWzjAFBgMrZXADQQBQal_HyJYE9rQrm0V8pWLcNVyCp2W53qpQIkizvdkh7V4OHkEeuIhiYrl664mrfhQWs8whABNwuVVLXYOBGW8OoPZYQI-3Xhh0j1dl4iOWBgJmyY4PlFN-IObatbzOJzX0wlkkvp7JD4dkZRrEbAXC_Wee4GUkLNaaL6cgeQ8WUrNkgwRkcGFkMVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP_gABBKRklGAAEBAAABAAEAAP_bAEMACAYGBwYFCAcHBwkJCAoMFA0MCwsMGRITDxQdGh8eHRocHCAkLicgIiwjHBwoNyksMDE0NDQfJzk9ODI8LjM0Mv_bAEMBCQkJDAsMGA0NGDIhHCEyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMv_AABEIAAgACAMBIgACEQEDEQH_xAAVAAEBAAAAAAAAAAAAAAAAAAAABv_EABQQAQAAAAAAAAAAAAAAAAAAAAD_xAAVAQEBAAAAAAAAAAAAAAAAAAAFBv_EABQRAQAAAAAAAAAAAAAAAAAAAAD_2gAMAwEAAhEDEQA_AJkAohn_2Q",
+  "messages": [
+    {
+      "id": "delegated",
+      "type": "https://cawg.io/protocols/cawg-signoff/1.0/request",
+      "from": "did:peer:2.service",
+      "to": [
+        "did:peer:2.agent"
+      ],
+      "created_time": 1800000000,
+      "expires_time": 1800000300,
+      "body": {
+        "mode": "delegated",
+        "purpose": "Test delegated",
+        "requester_did": "did:web:example.org",
+        "challenge": "ywQHPlfgFas_9wvjyqQlDxgGGNKhgGhhGHwSln-15zo",
+        "x509": {
+          "accepted_roots": [
+            "t8OMPDp04TtG4os7Pp1gdyjPaVW-EycuJ91G1Ah4vVg"
+          ],
+          "alg": [
+            "Ed25519"
+          ]
+        },
+        "asset": {
+          "format": "image/jpeg",
+          "sha256": "OtxgCacpwDrrwifEUw7F-mpPI0YDR4KA_PUq3OmZHkk",
+          "thumbnail": "#thumb"
+        },
+        "assertions": [
+          {
+            "label": "c2pa.actions.v2",
+            "summary": "Opened"
+          },
+          {
+            "label": "cawg.consent",
+            "summary": "Fixture cawg.consent"
+          },
+          {
+            "label": "cawg.delegation",
+            "summary": "Fixture cawg.delegation"
+          }
+        ],
+        "delegation": {
+          "agent": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+          "scope": {
+            "domain": "asset",
+            "production": "urn:example:production",
+            "uses": [
+              "editorial"
+            ]
+          },
+          "valid_from": "2027-01-15T08:00:00Z",
+          "valid_until": "2027-01-16T08:00:00Z",
+          "status": {
+            "statusListIssuer": "did:web:example.org:status",
+            "statusListIndex": "1",
+            "statusListCredential": "https://example.org/status/1"
+          },
+          "principal": "mailto:test@example.org"
+        },
+        "role": [
+          "cawg.creator"
+        ],
+        "consent": "#consent"
+      },
+      "pthid": "delegated-invitation",
+      "attachments": [
+        {
+          "id": "thumb",
+          "media_type": "image/jpeg",
+          "data": {
+            "base64": "_9j_4AAQSkZJRgABAQAAAQABAAD_2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL_2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL_wAARCAAIAAgDASIAAhEBAxEB_8QAFQABAQAAAAAAAAAAAAAAAAAAAAb_xAAUEAEAAAAAAAAAAAAAAAAAAAAA_8QAFQEBAQAAAAAAAAAAAAAAAAAABQb_xAAUEQEAAAAAAAAAAAAAAAAAAAAA_9oADAMBAAIRAxEAPwCZAKIZ_9k"
+          }
+        },
+        {
+          "id": "delegation",
+          "media_type": "application/vc",
+          "data": {
+            "json": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2",
+                "https://cawg.io/delegation/v1",
+                "https://cawg.io/delegation/status/v3"
+              ],
+              "type": [
+                "VerifiableCredential",
+                "CawgDelegationCredential"
+              ],
+              "id": "urn:uuid:399cfd1a-2862-574f-9d64-53026fffb85b",
+              "issuer": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2027-01-16T08:00:00Z",
+              "credentialSubject": {
+                "id": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "principal": "mailto:test@example.org",
+                "scope": {
+                  "domain": "asset",
+                  "production": "urn:example:production",
+                  "uses": [
+                    "editorial"
+                  ]
+                },
+                "onwardDelegation": false
+              },
+              "credentialStatus": {
+                "id": "https://example.org/status/1#1",
+                "type": "BitstringStatusListEntry",
+                "statusPurpose": "revocation",
+                "statusListIssuer": "did:web:example.org:status",
+                "statusListIndex": "1",
+                "statusListCredential": "https://example.org/status/1"
+              },
+              "evidence": [
+                {
+                  "type": "CawgSignoffRequest",
+                  "request": "remote",
+                  "challenge": "txGZ69Bws2vqtzF5IMLC8dd3340F5VJ9hFj9pXyxeno"
+                }
+              ],
+              "proof": [
+                {
+                  "@context": [
+                    "https://www.w3.org/ns/credentials/v2",
+                    "https://cawg.io/delegation/v1",
+                    "https://cawg.io/delegation/status/v3"
+                  ],
+                  "type": "DataIntegrityProof",
+                  "cryptosuite": "eddsa-jcs-2022",
+                  "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "proofPurpose": "assertionMethod",
+                  "created": "2027-01-15T08:00:00Z",
+                  "proofValue": "z3bUKuQW5Kb75Zk8JRTAZWgPAWKQUoGjKSzpmsX4hAyQP39ejg2wgSrLYUeEWJ8AvryXjDkc8TkixC43yLoLboJ7X"
+                },
+                {
+                  "@context": [
+                    "https://www.w3.org/ns/credentials/v2",
+                    "https://cawg.io/delegation/v1",
+                    "https://cawg.io/delegation/status/v3"
+                  ],
+                  "type": "DataIntegrityProof",
+                  "cryptosuite": "eddsa-jcs-2022",
+                  "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "proofPurpose": "assertionMethod",
+                  "created": "2027-01-15T08:00:00Z",
+                  "proofValue": "z2aAtxXCCzjjbSCqR2HM3fqsjrbFotMJrWCeUFE1XVUnc6xcreG5tUA1BLSxx65ywJiDgaNP43dCfcwnvjGsjcEr4"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "consent",
+          "media_type": "application/vc",
+          "data": {
+            "json": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2",
+                "https://cawg.io/consent/v1",
+                "https://cawg.io/delegation/status/v3"
+              ],
+              "type": [
+                "VerifiableCredential",
+                "CawgConsentCredential"
+              ],
+              "id": "urn:uuid:db88a03c-0d85-5b9c-ba75-25cfe422352c",
+              "issuer": "did:key:z6MkoUXQgcMEk8TRxHsjj27uUcqeM4DJQ196jtu5T6LUp5wf",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "credentialSchema": [
+                {
+                  "id": "https://cawg.io/consent/schemas/cawg-consent-credential.schema.json",
+                  "type": "JsonSchema"
+                }
+              ],
+              "credentialSubject": {
+                "id": "mailto:test@example.org",
+                "consentDomain": "identity",
+                "assetBinding": {
+                  "bindingType": "c2pa.hash.data",
+                  "alg": "sha256",
+                  "hash": "OtxgCacpwDrrwifEUw7F+mpPI0YDR4KA/PUq3OmZHkk="
+                },
+                "privateTermsDigest": {
+                  "alg": "sha256",
+                  "digest": "5kYNK9Xj6obYzYYVsjMfAjThkzMqsFvbv82QKkiQ7us="
+                },
+                "consent": {
+                  "permittedUses": [
+                    "editorial"
+                  ]
+                }
+              },
+              "credentialStatus": {
+                "id": "https://example.org/status/1#6",
+                "type": "BitstringStatusListEntry",
+                "statusPurpose": "revocation",
+                "statusListIssuer": "did:web:example.org:status",
+                "statusListIndex": "6",
+                "statusListCredential": "https://example.org/status/1"
+              },
+              "evidence": [
+                {
+                  "type": "DelegationEvidence",
+                  "delegationCredential": {
+                    "@context": [
+                      "https://www.w3.org/ns/credentials/v2",
+                      "https://cawg.io/delegation/v1",
+                      "https://cawg.io/delegation/status/v3"
+                    ],
+                    "type": [
+                      "VerifiableCredential",
+                      "CawgDelegationCredential"
+                    ],
+                    "id": "urn:uuid:399cfd1a-2862-574f-9d64-53026fffb85b",
+                    "issuer": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                    "validFrom": "2027-01-15T08:00:00Z",
+                    "validUntil": "2027-01-16T08:00:00Z",
+                    "credentialSubject": {
+                      "id": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                      "principal": "mailto:test@example.org",
+                      "scope": {
+                        "domain": "asset",
+                        "production": "urn:example:production",
+                        "uses": [
+                          "editorial"
+                        ]
+                      },
+                      "onwardDelegation": false
+                    },
+                    "credentialStatus": {
+                      "id": "https://example.org/status/1#1",
+                      "type": "BitstringStatusListEntry",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "1",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    "evidence": [
+                      {
+                        "type": "CawgSignoffRequest",
+                        "request": "remote",
+                        "challenge": "txGZ69Bws2vqtzF5IMLC8dd3340F5VJ9hFj9pXyxeno"
+                      }
+                    ],
+                    "proof": [
+                      {
+                        "@context": [
+                          "https://www.w3.org/ns/credentials/v2",
+                          "https://cawg.io/delegation/v1",
+                          "https://cawg.io/delegation/status/v3"
+                        ],
+                        "type": "DataIntegrityProof",
+                        "cryptosuite": "eddsa-jcs-2022",
+                        "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                        "proofPurpose": "assertionMethod",
+                        "created": "2027-01-15T08:00:00Z",
+                        "proofValue": "z3bUKuQW5Kb75Zk8JRTAZWgPAWKQUoGjKSzpmsX4hAyQP39ejg2wgSrLYUeEWJ8AvryXjDkc8TkixC43yLoLboJ7X"
+                      },
+                      {
+                        "@context": [
+                          "https://www.w3.org/ns/credentials/v2",
+                          "https://cawg.io/delegation/v1",
+                          "https://cawg.io/delegation/status/v3"
+                        ],
+                        "type": "DataIntegrityProof",
+                        "cryptosuite": "eddsa-jcs-2022",
+                        "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                        "proofPurpose": "assertionMethod",
+                        "created": "2027-01-15T08:00:00Z",
+                        "proofValue": "z2aAtxXCCzjjbSCqR2HM3fqsjrbFotMJrWCeUFE1XVUnc6xcreG5tUA1BLSxx65ywJiDgaNP43dCfcwnvjGsjcEr4"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "proof": [
+                {
+                  "@context": [
+                    "https://www.w3.org/ns/credentials/v2",
+                    "https://cawg.io/consent/v1",
+                    "https://cawg.io/delegation/status/v3"
+                  ],
+                  "type": "DataIntegrityProof",
+                  "cryptosuite": "eddsa-jcs-2022",
+                  "verificationMethod": "did:key:z6MkoUXQgcMEk8TRxHsjj27uUcqeM4DJQ196jtu5T6LUp5wf#z6MkoUXQgcMEk8TRxHsjj27uUcqeM4DJQ196jtu5T6LUp5wf",
+                  "proofPurpose": "assertionMethod",
+                  "created": "2027-01-15T08:00:00Z",
+                  "proofValue": "z4PQDgz6nKhyKCm7WM1DMuNyNBNNTmvP71aLLWxyzHGPQTFECGtbXUnBsd8yJboxJiNvzT86Wr1aZ95qeCqwV6iZu"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "agreement",
+          "media_type": "application/json",
+          "data": {
+            "json": {
+              "salt": "33jj5bqQNI++kmsq2wkV1tusWS0L5/UMVtXf1SZtTdY=",
+              "agreement": {
+                "term": "one year",
+                "fee": "100"
+              }
+            }
+          }
+        },
+        {
+          "id": "requester-proof",
+          "media_type": "application/json",
+          "data": {
+            "json": {
+              "type": "https://cawg.io/protocols/cawg-signoff/1.0/proof",
+              "revision": 3,
+              "message": {
+                "id": "delegated",
+                "type": "https://cawg.io/protocols/cawg-signoff/1.0/request",
+                "from": "did:peer:2.service",
+                "to": [
+                  "did:peer:2.agent"
+                ],
+                "created_time": 1800000000,
+                "expires_time": 1800000300,
+                "pthid": "delegated-invitation"
+              },
+              "body_sha256": "arym3blDfVjpNqxz-q8j76CSNdOth-fKjAmjtiayISU",
+              "attachments_sha256": {
+                "thumb": "T9-Pz1-Qst-mOa1AWHpts5Cfr4x8eVLpWvxAK7Fp3OM",
+                "delegation": "HQqaCDTx1IknHTW_QHpBaHCvufbB757u0GHYOos6Who",
+                "consent": "44QzqBvMIW9oo1pU5juqJLh50AujfsHZYPBG6mx7q68",
+                "agreement": "drcnG9Ys8JA3OLmXDPspw99V4WqvO-I2_sbOSUObpzo"
+              }
+            },
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmcjcmVxdWVzdCJ9..3FOuw7bH64kCBq5FEZY61vceg2L8GO17EKKw2rejfOu9_oi2Ce03O9SQTmoEjA_ygJiODFhJZ-3nzVGxkvdCDQ"
+          }
+        }
+      ]
+    },
+    {
+      "id": "delegated-consent",
+      "type": "https://cawg.io/protocols/cawg-signoff/1.0/consent",
+      "from": "did:peer:2.agent",
+      "to": [
+        "did:peer:2.service"
+      ],
+      "created_time": 1800000000,
+      "expires_time": 1800000300,
+      "body": {
+        "challenge": "ywQHPlfgFas_9wvjyqQlDxgGGNKhgGhhGHwSln-15zo",
+        "signer_key": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ"
+      },
+      "thid": "delegated",
+      "attachments": [
+        {
+          "id": "x5c",
+          "media_type": "application/pkix-cert",
+          "data": {
+            "json": [
+              "MIIBfzCCATGgAwIBAgIBEjAFBgMrZXAwFTETMBEGA1UEAwwKRml4dHVyZSBDQTAeFw0yNzAxMTUwODAwMDBaFw0yNzAxMjUwODAwMDBaMBwxGjAYBgNVBAMMEWFnZW50QGV4YW1wbGUub3JnMCowBQYDK2VwAyEAJeAxI58VrMobLryp2S0qdkmS8+nIvJUbPTxZNOm37gGjgZ4wgZswDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwHQYDVR0OBBYEFJbpfmOo/Fyi64rRE2zfrCybfEg/MB8GA1UdIwQYMBaAFGGEnzyuTngndk/omKpJIT33oBbOMBwGA1UdEQQVMBOBEWFnZW50QGV4YW1wbGUub3JnMB0GA1UdJQQWMBQGCCsGAQUFBwMEBggrBgEFBQcDJDAFBgMrZXADQQC6psMMCZhWlBNZmbauQrmc0qvSG4mEH23xdMNpl5Ws43f7zvt8VYNkEfujWVjsXFZwR7kDwBUm5+CM9UA2ov4I",
+              "MIIBOzCB7qADAgECAgEBMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNDA4MDAwMFoXDTI4MDExNTA4MDAwMFowFTETMBEGA1UEAwwKRml4dHVyZSBDQTAqMAUGAytlcAMhAJsb/QAQBbThZzqi8LuIsrfGvudOo0H3+5QtLsu4wNWJo2MwYTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUYYSfPK5OeCd2T+iYqkkhPfegFs4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wBQYDK2VwA0EAUGpfx8iWBPa0K5tFfKVi3DVcgqdlud6qUCJIs73ZIe1eDh5BHriIYmK5euuJq34UFrPMIQATcLlVS12DgRlvDg=="
+            ]
+          }
+        },
+        {
+          "id": "consent",
+          "media_type": "application/vc",
+          "data": {
+            "json": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2",
+                "https://cawg.io/consent/v1",
+                "https://cawg.io/delegation/status/v3"
+              ],
+              "type": [
+                "VerifiableCredential",
+                "CawgConsentCredential"
+              ],
+              "id": "urn:uuid:db88a03c-0d85-5b9c-ba75-25cfe422352c",
+              "issuer": "did:key:z6MkoUXQgcMEk8TRxHsjj27uUcqeM4DJQ196jtu5T6LUp5wf",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "credentialSchema": [
+                {
+                  "id": "https://cawg.io/consent/schemas/cawg-consent-credential.schema.json",
+                  "type": "JsonSchema"
+                }
+              ],
+              "credentialSubject": {
+                "id": "mailto:test@example.org",
+                "consentDomain": "identity",
+                "assetBinding": {
+                  "bindingType": "c2pa.hash.data",
+                  "alg": "sha256",
+                  "hash": "OtxgCacpwDrrwifEUw7F+mpPI0YDR4KA/PUq3OmZHkk="
+                },
+                "privateTermsDigest": {
+                  "alg": "sha256",
+                  "digest": "5kYNK9Xj6obYzYYVsjMfAjThkzMqsFvbv82QKkiQ7us="
+                },
+                "consent": {
+                  "permittedUses": [
+                    "editorial"
+                  ]
+                }
+              },
+              "credentialStatus": {
+                "id": "https://example.org/status/1#6",
+                "type": "BitstringStatusListEntry",
+                "statusPurpose": "revocation",
+                "statusListIssuer": "did:web:example.org:status",
+                "statusListIndex": "6",
+                "statusListCredential": "https://example.org/status/1"
+              },
+              "evidence": [
+                {
+                  "type": "DelegationEvidence",
+                  "delegationCredential": {
+                    "@context": [
+                      "https://www.w3.org/ns/credentials/v2",
+                      "https://cawg.io/delegation/v1",
+                      "https://cawg.io/delegation/status/v3"
+                    ],
+                    "type": [
+                      "VerifiableCredential",
+                      "CawgDelegationCredential"
+                    ],
+                    "id": "urn:uuid:399cfd1a-2862-574f-9d64-53026fffb85b",
+                    "issuer": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                    "validFrom": "2027-01-15T08:00:00Z",
+                    "validUntil": "2027-01-16T08:00:00Z",
+                    "credentialSubject": {
+                      "id": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                      "principal": "mailto:test@example.org",
+                      "scope": {
+                        "domain": "asset",
+                        "production": "urn:example:production",
+                        "uses": [
+                          "editorial"
+                        ]
+                      },
+                      "onwardDelegation": false
+                    },
+                    "credentialStatus": {
+                      "id": "https://example.org/status/1#1",
+                      "type": "BitstringStatusListEntry",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "1",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    "evidence": [
+                      {
+                        "type": "CawgSignoffRequest",
+                        "request": "remote",
+                        "challenge": "txGZ69Bws2vqtzF5IMLC8dd3340F5VJ9hFj9pXyxeno"
+                      }
+                    ],
+                    "proof": [
+                      {
+                        "@context": [
+                          "https://www.w3.org/ns/credentials/v2",
+                          "https://cawg.io/delegation/v1",
+                          "https://cawg.io/delegation/status/v3"
+                        ],
+                        "type": "DataIntegrityProof",
+                        "cryptosuite": "eddsa-jcs-2022",
+                        "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                        "proofPurpose": "assertionMethod",
+                        "created": "2027-01-15T08:00:00Z",
+                        "proofValue": "z3bUKuQW5Kb75Zk8JRTAZWgPAWKQUoGjKSzpmsX4hAyQP39ejg2wgSrLYUeEWJ8AvryXjDkc8TkixC43yLoLboJ7X"
+                      },
+                      {
+                        "@context": [
+                          "https://www.w3.org/ns/credentials/v2",
+                          "https://cawg.io/delegation/v1",
+                          "https://cawg.io/delegation/status/v3"
+                        ],
+                        "type": "DataIntegrityProof",
+                        "cryptosuite": "eddsa-jcs-2022",
+                        "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                        "proofPurpose": "assertionMethod",
+                        "created": "2027-01-15T08:00:00Z",
+                        "proofValue": "z2aAtxXCCzjjbSCqR2HM3fqsjrbFotMJrWCeUFE1XVUnc6xcreG5tUA1BLSxx65ywJiDgaNP43dCfcwnvjGsjcEr4"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "proof": [
+                {
+                  "@context": [
+                    "https://www.w3.org/ns/credentials/v2",
+                    "https://cawg.io/consent/v1",
+                    "https://cawg.io/delegation/status/v3"
+                  ],
+                  "type": "DataIntegrityProof",
+                  "cryptosuite": "eddsa-jcs-2022",
+                  "verificationMethod": "did:key:z6MkoUXQgcMEk8TRxHsjj27uUcqeM4DJQ196jtu5T6LUp5wf#z6MkoUXQgcMEk8TRxHsjj27uUcqeM4DJQ196jtu5T6LUp5wf",
+                  "proofPurpose": "assertionMethod",
+                  "created": "2027-01-15T08:00:00Z",
+                  "proofValue": "z4PQDgz6nKhyKCm7WM1DMuNyNBNNTmvP71aLLWxyzHGPQTFECGtbXUnBsd8yJboxJiNvzT86Wr1aZ95qeCqwV6iZu"
+                },
+                {
+                  "@context": [
+                    "https://www.w3.org/ns/credentials/v2",
+                    "https://cawg.io/consent/v1",
+                    "https://cawg.io/delegation/status/v3"
+                  ],
+                  "type": "DataIntegrityProof",
+                  "cryptosuite": "eddsa-jcs-2022",
+                  "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "proofPurpose": "assertionMethod",
+                  "created": "2027-01-15T08:00:00Z",
+                  "proofValue": "z62DizLr4wjkJ6L9Z1LxPxMCEGrbJGmxj4YnjCPfUamECqJ2Pr4HPbexZhPeB2iUY82ajaZRnZpbuZciGTM2LuASb"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "delegation",
+          "media_type": "application/vc",
+          "data": {
+            "json": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2",
+                "https://cawg.io/delegation/v1",
+                "https://cawg.io/delegation/status/v3"
+              ],
+              "type": [
+                "VerifiableCredential",
+                "CawgDelegationCredential"
+              ],
+              "id": "urn:uuid:399cfd1a-2862-574f-9d64-53026fffb85b",
+              "issuer": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2027-01-16T08:00:00Z",
+              "credentialSubject": {
+                "id": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "principal": "mailto:test@example.org",
+                "scope": {
+                  "domain": "asset",
+                  "production": "urn:example:production",
+                  "uses": [
+                    "editorial"
+                  ]
+                },
+                "onwardDelegation": false
+              },
+              "credentialStatus": {
+                "id": "https://example.org/status/1#1",
+                "type": "BitstringStatusListEntry",
+                "statusPurpose": "revocation",
+                "statusListIssuer": "did:web:example.org:status",
+                "statusListIndex": "1",
+                "statusListCredential": "https://example.org/status/1"
+              },
+              "evidence": [
+                {
+                  "type": "CawgSignoffRequest",
+                  "request": "remote",
+                  "challenge": "txGZ69Bws2vqtzF5IMLC8dd3340F5VJ9hFj9pXyxeno"
+                }
+              ],
+              "proof": [
+                {
+                  "@context": [
+                    "https://www.w3.org/ns/credentials/v2",
+                    "https://cawg.io/delegation/v1",
+                    "https://cawg.io/delegation/status/v3"
+                  ],
+                  "type": "DataIntegrityProof",
+                  "cryptosuite": "eddsa-jcs-2022",
+                  "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "proofPurpose": "assertionMethod",
+                  "created": "2027-01-15T08:00:00Z",
+                  "proofValue": "z3bUKuQW5Kb75Zk8JRTAZWgPAWKQUoGjKSzpmsX4hAyQP39ejg2wgSrLYUeEWJ8AvryXjDkc8TkixC43yLoLboJ7X"
+                },
+                {
+                  "@context": [
+                    "https://www.w3.org/ns/credentials/v2",
+                    "https://cawg.io/delegation/v1",
+                    "https://cawg.io/delegation/status/v3"
+                  ],
+                  "type": "DataIntegrityProof",
+                  "cryptosuite": "eddsa-jcs-2022",
+                  "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "proofPurpose": "assertionMethod",
+                  "created": "2027-01-15T08:00:00Z",
+                  "proofValue": "z2aAtxXCCzjjbSCqR2HM3fqsjrbFotMJrWCeUFE1XVUnc6xcreG5tUA1BLSxx65ywJiDgaNP43dCfcwnvjGsjcEr4"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "proof",
+          "media_type": "application/json",
+          "data": {
+            "json": {
+              "type": "https://cawg.io/protocols/cawg-signoff/1.0/proof",
+              "revision": 3,
+              "message": {
+                "id": "delegated-consent",
+                "type": "https://cawg.io/protocols/cawg-signoff/1.0/consent",
+                "from": "did:peer:2.agent",
+                "to": [
+                  "did:peer:2.service"
+                ],
+                "created_time": 1800000000,
+                "expires_time": 1800000300,
+                "thid": "delegated"
+              },
+              "body_sha256": "zCWyHzsjYixuFpR5_4Qm_ILdodqDHTTWZwR7owKR88w",
+              "attachments_sha256": {
+                "x5c": "bT1WZcgpaRm9Jcks3_Jm_tc3oteByXvr5zoB9YiQabA",
+                "consent": "Wwg84tvuLo-fOdktfWAr10iBZ5kjDk_WVs8H7tevwis",
+                "delegation": "HQqaCDTx1IknHTW_QHpBaHCvufbB757u0GHYOos6Who"
+              }
+            },
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa2gxN1FZaHhpVVBTVWQ2cjh4UmE5M056M1g1Uk1wUnNwaDFKWWJ3R1Z1d1dRI3o2TWtoMTdRWWh4aVVQU1VkNnI4eFJhOTNOejNYNVJNcFJzcGgxSllid0dWdXdXUSJ9..J00vb_PYEMB6H2KzbowXXgEaWGhtWiA0nVMuMmVvsuvHMjxnKKzKqqF0J5BbftgGGyl-9d1M2rvmzJoxtzdMAA"
+          }
+        }
+      ]
+    },
+    {
+      "id": "delegated-sign-request",
+      "type": "https://cawg.io/protocols/cawg-signoff/1.0/sign-request",
+      "from": "did:peer:2.service",
+      "to": [
+        "did:peer:2.agent"
+      ],
+      "created_time": 1800000000,
+      "expires_time": 1800000300,
+      "body": {
+        "alg": "Ed25519",
+        "to_be_signed": "hGpTaWduYXR1cmUxWQLOogEnGCGCWQGDMIIBfzCCATGgAwIBAgIBEjAFBgMrZXAwFTETMBEGA1UEAwwKRml4dHVyZSBDQTAeFw0yNzAxMTUwODAwMDBaFw0yNzAxMjUwODAwMDBaMBwxGjAYBgNVBAMMEWFnZW50QGV4YW1wbGUub3JnMCowBQYDK2VwAyEAJeAxI58VrMobLryp2S0qdkmS8-nIvJUbPTxZNOm37gGjgZ4wgZswDAYDVR0TAQH_BAIwADAOBgNVHQ8BAf8EBAMCB4AwHQYDVR0OBBYEFJbpfmOo_Fyi64rRE2zfrCybfEg_MB8GA1UdIwQYMBaAFGGEnzyuTngndk_omKpJIT33oBbOMBwGA1UdEQQVMBOBEWFnZW50QGV4YW1wbGUub3JnMB0GA1UdJQQWMBQGCCsGAQUFBwMEBggrBgEFBQcDJDAFBgMrZXADQQC6psMMCZhWlBNZmbauQrmc0qvSG4mEH23xdMNpl5Ws43f7zvt8VYNkEfujWVjsXFZwR7kDwBUm5-CM9UA2ov4IWQE_MIIBOzCB7qADAgECAgEBMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNDA4MDAwMFoXDTI4MDExNTA4MDAwMFowFTETMBEGA1UEAwwKRml4dHVyZSBDQTAqMAUGAytlcAMhAJsb_QAQBbThZzqi8LuIsrfGvudOo0H3-5QtLsu4wNWJo2MwYTAPBgNVHRMBAf8EBTADAQH_MA4GA1UdDwEB_wQEAwIBBjAdBgNVHQ4EFgQUYYSfPK5OeCd2T-iYqkkhPfegFs4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T-iYqkkhPfegFs4wBQYDK2VwA0EAUGpfx8iWBPa0K5tFfKVi3DVcgqdlud6qUCJIs73ZIe1eDh5BHriIYmK5euuJq34UFrPMIQATcLlVS12DgRlvDkBZAZ-jdXJlZmVyZW5jZWRfYXNzZXJ0aW9uc4SiY3VybHgqc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvY2F3Zy5kZWxlZ2F0aW9uZGhhc2hYIKv94rttVEj-R3EdJtCYLJB22YGobkVJaIc-pIdZRumtomN1cmx4J3NlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2Nhd2cuY29uc2VudGRoYXNoWCChD85vnNTLkhLzw5rNwAzibmFSOl4Qse9toM_3TI3R_qJjdXJseClzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmhhc2guZGF0YWRoYXNoWCAV1hxH-LfXCoK2kNqd-LswKS3CGQw9BfYMvNp3hcJT_aJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggITR_Ux1e756R8i_NCA6X9ePpi4o3LJ9D3v_wvMwa5sZoc2lnX3R5cGVuY2F3Zy54NTA5LmNvc2Vkcm9sZYFsY2F3Zy5jcmVhdG9y"
+      },
+      "thid": "delegated",
+      "attachments": [
+        {
+          "id": "asset-layout",
+          "media_type": "image/jpeg",
+          "data": {
+            "base64": "_9j_6xACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP_gABBKRklGAAEBAAABAAEAAP_bAEMACAYGBwYFCAcHBwkJCAoMFA0MCwsMGRITDxQdGh8eHRocHCAkLicgIiwjHBwoNyksMDE0NDQfJzk9ODI8LjM0Mv_bAEMBCQkJDAsMGA0NGDIhHCEyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMv_AABEIAAgACAMBIgACEQEDEQH_xAAVAAEBAAAAAAAAAAAAAAAAAAAABv_EABQQAQAAAAAAAAAAAAAAAAAAAAD_xAAVAQEBAAAAAAAAAAAAAAAAAAAFBv_EABQRAQAAAAAAAAAAAAAAAAAAAAD_2gAMAwEAAhEDEQA_AJkAohn_2Q"
+          }
+        },
+        {
+          "id": "c2pa.hash.data",
+          "media_type": "application/x-jumbf-payload",
+          "data": {
+            "base64": "AAAAKGp1bWRjYm9yABEAEIAAAKoAOJtxA2MycGEuaGFzaC5kYXRhAAAAAF5jYm9ypGpleGNsdXNpb25zgaJlc3RhcnQCZmxlbmd0aBkQBGNhbGdmc2hhMjU2ZGhhc2hYIDrcYAmnKcA668InxFMOxfpqTyNGA0eCgPz1KtzpmR5JY3BhZEA"
+          }
+        },
+        {
+          "id": "c2pa.actions.v2",
+          "media_type": "application/x-jumbf-payload",
+          "data": {
+            "base64": "AAAAKWp1bWRjYm9yABEAEIAAAKoAOJtxA2MycGEuYWN0aW9ucy52MgAAAAAmY2JvcqFnYWN0aW9uc4GhZmFjdGlvbmtjMnBhLm9wZW5lZA"
+          }
+        },
+        {
+          "id": "cawg.consent",
+          "media_type": "application/x-jumbf-payload",
+          "data": {
+            "base64": "AAAAJmp1bWRqc29uABEAEIAAAKoAOJtxA2Nhd2cuY29uc2VudAAAAA_RanNvbnsiY3JlZGVudGlhbHMiOlt7IkBjb250ZXh0IjpbImh0dHBzOi8vd3d3LnczLm9yZy9ucy9jcmVkZW50aWFscy92MiIsImh0dHBzOi8vY2F3Zy5pby9jb25zZW50L3YxIiwiaHR0cHM6Ly9jYXdnLmlvL2RlbGVnYXRpb24vc3RhdHVzL3YzIl0sImNyZWRlbnRpYWxTY2hlbWEiOlt7ImlkIjoiaHR0cHM6Ly9jYXdnLmlvL2NvbnNlbnQvc2NoZW1hcy9jYXdnLWNvbnNlbnQtY3JlZGVudGlhbC5zY2hlbWEuanNvbiIsInR5cGUiOiJKc29uU2NoZW1hIn1dLCJjcmVkZW50aWFsU3RhdHVzIjp7ImlkIjoiaHR0cHM6Ly9leGFtcGxlLm9yZy9zdGF0dXMvMSM2Iiwic3RhdHVzTGlzdENyZWRlbnRpYWwiOiJodHRwczovL2V4YW1wbGUub3JnL3N0YXR1cy8xIiwic3RhdHVzTGlzdEluZGV4IjoiNiIsInN0YXR1c0xpc3RJc3N1ZXIiOiJkaWQ6d2ViOmV4YW1wbGUub3JnOnN0YXR1cyIsInN0YXR1c1B1cnBvc2UiOiJyZXZvY2F0aW9uIiwidHlwZSI6IkJpdHN0cmluZ1N0YXR1c0xpc3RFbnRyeSJ9LCJjcmVkZW50aWFsU3ViamVjdCI6eyJhc3NldEJpbmRpbmciOnsiYWxnIjoic2hhMjU2IiwiYmluZGluZ1R5cGUiOiJjMnBhLmhhc2guZGF0YSIsImhhc2giOiJPdHhnQ2FjcHdEcnJ3aWZFVXc3RittcFBJMFlEUjRLQS9QVXEzT21aSGtrPSJ9LCJjb25zZW50Ijp7InBlcm1pdHRlZFVzZXMiOlsiZWRpdG9yaWFsIl19LCJjb25zZW50RG9tYWluIjoiaWRlbnRpdHkiLCJpZCI6Im1haWx0bzp0ZXN0QGV4YW1wbGUub3JnIiwicHJpdmF0ZVRlcm1zRGlnZXN0Ijp7ImFsZyI6InNoYTI1NiIsImRpZ2VzdCI6IjVrWU5LOVhqNm9iWXpZWVZzak1mQWpUaGt6TXFzRnZidjgyUUtraVE3dXM9In19LCJldmlkZW5jZSI6W3siZGVsZWdhdGlvbkNyZWRlbnRpYWwiOnsiQGNvbnRleHQiOlsiaHR0cHM6Ly93d3cudzMub3JnL25zL2NyZWRlbnRpYWxzL3YyIiwiaHR0cHM6Ly9jYXdnLmlvL2RlbGVnYXRpb24vdjEiLCJodHRwczovL2Nhd2cuaW8vZGVsZWdhdGlvbi9zdGF0dXMvdjMiXSwiY3JlZGVudGlhbFN0YXR1cyI6eyJpZCI6Imh0dHBzOi8vZXhhbXBsZS5vcmcvc3RhdHVzLzEjMSIsInN0YXR1c0xpc3RDcmVkZW50aWFsIjoiaHR0cHM6Ly9leGFtcGxlLm9yZy9zdGF0dXMvMSIsInN0YXR1c0xpc3RJbmRleCI6IjEiLCJzdGF0dXNMaXN0SXNzdWVyIjoiZGlkOndlYjpleGFtcGxlLm9yZzpzdGF0dXMiLCJzdGF0dXNQdXJwb3NlIjoicmV2b2NhdGlvbiIsInR5cGUiOiJCaXRzdHJpbmdTdGF0dXNMaXN0RW50cnkifSwiY3JlZGVudGlhbFN1YmplY3QiOnsiaWQiOiJkaWQ6a2V5Ono2TWtoMTdRWWh4aVVQU1VkNnI4eFJhOTNOejNYNVJNcFJzcGgxSllid0dWdXdXUSIsIm9ud2FyZERlbGVnYXRpb24iOmZhbHNlLCJwcmluY2lwYWwiOiJtYWlsdG86dGVzdEBleGFtcGxlLm9yZyIsInNjb3BlIjp7ImRvbWFpbiI6ImFzc2V0IiwicHJvZHVjdGlvbiI6InVybjpleGFtcGxlOnByb2R1Y3Rpb24iLCJ1c2VzIjpbImVkaXRvcmlhbCJdfX0sImV2aWRlbmNlIjpbeyJjaGFsbGVuZ2UiOiJ0eEdaNjlCd3MydnF0ekY1SU1MQzhkZDMzNDBGNVZKOWhGajlwWHl4ZW5vIiwicmVxdWVzdCI6InJlbW90ZSIsInR5cGUiOiJDYXdnU2lnbm9mZlJlcXVlc3QifV0sImlkIjoidXJuOnV1aWQ6Mzk5Y2ZkMWEtMjg2Mi01NzRmLTlkNjQtNTMwMjZmZmZiODViIiwiaXNzdWVyIjoiZGlkOmtleTp6Nk1rc1k1VjJLZ3J3OG1OQUJlTmk2RUxjTERVQVF2MllhMUFOWkNEN3pOV1BRV2MiLCJwcm9vZiI6W3siQGNvbnRleHQiOlsiaHR0cHM6Ly93d3cudzMub3JnL25zL2NyZWRlbnRpYWxzL3YyIiwiaHR0cHM6Ly9jYXdnLmlvL2RlbGVnYXRpb24vdjEiLCJodHRwczovL2Nhd2cuaW8vZGVsZWdhdGlvbi9zdGF0dXMvdjMiXSwiY3JlYXRlZCI6IjIwMjctMDEtMTVUMDg6MDA6MDBaIiwiY3J5cHRvc3VpdGUiOiJlZGRzYS1qY3MtMjAyMiIsInByb29mUHVycG9zZSI6ImFzc2VydGlvbk1ldGhvZCIsInByb29mVmFsdWUiOiJ6M2JVS3VRVzVLYjc1Wms4SlJUQVpXZ1BBV0tRVW9HaktTenBtc1g0aEF5UVAzOWVqZzJ3Z1NyTFlVZUVXSjhBdnJ5WGpEa2M4VGtpeEM0M3lMb0xib0o3WCIsInR5cGUiOiJEYXRhSW50ZWdyaXR5UHJvb2YiLCJ2ZXJpZmljYXRpb25NZXRob2QiOiJkaWQ6a2V5Ono2TWtzWTVWMktncnc4bU5BQmVOaTZFTGNMRFVBUXYyWWExQU5aQ0Q3ek5XUFFXYyN6Nk1rc1k1VjJLZ3J3OG1OQUJlTmk2RUxjTERVQVF2MllhMUFOWkNEN3pOV1BRV2MifSx7IkBjb250ZXh0IjpbImh0dHBzOi8vd3d3LnczLm9yZy9ucy9jcmVkZW50aWFscy92MiIsImh0dHBzOi8vY2F3Zy5pby9kZWxlZ2F0aW9uL3YxIiwiaHR0cHM6Ly9jYXdnLmlvL2RlbGVnYXRpb24vc3RhdHVzL3YzIl0sImNyZWF0ZWQiOiIyMDI3LTAxLTE1VDA4OjAwOjAwWiIsImNyeXB0b3N1aXRlIjoiZWRkc2EtamNzLTIwMjIiLCJwcm9vZlB1cnBvc2UiOiJhc3NlcnRpb25NZXRob2QiLCJwcm9vZlZhbHVlIjoiejJhQXR4WENDempqYlNDcVIySE0zZnFzanJiRm90TUpyV0NlVUZFMVhWVW5jNnhjcmVHNXRVQTFCTFN4eDY1eXdKaURnYU5QNDNkQ2Zjd252akdzamNFcjQiLCJ0eXBlIjoiRGF0YUludGVncml0eVByb29mIiwidmVyaWZpY2F0aW9uTWV0aG9kIjoiZGlkOmtleTp6Nk1raDE3UVloeGlVUFNVZDZyOHhSYTkzTnozWDVSTXBSc3BoMUpZYndHVnV3V1EjejZNa2gxN1FZaHhpVVBTVWQ2cjh4UmE5M056M1g1Uk1wUnNwaDFKWWJ3R1Z1d1dRIn1dLCJ0eXBlIjpbIlZlcmlmaWFibGVDcmVkZW50aWFsIiwiQ2F3Z0RlbGVnYXRpb25DcmVkZW50aWFsIl0sInZhbGlkRnJvbSI6IjIwMjctMDEtMTVUMDg6MDA6MDBaIiwidmFsaWRVbnRpbCI6IjIwMjctMDEtMTZUMDg6MDA6MDBaIn0sInR5cGUiOiJEZWxlZ2F0aW9uRXZpZGVuY2UifV0sImlkIjoidXJuOnV1aWQ6ZGI4OGEwM2MtMGQ4NS01YjljLWJhNzUtMjVjZmU0MjIzNTJjIiwiaXNzdWVyIjoiZGlkOmtleTp6Nk1rb1VYUWdjTUVrOFRSeEhzamoyN3VVY3FlTTRESlExOTZqdHU1VDZMVXA1d2YiLCJwcm9vZiI6W3siQGNvbnRleHQiOlsiaHR0cHM6Ly93d3cudzMub3JnL25zL2NyZWRlbnRpYWxzL3YyIiwiaHR0cHM6Ly9jYXdnLmlvL2NvbnNlbnQvdjEiLCJodHRwczovL2Nhd2cuaW8vZGVsZWdhdGlvbi9zdGF0dXMvdjMiXSwiY3JlYXRlZCI6IjIwMjctMDEtMTVUMDg6MDA6MDBaIiwiY3J5cHRvc3VpdGUiOiJlZGRzYS1qY3MtMjAyMiIsInByb29mUHVycG9zZSI6ImFzc2VydGlvbk1ldGhvZCIsInByb29mVmFsdWUiOiJ6NFBRRGd6Nm5LaHlLQ203V00xRE11TnlOQk5OVG12UDcxYUxMV3h5ekhHUFFURkVDR3RiWFVuQnNkOHlKYm94SmlOdnpUODZXcjFhWjk1cWVDcXdWNmladSIsInR5cGUiOiJEYXRhSW50ZWdyaXR5UHJvb2YiLCJ2ZXJpZmljYXRpb25NZXRob2QiOiJkaWQ6a2V5Ono2TWtvVVhRZ2NNRWs4VFJ4SHNqajI3dVVjcWVNNERKUTE5Nmp0dTVUNkxVcDV3ZiN6Nk1rb1VYUWdjTUVrOFRSeEhzamoyN3VVY3FlTTRESlExOTZqdHU1VDZMVXA1d2YifSx7IkBjb250ZXh0IjpbImh0dHBzOi8vd3d3LnczLm9yZy9ucy9jcmVkZW50aWFscy92MiIsImh0dHBzOi8vY2F3Zy5pby9jb25zZW50L3YxIiwiaHR0cHM6Ly9jYXdnLmlvL2RlbGVnYXRpb24vc3RhdHVzL3YzIl0sImNyZWF0ZWQiOiIyMDI3LTAxLTE1VDA4OjAwOjAwWiIsImNyeXB0b3N1aXRlIjoiZWRkc2EtamNzLTIwMjIiLCJwcm9vZlB1cnBvc2UiOiJhc3NlcnRpb25NZXRob2QiLCJwcm9vZlZhbHVlIjoiejYyRGl6THI0d2prSjZMOVoxTHhQeE1DRUdyYkpHbXhqNFluakNQZlVhbUVDcUoyUHI0SFBiZXhaaFBlQjJpVVk4MmFqYVpSblpwYnVaY2lHVE0yTHVBU2IiLCJ0eXBlIjoiRGF0YUludGVncml0eVByb29mIiwidmVyaWZpY2F0aW9uTWV0aG9kIjoiZGlkOmtleTp6Nk1raDE3UVloeGlVUFNVZDZyOHhSYTkzTnozWDVSTXBSc3BoMUpZYndHVnV3V1EjejZNa2gxN1FZaHhpVVBTVWQ2cjh4UmE5M056M1g1Uk1wUnNwaDFKWWJ3R1Z1d1dRIn1dLCJ0eXBlIjpbIlZlcmlmaWFibGVDcmVkZW50aWFsIiwiQ2F3Z0NvbnNlbnRDcmVkZW50aWFsIl0sInZhbGlkRnJvbSI6IjIwMjctMDEtMTVUMDg6MDA6MDBaIn1dfQ"
+          }
+        },
+        {
+          "id": "cawg.delegation",
+          "media_type": "application/x-jumbf-payload",
+          "data": {
+            "base64": "AAAAKWp1bWRqc29uABEAEIAAAKoAOJtxA2Nhd2cuZGVsZWdhdGlvbgAAAAyLanNvbnsiZGVsZWdhdGlvbiI6eyJAY29udGV4dCI6WyJodHRwczovL3d3dy53My5vcmcvbnMvY3JlZGVudGlhbHMvdjIiLCJodHRwczovL2Nhd2cuaW8vZGVsZWdhdGlvbi92MSIsImh0dHBzOi8vY2F3Zy5pby9kZWxlZ2F0aW9uL3N0YXR1cy92MyJdLCJjcmVkZW50aWFsU3RhdHVzIjp7ImlkIjoiaHR0cHM6Ly9leGFtcGxlLm9yZy9zdGF0dXMvMSMxIiwic3RhdHVzTGlzdENyZWRlbnRpYWwiOiJodHRwczovL2V4YW1wbGUub3JnL3N0YXR1cy8xIiwic3RhdHVzTGlzdEluZGV4IjoiMSIsInN0YXR1c0xpc3RJc3N1ZXIiOiJkaWQ6d2ViOmV4YW1wbGUub3JnOnN0YXR1cyIsInN0YXR1c1B1cnBvc2UiOiJyZXZvY2F0aW9uIiwidHlwZSI6IkJpdHN0cmluZ1N0YXR1c0xpc3RFbnRyeSJ9LCJjcmVkZW50aWFsU3ViamVjdCI6eyJpZCI6ImRpZDprZXk6ejZNa2gxN1FZaHhpVVBTVWQ2cjh4UmE5M056M1g1Uk1wUnNwaDFKWWJ3R1Z1d1dRIiwib253YXJkRGVsZWdhdGlvbiI6ZmFsc2UsInByaW5jaXBhbCI6Im1haWx0bzp0ZXN0QGV4YW1wbGUub3JnIiwic2NvcGUiOnsiZG9tYWluIjoiYXNzZXQiLCJwcm9kdWN0aW9uIjoidXJuOmV4YW1wbGU6cHJvZHVjdGlvbiIsInVzZXMiOlsiZWRpdG9yaWFsIl19fSwiZXZpZGVuY2UiOlt7ImNoYWxsZW5nZSI6InR4R1o2OUJ3czJ2cXR6RjVJTUxDOGRkMzM0MEY1Vko5aEZqOXBYeXhlbm8iLCJyZXF1ZXN0IjoicmVtb3RlIiwidHlwZSI6IkNhd2dTaWdub2ZmUmVxdWVzdCJ9XSwiaWQiOiJ1cm46dXVpZDozOTljZmQxYS0yODYyLTU3NGYtOWQ2NC01MzAyNmZmZmI4NWIiLCJpc3N1ZXIiOiJkaWQ6a2V5Ono2TWtzWTVWMktncnc4bU5BQmVOaTZFTGNMRFVBUXYyWWExQU5aQ0Q3ek5XUFFXYyIsInByb29mIjpbeyJAY29udGV4dCI6WyJodHRwczovL3d3dy53My5vcmcvbnMvY3JlZGVudGlhbHMvdjIiLCJodHRwczovL2Nhd2cuaW8vZGVsZWdhdGlvbi92MSIsImh0dHBzOi8vY2F3Zy5pby9kZWxlZ2F0aW9uL3N0YXR1cy92MyJdLCJjcmVhdGVkIjoiMjAyNy0wMS0xNVQwODowMDowMFoiLCJjcnlwdG9zdWl0ZSI6ImVkZHNhLWpjcy0yMDIyIiwicHJvb2ZQdXJwb3NlIjoiYXNzZXJ0aW9uTWV0aG9kIiwicHJvb2ZWYWx1ZSI6InozYlVLdVFXNUtiNzVaazhKUlRBWldnUEFXS1FVb0dqS1N6cG1zWDRoQXlRUDM5ZWpnMndnU3JMWVVlRVdKOEF2cnlYakRrYzhUa2l4QzQzeUxvTGJvSjdYIiwidHlwZSI6IkRhdGFJbnRlZ3JpdHlQcm9vZiIsInZlcmlmaWNhdGlvbk1ldGhvZCI6ImRpZDprZXk6ejZNa3NZNVYyS2dydzhtTkFCZU5pNkVMY0xEVUFRdjJZYTFBTlpDRDd6TldQUVdjI3o2TWtzWTVWMktncnc4bU5BQmVOaTZFTGNMRFVBUXYyWWExQU5aQ0Q3ek5XUFFXYyJ9LHsiQGNvbnRleHQiOlsiaHR0cHM6Ly93d3cudzMub3JnL25zL2NyZWRlbnRpYWxzL3YyIiwiaHR0cHM6Ly9jYXdnLmlvL2RlbGVnYXRpb24vdjEiLCJodHRwczovL2Nhd2cuaW8vZGVsZWdhdGlvbi9zdGF0dXMvdjMiXSwiY3JlYXRlZCI6IjIwMjctMDEtMTVUMDg6MDA6MDBaIiwiY3J5cHRvc3VpdGUiOiJlZGRzYS1qY3MtMjAyMiIsInByb29mUHVycG9zZSI6ImFzc2VydGlvbk1ldGhvZCIsInByb29mVmFsdWUiOiJ6MmFBdHhYQ0N6ampiU0NxUjJITTNmcXNqcmJGb3RNSnJXQ2VVRkUxWFZVbmM2eGNyZUc1dFVBMUJMU3h4NjV5d0ppRGdhTlA0M2RDZmN3bnZqR3NqY0VyNCIsInR5cGUiOiJEYXRhSW50ZWdyaXR5UHJvb2YiLCJ2ZXJpZmljYXRpb25NZXRob2QiOiJkaWQ6a2V5Ono2TWtoMTdRWWh4aVVQU1VkNnI4eFJhOTNOejNYNVJNcFJzcGgxSllid0dWdXdXUSN6Nk1raDE3UVloeGlVUFNVZDZyOHhSYTkzTnozWDVSTXBSc3BoMUpZYndHVnV3V1EifV0sInR5cGUiOlsiVmVyaWZpYWJsZUNyZWRlbnRpYWwiLCJDYXdnRGVsZWdhdGlvbkNyZWRlbnRpYWwiXSwidmFsaWRGcm9tIjoiMjAyNy0wMS0xNVQwODowMDowMFoiLCJ2YWxpZFVudGlsIjoiMjAyNy0wMS0xNlQwODowMDowMFoifSwicHJpbmNpcGFsX3g1YyI6WyJNSUlCZlRDQ0FTK2dBd0lCQWdJQkVEQUZCZ01yWlhBd0ZURVRNQkVHQTFVRUF3d0tSbWw0ZEhWeVpTQkRRVEFlRncweU56QXhNVFV3T0RBd01EQmFGdzB5TnpBeE1qVXdPREF3TURCYU1Cc3hHVEFYQmdOVkJBTU1FSFJsYzNSQVpYaGhiWEJzWlM1dmNtY3dLakFGQmdNclpYQURJUURDWStSajVIZ3E4NE92VVRUK0pOQldtZlV0M1VhakxRYTJqUXVRVmdZYWthT0JuVENCbWpBTUJnTlZIUk1CQWY4RUFqQUFNQTRHQTFVZER3RUIvd1FFQXdJSGdEQWRCZ05WSFE0RUZnUVVVSUgzdFJWVUI1aWxqcHlJUFl1TXU3NlAwYTR3SHdZRFZSMGpCQmd3Rm9BVVlZU2ZQSzVPZUNkMlQraVlxa2toUGZlZ0ZzNHdHd1lEVlIwUkJCUXdFb0VRZEdWemRFQmxlR0Z0Y0d4bExtOXlaekFkQmdOVkhTVUVGakFVQmdnckJnRUZCUWNEQkFZSUt3WUJCUVVIQXlRd0JRWURLMlZ3QTBFQTBoZFZxWldQSVk0L0lzVVorZzJLU1IvSjhXZEVya2Z6VWo2dmhNQ3pnQU5MemNQVnkrck8za1VnMDM5T0xYdW45R3JFeGpHclNwWldiNmRWM3ZDNkRnPT0iLCJNSUlCT3pDQjdxQURBZ0VDQWdFQk1BVUdBeXRsY0RBVk1STXdFUVlEVlFRRERBcEdhWGgwZFhKbElFTkJNQjRYRFRJM01ERXhOREE0TURBd01Gb1hEVEk0TURFeE5UQTRNREF3TUZvd0ZURVRNQkVHQTFVRUF3d0tSbWw0ZEhWeVpTQkRRVEFxTUFVR0F5dGxjQU1oQUpzYi9RQVFCYlRoWnpxaThMdUlzcmZHdnVkT28wSDMrNVF0THN1NHdOV0pvMk13WVRBUEJnTlZIUk1CQWY4RUJUQURBUUgvTUE0R0ExVWREd0VCL3dRRUF3SUJCakFkQmdOVkhRNEVGZ1FVWVlTZlBLNU9lQ2QyVCtpWXFra2hQZmVnRnM0d0h3WURWUjBqQkJnd0ZvQVVZWVNmUEs1T2VDZDJUK2lZcWtraFBmZWdGczR3QlFZREsyVndBMEVBVUdwZng4aVdCUGEwSzV0RmZLVmkzRFZjZ3FkbHVkNnFVQ0pJczczWkllMWVEaDVCSHJpSVltSzVldXVKcTM0VUZyUE1JUUFUY0xsVlMxMkRnUmx2RGc9PSJdLCJzdGF0dXNfY2hlY2siOnsiY2hlY2tlZF9hdCI6IjIwMjctMDEtMTVUMDg6MDA6MDBaIiwiY2hlY2tlZF9ieSI6ImRpZDp3ZWI6ZXhhbXBsZS5vcmciLCJyZXN1bHQiOiJhY3RpdmUiLCJzdGF0dXNMaXN0Q3JlZGVudGlhbCI6Imh0dHBzOi8vZXhhbXBsZS5vcmcvc3RhdHVzLzEiLCJzdGF0dXNMaXN0SW5kZXgiOiIxIn0sInVzZSI6eyJkb21haW4iOiJhc3NldCIsInByb2R1Y3Rpb24iOiJ1cm46ZXhhbXBsZTpwcm9kdWN0aW9uIiwidXNlcyI6WyJlZGl0b3JpYWwiXX19"
+          }
+        }
+      ]
+    },
+    {
+      "id": "delegated-signature",
+      "type": "https://cawg.io/protocols/cawg-signoff/1.0/signature",
+      "from": "did:peer:2.agent",
+      "to": [
+        "did:peer:2.service"
+      ],
+      "created_time": 1800000000,
+      "expires_time": 1800000300,
+      "body": {
+        "signature": "j7deGHSPV2XiI5YGAmbJjg-UU34g5tq1vM4nNfTCWSS-nskPh2RlGsRsBcL9Z57gZSQs1povpyB5DxZSs2SDBA"
+      },
+      "thid": "delegated"
+    },
+    {
+      "id": "delegated-ack",
+      "type": "https://cawg.io/protocols/cawg-signoff/1.0/ack",
+      "from": "did:peer:2.service",
+      "to": [
+        "did:peer:2.agent"
+      ],
+      "created_time": 1800000000,
+      "expires_time": 1800000300,
+      "body": {
+        "status": "signed",
+        "identity_label": "cawg.identity",
+        "manifest_label": "urn:uuid:c51d28cb-f340-5353-83d8-35a1a3cf9639",
+        "asset_sha256": "iEv_29sdxvhNi5TJv8_61xxXE7VFDp5pFUCMCuqzxyw",
+        "grant_id": "urn:uuid:399cfd1a-2862-574f-9d64-53026fffb85b"
+      },
+      "thid": "delegated",
+      "attachments": [
+        {
+          "id": "identity",
+          "media_type": "application/cbor",
+          "data": {
+            "base64": "o25zaWduZXJfcGF5bG9hZKN1cmVmZXJlbmNlZF9hc3NlcnRpb25zhKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jYXdnLmRlbGVnYXRpb25kaGFzaFggq_3iu21USP5HcR0m0JgskHbZgahuRUlohz6kh1lG6a2iY3VybHgnc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvY2F3Zy5jb25zZW50ZGhhc2hYIKEPzm-c1MuSEvPDms3ADOJuYVI6XhCx722gz_dMjdH-omN1cmx4KXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaGFzaC5kYXRhZGhhc2hYIBXWHEf4t9cKgraQ2p34uzApLcIZDD0F9gy82neFwlP9omN1cmx4KnNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuYWN0aW9ucy52MmRoYXNoWCAhNH9THV7vnpHyL80IDpf14-mLijcsn0Pe__C8zBrmxmhzaWdfdHlwZW5jYXdnLng1MDkuY29zZWRyb2xlgWxjYXdnLmNyZWF0b3Jpc2lnbmF0dXJlWQMX0oRZAs6iAScYIYJZAYMwggF_MIIBMaADAgECAgESMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNTA4MDAwMFoXDTI3MDEyNTA4MDAwMFowHDEaMBgGA1UEAwwRYWdlbnRAZXhhbXBsZS5vcmcwKjAFBgMrZXADIQAl4DEjnxWsyhsuvKnZLSp2SZLz6ci8lRs9PFk06bfuAaOBnjCBmzAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB_wQEAwIHgDAdBgNVHQ4EFgQUlul-Y6j8XKLritETbN-sLJt8SD8wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T-iYqkkhPfegFs4wHAYDVR0RBBUwE4ERYWdlbnRAZXhhbXBsZS5vcmcwHQYDVR0lBBYwFAYIKwYBBQUHAwQGCCsGAQUFBwMkMAUGAytlcANBALqmwwwJmFaUE1mZtq5CuZzSq9IbiYQfbfF0w2mXlazjd_vO-3xVg2QR-6NZWOxcVnBHuQPAFSbn4Iz1QDai_ghZAT8wggE7MIHuoAMCAQICAQEwBQYDK2VwMBUxEzARBgNVBAMMCkZpeHR1cmUgQ0EwHhcNMjcwMTE0MDgwMDAwWhcNMjgwMTE1MDgwMDAwWjAVMRMwEQYDVQQDDApGaXh0dXJlIENBMCowBQYDK2VwAyEAmxv9ABAFtOFnOqLwu4iyt8a-506jQff7lC0uy7jA1YmjYzBhMA8GA1UdEwEB_wQFMAMBAf8wDgYDVR0PAQH_BAQDAgEGMB0GA1UdDgQWBBRhhJ88rk54J3ZP6JiqSSE996AWzjAfBgNVHSMEGDAWgBRhhJ88rk54J3ZP6JiqSSE996AWzjAFBgMrZXADQQBQal_HyJYE9rQrm0V8pWLcNVyCp2W53qpQIkizvdkh7V4OHkEeuIhiYrl664mrfhQWs8whABNwuVVLXYOBGW8OoPZYQI-3Xhh0j1dl4iOWBgJmyY4PlFN-IObatbzOJzX0wlkkvp7JD4dkZRrEbAXC_Wee4GUkLNaaL6cgeQ8WUrNkgwRkcGFkMVAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        }
+      ]
+    },
+    {
+      "id": "delegated-notice",
+      "type": "https://cawg.io/protocols/cawg-signoff/1.0/notice",
+      "from": "did:peer:2.service",
+      "to": [
+        "did:peer:2.wallet"
+      ],
+      "created_time": 1800000000,
+      "expires_time": 1800000300,
+      "body": {
+        "grant_id": "urn:uuid:399cfd1a-2862-574f-9d64-53026fffb85b",
+        "asset_sha256": "iEv_29sdxvhNi5TJv8_61xxXE7VFDp5pFUCMCuqzxyw",
+        "manifest_label": "urn:uuid:c51d28cb-f340-5353-83d8-35a1a3cf9639",
+        "signed_at": "2027-01-15T08:00:00Z",
+        "agent": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ"
+      }
+    }
+  ]
+}

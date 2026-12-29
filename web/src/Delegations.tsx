@@ -70,6 +70,9 @@ export function Delegations({ grants, refresh }: { grants: GrantList | null; ref
     );
   }
 
+  // A remote agent accepts with its own wallet, once the person approved
+  const forAgent = status?.status === "accepting" ? status.agent_invitation : null;
+  const invitation = forAgent ?? request?.invitation;
   const finished = status && ["granted", "declined", "failed"].includes(status.status);
   const toggle = (u: string) => setUses((cur) => (cur.includes(u) ? cur.filter((x) => x !== u) : [...cur, u]));
 
@@ -82,7 +85,7 @@ export function Delegations({ grants, refresh }: { grants: GrantList | null; ref
         time.
       </p>
       {error && <p className="error">{error}</p>}
-      {!request || finished ? (
+      {!invitation || finished ? (
         <>
           {status && <p className={status.status === "granted" ? "ok" : "error"}>{grantMessage(status)}</p>}
           <fieldset className="field">
@@ -128,7 +131,7 @@ export function Delegations({ grants, refresh }: { grants: GrantList | null; ref
         </>
       ) : (
         <div className="invite">
-          <div className="qr" dangerouslySetInnerHTML={{ __html: request.invitation.qr_svg }} aria-label="Delegation invitation QR code" />
+          <div className="qr" dangerouslySetInnerHTML={{ __html: invitation.qr_svg }} aria-label={forAgent ? "Invitation QR code for the agent" : "Delegation invitation QR code"} />
           <div>
             <p>
               <strong>{statusLabel(status, connection)}</strong>
@@ -138,7 +141,7 @@ export function Delegations({ grants, refresh }: { grants: GrantList | null; ref
               {production} · {uses.join(", ")} · {days} days
             </p>
             <div className="actions">
-              <button onClick={() => navigator.clipboard.writeText(request.invitation.invitation_url)}>Copy link</button>
+              <button onClick={() => navigator.clipboard.writeText(invitation.invitation_url)}>Copy link</button>
               <button className="secondary" onClick={() => setRequest(null)}>
                 Cancel
               </button>
@@ -154,7 +157,7 @@ export function Delegations({ grants, refresh }: { grants: GrantList | null; ref
             <GrantRow key={grant.id} grant={grant} signed={signed} remote={remote} agent={agent} refresh={refresh} />
           ))}
           <p className="muted">
-            Status list: <a href={grants.status_list}>{grants.status_list}</a>
+            Status list: <a href={new URL(grants.status_list).pathname}>{grants.status_list}</a>
           </p>
         </>
       )}
@@ -197,7 +200,7 @@ function GrantRow({
     <div className="identity">
       <h4>
         {grant.principal_name ?? grant.principal}{" "}
-        <span className={`badge ${active ? "trusted" : "invalid"}`}>{active ? "active" : grant.status === "revoked" ? "revoked" : "expired"}</span>
+        <span className={`badge ${active ? "trusted" : "invalid"}`}>{grantLabel(grant)}</span>
       </h4>
       {error && <p className="error">{error}</p>}
       <dl>
@@ -363,7 +366,15 @@ export function SignUnderGrant({
   );
 }
 
+function grantLabel(grant: Grant): string {
+  if (grant.status === "pending") return "waiting for the agent";
+  if (grant.status === "failed") return "not accepted";
+  if (grant.status === "revoked") return "revoked";
+  return new Date(grant.valid_until) > new Date() ? "active" : "expired";
+}
+
 function statusLabel(status: GrantRequestStatus | null, connection: ConnectionInfo | null): string {
+  if (status?.status === "accepting") return "Approved. Now share this invitation with the agent, who has to accept in its own wallet";
   if (status?.status === "requested") return "Waiting for the person to approve in their wallet";
   if (connection?.state === "connected") return "Wallet connected";
   return "Scan with a DIDComm v2 wallet, or share the link";

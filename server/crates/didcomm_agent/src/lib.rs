@@ -4,6 +4,7 @@
 //! - [`agent`]: sign-off sessions, each on a connection of its own
 //! - [`keys`]: the service's keys, and did:key helpers
 //! - [`signoff`], [`proof`]: CAWG Sign-off 1.0 messages
+//! - [`status`]: the DID that signs the status lists, and reading one
 //! - [`client`], [`signoff_wallet`]: a minimal wallet for tests and `test-agent`
 
 pub mod agent;
@@ -12,6 +13,7 @@ pub mod keys;
 pub mod proof;
 pub mod signoff;
 pub mod signoff_wallet;
+pub mod status;
 
 pub use agent::{Agent, AgentEvent, ConnectionInfo, ConnectionState, EventKind, Inbound};
 pub use keys::KeyPair;

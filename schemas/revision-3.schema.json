@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cawg.io/protocols/revision-3.schema.json",
+  "title": "Revision 3 components (select a named $defs fragment)",
+  "oneOf": [
+    { "$ref": "#/$defs/status" },
+    { "$ref": "#/$defs/revoked" },
+    { "$ref": "#/$defs/presentation" },
+    { "$ref": "#/$defs/sha256" }
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "maxLength": 43,
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    },
+    "id": { "type": "string", "minLength": 1 },
+    "status": {
+      "type": "object",
+      "required": ["statusListCredential", "statusListIndex", "statusListIssuer"],
+      "additionalProperties": false,
+      "properties": {
+        "statusListCredential": { "type": "string", "format": "uri", "pattern": "^https://" },
+        "statusListIndex": { "type": "string", "pattern": "^[0-9]+$" },
+        "statusListIssuer": { "description": "The status DID: a did:web with a path, on the requester's host.", "type": "string", "pattern": "^did:web:[^:#/? ]+(:[^:#/? ]+)+$" }
+      }
+    },
+    "revoked": {
+      "type": "object",
+      "required": ["status"],
+      "oneOf": [{ "required": ["grant_id"] }, { "required": ["consent_id"] }],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "const": "revoked" },
+        "grant_id": { "$ref": "#/$defs/id" },
+        "consent_id": { "$ref": "#/$defs/id" }
+      }
+    },
+    "presentation": {
+      "description": "Local pending record. The challenge is the enrollment nonce.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nonce", "audience", "applicant", "ca", "request_id", "profile", "identifier", "key", "csr_sha256", "expires_time", "presentation_thid"],
+      "properties": {
+        "nonce": { "$ref": "#/$defs/sha256" },
+        "audience": { "type": "string", "pattern": "^did:web:[^#/? ]+$" },
+        "applicant": { "$ref": "#/$defs/id" },
+        "ca": { "$ref": "#/$defs/id" },
+        "request_id": { "$ref": "#/$defs/id" },
+        "profile": { "const": "participant" },
+        "identifier": { "$ref": "#/$defs/id" },
+        "key": { "$ref": "#/$defs/id" },
+        "csr_sha256": { "$ref": "#/$defs/sha256" },
+        "expires_time": { "type": "integer" },
+        "presentation_thid": { "$ref": "#/$defs/id" }
+      }
+    }
+  }
+}

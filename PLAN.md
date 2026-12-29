@@ -32,7 +32,7 @@ hard-coded.
 | REST API + SSE | `https://did-tron.cognitive-proof.com/api/…` |
 | DIDComm v2 endpoint | `https://did-tron.cognitive-proof.com/didcomm` (+ `wss://did-tron.cognitive-proof.com/didcomm/ws`) |
 | OOB invitation links (QR target) | `https://did-tron.cognitive-proof.com/oob?_oob=<b64url>` |
-| Service DID | `did:web:did-tron.cognitive-proof.com` (`/.well-known/did.json`): DIDComm keys, agent key, status-list signer |
+| Service DID | `did:web:did-tron.cognitive-proof.com` (`/.well-known/did.json`): DIDComm keys, agent key. Status lists are signed by `did:web:did-tron.cognitive-proof.com:status` (`/status/did.json`) |
 | Status lists (delegations, consents) | `https://did-tron.cognitive-proof.com/status/<list-id>` |
 | Protocol spec (human-readable copy) | `https://did-tron.cognitive-proof.com/protocols/cawg-signoff/1.0` |
 
@@ -148,10 +148,9 @@ VC. The grant was made with the 2a exchange, but with `agent` = the agent's `did
 did-com-o-tron hosts the status list.
 
 Decided in milestone 8: did-com-o-tron keeps the delegation and relays it in each `delegated`
-request (the agent need not store it); A picks the grant when asking for a signature. The stored VC
-has only B's proof until the agent countersigns it in its first `consent`; consent issued before
-that names the delegation with B's proof only, which the verifier accepts (same credential, a
-subset of its proofs). `cawg.delegation` is announced like any other covered assertion.
+request (the agent need not store it); A picks the grant when asking for a signature. Since draft
+revision 3 the agent countersigns the VC in an `accept` exchange of its own, right after B's grant:
+until then the grant is pending and can't be used. Consent names the countersigned VC exactly. `cawg.delegation` is announced like any other covered assertion.
 
 ```
  A (browser)            did-com-o-tron                             Agent (wallet)
@@ -258,6 +257,7 @@ did-com-o-tron/
 | `GET`  | `/status/:list` | Bitstring Status List credentials |
 | `POST` | `/didcomm` · `GET /didcomm/ws` | DIDComm v2 (WS needed to push `sign-request` mid-signing) |
 | `GET`  | `/.well-known/did.json` | `did:web` document |
+| `GET`  | `/status/did.json` | document of the `did:web` that signs the status lists |
 
 ### DIDComm protocols
 - **Out-of-Band 2.0** (`goal_code: "cawg.signoff"` or `"cawg.delegate"`), **Trust Ping 2.0**,
@@ -268,6 +268,7 @@ did-com-o-tron/
 |---|---|---|
 | `direct` | 1 | `request` → `consent` → `sign-request` → `signature` → `ack` |
 | `delegate` | 2a / grant for 3 | `request` → `grant` → `ack` |
+| `accept` | grant for 3 | `request` → `acceptance` → `ack` (to the agent and to B) |
 | `delegated` | 3 | `request` → `consent` (with delegation) → `sign-request` → `signature` → `ack` |
 | — | 2b, 3 | `notice` (did-com-o-tron → B: asset signed under your grant) |
 | — | any | `revoke` (grant), `withdraw` (consent), `decline` |

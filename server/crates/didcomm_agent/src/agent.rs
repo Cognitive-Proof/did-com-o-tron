@@ -9,13 +9,15 @@
 //!
 //! The framework (`owt_agent`) does all of that. This module keeps which
 //! session a connection belongs to, and hands the session's CAWG Sign-off
-//! messages to its exchange.
+//! messages to its exchange, once each: a message that comes again gets the
+//! answer it got before ([`Receipt`]).
 
 use std::{
+    collections::HashMap,
     sync::{Arc, Mutex},
 };
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Result};
 use async_trait::async_trait;
 use owt_agent::{
     protocols::{problem_report, REPORT_PROBLEM_PROTOCOL},
@@ -82,6 +84,16 @@ pub struct Inbound {
     pub signed_by: Option<String>,
 }
 
+/// A Sign-off message that came, and what was sent back. The same message
+/// again gets the same answer and has no other effect; another one with its
+/// id is refused. Kept as long as the connection, in memory like it.
+struct Receipt {
+    /// Of the whole message.
+    digest: String,
+    /// `None` while it is being worked on, and for one that has no answer.
+    answer: Option<Message>,
+}
+
 /// did-com-o-tron's did:web: its keys, published at
 /// `<origin>/.well-known/did.json`, with DIDComm endpoints on the origin.
 pub struct ServiceDid {
@@ -108,6 +120,9 @@ struct Session {
     inbox: mpsc::UnboundedSender<Inbound>,
     /// Taken once by the session's handler ([`Agent::take_inbox`]).
     inbox_rx: Option<mpsc::UnboundedReceiver<Inbound>>,
+    receipts: HashMap<String, Receipt>,
+    /// The last message that came: what is sent next answers it.
+    answering: Option<String>,
 }
 
 /// The sessions with an invitation, one each, and who listens to them.
@@ -130,6 +145,39 @@ impl Sessions {
         if let Some((session, their_did)) = found {
             self.emit(&session, kind(their_did));
         }
+    }
+
+    fn with<T>(&self, connection_id: &str, f: impl FnOnce(&mut Session) -> T) -> Option<T> {
+        let mut list = self.list.lock().unwrap();
+        list.iter_mut().find(|s| s.connection.as_ref().is_some_and(|(id, _)| id == connection_id)).map(f)
+    }
+
+    /// Notes that `message` came. `None` if it is new, or else what to
+    /// answer the repeat with, if anything.
+    fn take(&self, connection_id: &str, message: &Message) -> Option<Option<Message>> {
+        let digest = serde_json::to_value(message).map_err(anyhow::Error::from).and_then(|v| proof::digest(&v)).unwrap_or_default();
+        self.with(connection_id, |s| match s.receipts.get(&message.id) {
+            Some(known) if known.digest == digest => Some(known.answer.clone()),
+            Some(_) => Some(Some(report(message, signoff::problem::PAYLOAD_MISMATCH, "another message with this id came before"))),
+            None => {
+                s.receipts.insert(message.id.clone(), Receipt { digest, answer: None });
+                s.answering = Some(message.id.clone());
+                None
+            }
+        })?
+    }
+
+    /// Notes that `answer` answers the last message that came. A `request`,
+    /// `notice` or `revoke` of ours answers none.
+    fn answered(&self, connection_id: &str, answer: &Message) {
+        if matches!(answer.type_.as_str(), signoff::REQUEST | signoff::NOTICE | signoff::REVOKE) {
+            return;
+        }
+        self.with(connection_id, |s| {
+            if let Some(receipt) = s.answering.as_ref().and_then(|id| s.receipts.get_mut(id)) {
+                receipt.answer = Some(answer.clone());
+            }
+        });
     }
 }
 
@@ -171,18 +219,26 @@ impl Protocol for SignoffProtocol {
 
     async fn handle(&self, _: &owt_agent::Agent, inbound: &owt_agent::Inbound) -> owt_agent::Result<Outcome> {
         let (id, message) = (&inbound.connection_id, &inbound.message);
-        let reply = |code, comment: &str| Ok(Outcome::Reply(Box::new(problem_report(message, code, comment))));
-        let inbox = {
-            let sessions = self.0.list.lock().unwrap();
-            sessions.iter().find(|s| s.connection.as_ref().is_some_and(|(c, _)| c == id)).map(|s| s.inbox.clone())
+        let reply = |code, comment: &str| {
+            let answer = report(message, code, comment);
+            self.0.answered(id, &answer);
+            Ok(Outcome::Reply(Box::new(answer)))
         };
+        let inbox = self.0.with(id, |s| s.inbox.clone());
         let deliver = |signed_by| inbox.is_some_and(|inbox| inbox.send(Inbound { message: message.clone(), signed_by }).is_ok());
         if message.type_ == PROBLEM_REPORT {
             tracing::warn!("problem report from {:?}: {}", message.from, message.body);
             deliver(None);
             return Ok(Outcome::Done);
         }
+        // Before anything else: an answer may be asked for again after the message expired
+        if let Some(answer) = self.0.take(id, message) {
+            return Ok(answer.map_or(Outcome::Done, |answer| Outcome::Reply(Box::new(answer))));
+        }
         self.0.emit_on(id, |their_did| EventKind::Message { message_type: message.type_.clone(), their_did });
+        if let Err((code, comment)) = signoff::check_times(message, now()) {
+            return reply(code, &comment);
+        }
         // A `proof` attachment: a did:key signature over the message.
         match proof::verify(message, message.from.as_deref().unwrap_or_default()) {
             Err(e) => reply(signoff::problem::KEY_BINDING, &format!("proof: {e:#}")),
@@ -192,6 +248,13 @@ impl Protocol for SignoffProtocol {
             },
         }
     }
+}
+
+/// A problem report on `message`'s thread, no longer valid than it.
+fn report(message: &Message, code: &str, comment: &str) -> Message {
+    let mut report = problem_report(message, code, comment);
+    report.expires_time = Some(message.expires_time.unwrap_or_default().max(now() + 60));
+    report
 }
 
 pub struct Agent {
@@ -250,6 +313,8 @@ impl Agent {
             connection: None,
             inbox,
             inbox_rx: Some(inbox_rx),
+            receipts: HashMap::new(),
+            answering: None,
         };
         self.replace(session, Some(new)).await;
         Ok(invitation)
@@ -320,24 +385,41 @@ impl Agent {
 
     /// Sends a Sign-off `request` on the connection `our_did`, with a proof
     /// by our did:web key, so that the wallet can tell who asks.
-    pub async fn send_request(&self, our_did: &str, mut request: Message) -> Result<String> {
-        let their_did = self.connection_by_did(our_did).and_then(|c| c.their_did).ok_or_else(|| anyhow!("the wallet has not connected yet"))?;
-        request.from = Some(our_did.to_string());
-        request.to = Some(vec![their_did]);
+    pub async fn send_request(&self, our_did: &str, request: Message) -> Result<String> {
+        let mut request = self.address(our_did, request)?;
         proof::attach_requester(&mut request, &self.service.kid, &self.service.keys.ed25519)?;
         self.send_on(our_did, request).await
     }
 
+    /// Sends `msg` as [`Agent::send_on`] does, with a `proof` by our did:web
+    /// key: for a `revoke`.
+    pub async fn send_signed(&self, our_did: &str, msg: Message) -> Result<String> {
+        let mut msg = self.address(our_did, msg)?;
+        proof::attach_web(&mut msg, &self.service.kid, &self.service.keys.ed25519)?;
+        self.send_on(our_did, msg).await
+    }
+
+    /// Fills in `from` and `to`.
+    fn address(&self, our_did: &str, mut msg: Message) -> Result<Message> {
+        let their_did = self.connection_by_did(our_did).and_then(|c| c.their_did).ok_or_else(|| anyhow!("the wallet has not connected yet"))?;
+        msg.from = Some(our_did.to_string());
+        msg.to = Some(vec![their_did]);
+        Ok(msg)
+    }
+
     /// Sends `msg` on the connection `our_did` over the wallet's WebSocket,
-    /// filling in `from` and `to`. Returns the message id.
+    /// filling in `from` and `to`. Returns the message id. Every Sign-off
+    /// message has to say when it expires.
     pub async fn send_on(&self, our_did: &str, msg: Message) -> Result<String> {
-        let connection = {
-            let list = self.sessions.list.lock().unwrap();
-            let session = list.iter().find(|s| s.our_did == our_did).ok_or_else(|| anyhow!("the connection is gone"))?;
-            session.connection.clone()
-        };
-        let (id, _) = connection.ok_or_else(|| anyhow!("the wallet has not connected yet"))?;
+        if msg.type_.starts_with(signoff::PIURI) && msg.expires_time.is_none() {
+            bail!("{} without `expires_time`", msg.type_);
+        }
+        let msg = self.address(our_did, msg)?;
+        let connection = self.sessions.list.lock().unwrap().iter().find(|s| s.our_did == our_did).and_then(|s| s.connection.clone());
+        let (id, _) = connection.ok_or_else(|| anyhow!("the connection is gone"))?;
         let message_id = msg.id.clone();
+        // Before it goes: if it is lost on the way, the wallet asks again
+        self.sessions.answered(&id, &msg);
         self.didcomm.send(&id, msg).await?;
         Ok(message_id)
     }

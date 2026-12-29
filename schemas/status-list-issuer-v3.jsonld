@@ -1,0 +1,9 @@
+{
+  "@context": {
+    "@protected": true,
+    "statusListIssuer": {
+      "@id": "https://cawg.io/delegation/status/v3#statusListIssuer",
+      "@type": "@id"
+    }
+  }
+}

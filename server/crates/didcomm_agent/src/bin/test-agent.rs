@@ -25,7 +25,8 @@
 //!
 //! `--as remote-agent` holds the PKI's remote agent certificate instead
 //! (`remote-agent.key`, `remote-agent.chain.pem`) and plays an agent wallet
-//! in `delegated` mode (flow 3): it signs under the person's delegation that
+//! (flow 3). On the agent's invitation it accepts the delegation that a
+//! person granted it (`accept` mode); then in `delegated` mode it signs under the person's delegation that
 //! did-com-o-tron relays. `--as NAME` takes any `NAME.key` / `NAME.chain.pem`.
 
 use std::time::Duration;
@@ -74,7 +75,7 @@ async fn main() -> Result<()> {
                     println!("request:      {}", req.body.purpose);
                     println!("  from        {}", req.body.requester_did);
                     if let Some(asset) = &req.body.asset {
-                        println!("  asset       {} {} (sha256 {})", asset.title.as_deref().unwrap_or("?"), asset.format, asset.sha256);
+                        println!("  asset       {} (sha256 {})", asset.format, asset.sha256);
                     }
                     if let Some(d) = &req.body.delegation {
                         if let Some(principal) = &d.principal {
@@ -109,6 +110,7 @@ async fn main() -> Result<()> {
                 ack.asset_sha256.unwrap_or_default()
             ),
             Outcome::Declined => println!("declined"),
+            Outcome::Accepted { grant_id, credential } => println!("accepted:     {grant_id} from {}", credential["credentialSubject"]["principal"].as_str().unwrap_or("?")),
             Outcome::Granted { grant_id, credential } => {
                 println!("granted:      {grant_id} (valid until {})", credential["validUntil"].as_str().unwrap_or("?"));
                 let revoke_after = value("--revoke-after").and_then(|s| s.parse::<u64>().ok()).map(Duration::from_secs);
@@ -126,7 +128,7 @@ async fn main() -> Result<()> {
                     };
                     match next.await {
                         Some(Ok(GrantEvent::Notice(n))) => println!("notice:       signed {} (sha256 {}) at {}", n.manifest_label, n.asset_sha256, n.signed_at),
-                        Some(Ok(GrantEvent::Revoked(r))) => {
+                        Some(Ok(GrantEvent::Revoked(r, _))) => {
                             println!("revoked by did-com-o-tron: {}", r.reason.unwrap_or_default());
                             break;
                         }

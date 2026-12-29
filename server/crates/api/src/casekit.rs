@@ -8,10 +8,11 @@ use std::{path::Path, sync::Arc};
 
 use anyhow::{Context as _, Result};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use cawg_consent_test::{add_proof, build_status_list};
+use cawg_consent_test::add_proof;
 use didcomm_agent::{
     keys,
     signoff::{delegation_credential, DelegationRequest, Scope, StatusEntry, DELEGATION_LABEL},
+    status::StatusAuthority,
 };
 use ed25519_dalek::{pkcs8::DecodePrivateKey, SigningKey};
 use serde_json::{json, Map, Value};
@@ -23,7 +24,8 @@ use crate::{
 };
 
 pub const SHOOT: &str = "urn:example:production:summer-shoot";
-pub const STATUS_LIST: &str = "http://localhost:8080/status/delegations-1";
+const STATUS_LIST: &str = "delegations-1";
+const ORIGIN: &str = "http://localhost:8080";
 const STATUS_INDEX: usize = 7;
 
 /// What to build. The default is flow 2 with consent, all correct.
@@ -60,6 +62,10 @@ pub struct Case {
     pub reference_delegation: bool,
     /// The grant's status bit is set in the case's status list.
     pub revoked: bool,
+    /// The delegation names who signs its status list.
+    pub status_issuer: bool,
+    /// Someone else signs a status list in the authority's name.
+    pub forged_list: bool,
 }
 
 impl Default for Case {
@@ -83,6 +89,8 @@ impl Default for Case {
             checked_after_days: 0,
             reference_delegation: true,
             revoked: false,
+            status_issuer: true,
+            forged_list: false,
         }
     }
 }
@@ -91,6 +99,8 @@ impl Default for Case {
 pub struct Built {
     pub signed: Vec<u8>,
     pub status_list: Value,
+    /// The DID document of who signs it.
+    pub status_did: Value,
     pub delegation: Option<Value>,
     pub consent: Option<Value>,
 }
@@ -102,6 +112,7 @@ pub struct Kit {
     templates: Vec<consent::Template>,
     original: Vec<u8>,
     service: SigningKey,
+    status: StatusAuthority,
 }
 
 impl Kit {
@@ -115,7 +126,8 @@ impl Kit {
             Ok(pem) => SigningKey::from_pkcs8_pem(&pem).map_err(|e| anyhow::anyhow!("service key: {e}"))?,
             Err(_) => SigningKey::from_bytes(&[7u8; 32]),
         };
-        Ok(Self { pki, engine, templates, original, service })
+        let status = StatusAuthority::new(ORIGIN, SigningKey::from_bytes(&[8u8; 32]), &service)?;
+        Ok(Self { pki, engine, templates, original, service, status })
     }
 
     fn key(&self, name: &str) -> Result<SigningKey> {
@@ -138,6 +150,7 @@ impl Kit {
         let agent = self.key(agent_name)?;
         let now = chrono::Utc::now();
         let from = now - chrono::Duration::hours(1);
+        let list_url = self.status.list_url(STATUS_LIST);
 
         // The delegation (flows 2 and 3).
         let mut delegation = None;
@@ -149,7 +162,7 @@ impl Kit {
                 scope: Scope { domain: "identity".into(), production: SHOOT.into(), uses: case.scope_uses.clone() },
                 valid_from: fmt(from),
                 valid_until: fmt(from + chrono::Duration::days(case.window_days)),
-                status: StatusEntry { list: STATUS_LIST.into(), index: STATUS_INDEX.to_string() },
+                status: StatusEntry { list: list_url.clone(), index: STATUS_INDEX.to_string(), issuer: self.status.did.clone() },
             };
             let mut vc = delegation_credential(
                 "urn:uuid:5d1b7c1e-0000-4000-8000-000000000001",
@@ -161,6 +174,9 @@ impl Kit {
             );
             if case.onward_delegation {
                 vc["credentialSubject"]["onwardDelegation"] = json!(true);
+            }
+            if !case.status_issuer {
+                vc["credentialStatus"].as_object_mut().context("credentialStatus")?.remove("statusListIssuer");
             }
             add_proof(&mut vc, &participant, &fmt(now))?;
             let principal_only = vc.clone();
@@ -208,7 +224,7 @@ impl Kit {
                     "delegation": vc,
                     "principal_x5c": x5c,
                     "status_check": {
-                        "statusListCredential": STATUS_LIST, "statusListIndex": STATUS_INDEX.to_string(),
+                        "statusListCredential": list_url, "statusListIndex": STATUS_INDEX.to_string(),
                         "checked_at": checked_at, "result": "active", "checked_by": "did:web:localhost%3A8080"
                     },
                     "use": { "domain": "identity", "production": case.use_production, "uses": case.use_uses },
@@ -228,9 +244,10 @@ impl Kit {
         let signed = self.engine.sign_edit_with_assertions("image/jpeg", &self.original, Some("sample.jpg"), Some(identity), &assertions)?;
 
         let revoked: Vec<usize> = if case.revoked { vec![STATUS_INDEX] } else { vec![] };
-        let mut status_list = build_status_list(STATUS_LIST, &did(&self.service), &revoked)?;
-        add_proof(&mut status_list, &self.service, &cawg_consent_test::now())?;
-        Ok(Built { signed, status_list, delegation, consent: consent_vc })
+        // A forger has the authority's DID and URL, but not its key
+        let forger = StatusAuthority::new(ORIGIN, SigningKey::from_bytes(&[9u8; 32]), &self.service)?;
+        let status_list = if case.forged_list { &forger } else { &self.status }.list(STATUS_LIST, &revoked)?;
+        Ok(Built { signed, status_list, status_did: self.status.document(), delegation, consent: consent_vc })
     }
 }
 
@@ -244,9 +261,11 @@ pub fn catalogue() -> Vec<(&'static str, Case, &'static str, bool)> {
         ("flow2", Case { consent: false, ..d() }, "cawg.delegation.agent_match", true),
         ("flow2_consent", d(), "cawg.delegation.consent.agent_proof", true),
         ("flow3_consent", Case { flow: 3, ..d() }, "cawg.delegation.principal_verified", true),
-        ("flow3_first_use", Case { flow: 3, evidence_before_countersign: true, ..d() }, "cawg.delegation.consent.delegation_evidence", true),
+        ("flow3_evidence_not_countersigned", Case { flow: 3, evidence_before_countersign: true, ..d() }, "FAIL cawg.delegation.consent.delegation_evidence", false),
         ("not_revoked", d(), "cawg.delegation.not_revoked", true),
         ("revoked", Case { revoked: true, ..d() }, "cawg.delegation.revoked", false),
+        ("status_list_forged", Case { forged_list: true, ..d() }, "cawg.delegation.status_unchecked", true),
+        ("no_status_issuer", Case { status_issuer: false, ..d() }, "FAIL cawg.delegation.profile_valid", false),
         ("consent_beyond_scope", Case { consent_uses: s(&["editorial", "commercial"]), ..d() }, "FAIL cawg.delegation.consent.uses_in_scope", false),
         ("use_other_production", Case { use_production: "urn:example:production:other".into(), ..d() }, "FAIL cawg.delegation.use_in_scope", false),
         ("use_extra", Case { use_uses: s(&["editorial", "commercial"]), ..d() }, "FAIL cawg.delegation.use_in_scope", false),

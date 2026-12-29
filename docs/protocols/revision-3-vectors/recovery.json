@@ -1,0 +1,16 @@
+[
+  {"exchange":"cert-revoke","retry":"cert-revoke","lost":"cert-revoke-ack"},
+  {"exchange":"enrollment","retry":"enrollment-response","lost":"enrollment-issue"},
+  {"exchange":"renewal","retry":"renewal-response","lost":"renewal-issue"},
+  {"exchange":"remote","retry":"remote-grant","lost":"remote-ack"},
+  {"exchange":"remote","retry":"accept-acceptance","lost":"accept-ack"},
+  {"exchange":"zcap-public","retry":"zcap-public-grant","lost":"zcap-public-ack"},
+  {"exchange":"zcap-pseudonymous","retry":"zcap-pseudonymous-grant","lost":"zcap-pseudonymous-ack"},
+  {"exchange":"withdraw","retry":"withdraw","lost":"withdraw-ack"},
+  {"exchange":"revoke","retry":"revoke","lost":"revoke-ack"},
+  {"exchange":"email-code","retry":"email-code-response","lost":"email-code-issue"},
+  {"exchange":"zcap-card-public","retry":"zcap-card-public-grant","lost":"zcap-card-public-ack"},
+  {"exchange":"zcap-card-pseudonymous","retry":"zcap-card-pseudonymous-grant","lost":"zcap-card-pseudonymous-ack"},
+  {"exchange":"cosign-participant","retry":"cosign-participant-consent","lost":"cosign-participant-ack"},
+  {"exchange":"delegated","retry":"delegated-signature","lost":"delegated-ack"}
+]

@@ -173,11 +173,19 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
             KeyPair::generate()
         }
     };
-    let service_key = service_keys.ed25519.clone();
+    use ed25519_dalek::pkcs8::DecodePrivateKey as _;
+    let status_key = match pki.get("service-status.key") {
+        Ok(pem) => ed25519_dalek::SigningKey::from_pkcs8_pem(&pem).map_err(|e| anyhow::anyhow!("service-status.key: {e}"))?,
+        // Lists are signed when they are asked for, so a new key is good for old grants too
+        Err(_) => {
+            tracing::warn!("service-status.key missing from the PKI; using a throwaway key for the status list");
+            ed25519_dalek::SigningKey::generate(&mut rand_core::OsRng)
+        }
+    };
+    let status = didcomm_agent::status::StatusAuthority::new(&config.public_origin, status_key, &service_keys.ed25519)?;
     let agent = Agent::new(&config.public_origin, service_keys)?;
     let agent_keys = match (pki.get("agent.key"), pki.get("agent.chain.pem")) {
         (Ok(key_pem), Ok(chain_pem)) => {
-            use ed25519_dalek::pkcs8::DecodePrivateKey as _;
             let key = ed25519_dalek::SigningKey::from_pkcs8_pem(&key_pem).map_err(|e| anyhow::anyhow!("agent.key: {e}"))?;
             let chain = signer::x509::pem_chain_to_der(&chain_pem)?;
             let leaf = signer::x509::verify_chain(&chain, &pki.cawg_root)?;
@@ -193,10 +201,10 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
     let grants = grants::Grants::new(
         Box::new(grants::JsonFile(config.data_dir.join("grants.json"))),
         agent_keys,
-        service_key,
-        &config.public_origin,
+        status,
     )?;
     tracing::info!("service DID: {}", agent.web_did().did);
+    tracing::info!("status DID: {}", grants.status.did);
     let templates = consent::load_templates(&config.consent_root.join("templates"))?;
     tracing::info!("consent templates: {}", templates.iter().map(|t| t.id.as_str()).collect::<Vec<_>>().join(", "));
     let state = AppState {
@@ -226,7 +234,15 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
             for id in expired {
                 agent.remove_session(&id.to_string()).await;
             }
-            grant_requests.lock().unwrap().retain(|_, (created, _)| created.elapsed() < grants::GRANT_REQUEST_TTL);
+            let expired: Vec<Uuid> = {
+                let mut requests = grant_requests.lock().unwrap();
+                let expired = requests.iter().filter(|(_, (created, _))| created.elapsed() >= grants::GRANT_REQUEST_TTL).map(|(id, _)| *id).collect();
+                requests.retain(|_, (created, _)| created.elapsed() < grants::GRANT_REQUEST_TTL);
+                expired
+            };
+            for id in expired {
+                agent.remove_session(&grants::accept_session_key(id)).await;
+            }
         }
     });
 
@@ -246,8 +262,10 @@ pub fn app(config: &Config) -> anyhow::Result<Router> {
         .route("/api/grants", post(create_grant).get(list_grants))
         .route("/api/grants/{id}", get(grant_detail))
         .route("/api/grants/{id}/revoke", post(revoke_grant))
+        .route("/api/grant-requests/{id}", get(grant_request))
         .route("/api/grant-requests/{id}/events", get(grant_request_events))
         .route("/api/verify", post(verify_upload))
+        .route("/status/did.json", get(status_did_json))
         .route("/status/{list}", get(status_list))
         .route("/api/sessions/{id}/events", get(events))
         .route("/.well-known/did.json", get(did_json))
@@ -422,8 +440,8 @@ async fn signed_asset(State(state): State<AppState>, Path(id): Path<Uuid>) -> Re
     Ok(([(header::CONTENT_TYPE, s.format.to_string()), (header::CONTENT_DISPOSITION, disposition)], signed.to_vec()).into_response())
 }
 
-#[derive(Serialize)]
-struct InvitationView {
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct InvitationView {
     invitation_id: String,
     invitation_url: String,
     our_did: String,
@@ -461,7 +479,7 @@ async fn request_signoff(
     let grant = match options.under_grant() {
         None => None,
         Some(req) => {
-            let (grant, _) = grants::authorize(&state.grants, &req, &state.agent.web_did().did).map_err(refused)?;
+            let (grant, _) = grants::authorize(&state, &req).map_err(refused)?;
             if state.grants.is_ours(&grant) {
                 return Err(ApiError::bad_request("this grant is for did-com-o-tron's own agent: use sign-under-grant (flow 2)"));
             }
@@ -554,6 +572,13 @@ async fn create_grant(State(state): State<AppState>, Json(form): Json<grants::Gr
     Ok(Json(json!({ "request_id": request, "invitation": view, "delegation": delegation })))
 }
 
+/// `GET /api/grant-requests/{id}` — a grant request's status. For a remote
+/// agent, once the person approved: with the invitation for that agent.
+async fn grant_request(State(state): State<AppState>, Path(id): Path<Uuid>) -> Result<Json<grants::GrantRequestStatus>, ApiError> {
+    let status = state.grant_requests.lock().unwrap().get(&id).map(|(_, s)| s.clone());
+    Ok(Json(status.ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "grant request not found or expired"))?))
+}
+
 /// `GET /api/grant-requests/{id}/events` — SSE for a grant request:
 /// `grant` events with the connection and the request's status.
 async fn grant_request_events(
@@ -610,15 +635,15 @@ struct RevokeForm {
 }
 
 /// `POST /api/grants/{id}/revoke` — revoke a grant (sets its status bit)
-/// and tell the person's wallet if it is connected.
+/// and tell the person's wallet, now or when it next connects.
 async fn revoke_grant(State(state): State<AppState>, Path(id): Path<String>, form: Option<Json<RevokeForm>>) -> Result<Json<serde_json::Value>, ApiError> {
     let reason = form.and_then(|Json(f)| f.reason).filter(|r| !r.trim().is_empty());
     if state.grants.get(&id).is_none() {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "no such grant"));
     }
-    if state.grants.revoke(&id, "did-com-o-tron", reason.clone())? {
+    if state.grants.revoke(&id, "did-com-o-tron", reason)? {
         if let Some(grant) = state.grants.get(&id) {
-            grants::notify_revoked(&state.agent, &grant, reason).await;
+            grants::notify_revoked(&state, &grant).await;
         }
     }
     Ok(Json(json!({ "grant": state.grants.get(&id) })))
@@ -643,7 +668,7 @@ async fn sign_under_grant(
     };
     let agent_keys = state.grants.agent.as_ref().ok_or_else(|| ApiError::bad_request("flow 2 is off: no agent certificate"))?;
     let refused = |(code, e): grants::Refused| ApiError::new(StatusCode::FORBIDDEN, format!("{code}: {e}"));
-    let (grant, status_check) = grants::authorize(&state.grants, &req, &state.agent.web_did().did).map_err(refused)?;
+    let (grant, status_check) = grants::authorize(&state, &req).map_err(refused)?;
     if !state.grants.is_ours(&grant) {
         return Err(refused((
             didcomm_agent::signoff::problem::DELEGATION_INVALID,
@@ -669,7 +694,7 @@ async fn sign_under_grant(
                 .await?
                 .map_err(|e| ApiError::bad_request(format!("consent: {e:#}")))?;
             delegated::check_consent(&issued.credential, &grant).map_err(refused)?;
-            cawg_consent_test::add_proof(&mut issued.credential, &agent_keys.key, &cawg_consent_test::now())?;
+            didcomm_agent::signoff::add_credential_proof(&mut issued.credential, &agent_keys.key)?;
             Some(issued)
         }
     };
@@ -701,8 +726,7 @@ async fn sign_under_grant(
         return Err(ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "the signed asset did not validate"));
     }
     let grants = state.grants.clone();
-    let list_url = grants.list_url().to_string();
-    let lookup = move |url: &str, index: usize| (url == list_url).then(|| grants.is_revoked(index));
+    let lookup = move |entry: &serde_json::Value| grants.lookup(entry);
     let chain = delegated::verify(&inspection, state.engine.cawg_root(), Some(&lookup))
         .ok_or_else(|| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "the signed asset has no cawg.delegation"))?;
     if !chain.valid {
@@ -787,7 +811,7 @@ async fn verify_upload(State(state): State<AppState>, mut multipart: Multipart) 
         .ok_or_else(|| ApiError::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "supported formats: JPEG, PNG, WebP"))?;
     let report = tokio::task::spawn_blocking(move || {
         let grants = state.grants.clone();
-        let lookup = move |url: &str, index: usize| (url == grants.list_url()).then(|| grants.is_revoked(index));
+        let lookup = move |entry: &serde_json::Value| grants.lookup(entry);
         verify::verify(&state.engine, &state.consent_root, format, &bytes, verify::Status::Live(&lookup), agreement)
     })
     .await??;
@@ -795,13 +819,19 @@ async fn verify_upload(State(state): State<AppState>, mut multipart: Multipart) 
 }
 
 /// `GET /status/{list}` — the delegation status list (Bitstring Status
-/// List credential, signed by did-com-o-tron's did:key).
+/// List credential, signed by the status DID).
 async fn status_list(State(state): State<AppState>, Path(list): Path<String>) -> Result<Response, ApiError> {
     if list != grants::STATUS_LIST_ID {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "no such status list"));
     }
     let credential = state.grants.status_list()?;
     Ok(([(header::CONTENT_TYPE, "application/vc+json"), (header::CACHE_CONTROL, "no-store")], credential.to_string()).into_response())
+}
+
+/// `GET /status/did.json` — the status DID's document: the key that signs
+/// status lists, which is not one of did-com-o-tron's own.
+async fn status_did_json(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(state.grants.status.document())
 }
 
 /// `GET /.well-known/did.json` — did-com-o-tron's did:web document.

@@ -1,5 +1,8 @@
 # Credo-ts interop
 
+> This speaks the earlier draft of the protocols, so it doesn't work with did-com-o-tron since that moved to
+> draft revision 3. The maintained Credo modules are in the `credo-cawg` repository.
+
 A [Credo-ts](https://github.com/openwallet-foundation/credo-ts) agent (DIDComm v2, `0.8.0-alpha`)
 as a CAWG Sign-off wallet against did-com-o-tron. It plays the phone: no inbound endpoint, it
 reaches the requester over a WebSocket and gets replies and pushes on the same socket.

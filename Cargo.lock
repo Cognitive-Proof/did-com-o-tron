@@ -1256,6 +1256,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
+ "bs58 0.5.1",
  "cawg-consent-test",
  "chrono",
  "ed25519-dalek 2.2.0",

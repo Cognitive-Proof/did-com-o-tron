@@ -1,4 +1,4 @@
-# CAWG Identity Assertion Profile 1.0 (manifest assembly)
+# CAWG Identity Assertion Assembly and Verification 1.0
 
 **Status:** draft
 **Applies to:** the requester in [CAWG Sign-off 1.0](cawg-signoff-1.0.md), using a certificate from
@@ -6,9 +6,11 @@
 **Implementation:** `server/crates/signer` (`Engine::sign_edit_with_assertions`, `sig_structure.rs`,
 `wallet.rs`), on c2pa-rs 0.92 (`IdentityAssertionBuilder`, `X509CredentialHolder`).
 
+**Draft revision 3.** See [common conventions and migration](cawg-didcomm-common-1.0.md). Examples omit some required envelope fields and proofs.
+
 ## Purpose
 
-The other two protocols move messages between wallets, the CA and the requester. This one says
+Enrollment and Sign-off move messages between wallets, the CA and the requester. This one says
 what the requester **writes into the C2PA manifest** once a sign-off has succeeded: which assertions,
 in what order, with which contents, and how the wallet's signature becomes a `cawg.identity`
 assertion that a CAWG validator accepts.
@@ -16,6 +18,12 @@ assertion that a CAWG validator accepts.
 It is a profile of the CAWG Identity Assertion specification (`cawg.x509.cose` signatures), not a new
 assertion type. Where this document and the CAWG spec differ, the CAWG spec wins, and this document
 is a bug.
+
+This X.509 path always exposes the signer chain. A delegated file also
+exposes the principal chain through `cawg.delegation`. Report the agent as
+signer and the verified principal separately. A certificate presented privately
+to a ZCAP service does not select this path. Apply the [ICA evidence rules](cawg-zcap-delegation-1.0.md#public-evidence)
+to ZCAP files, including public certificate grants.
 
 ## Inputs
 
@@ -31,6 +39,9 @@ What the requester has when it starts building the manifest, and where each piec
 | Cosigned consent VC | `consent` attachment `consent` | the `cawg.consent` assertion |
 | Delegation VC and status check | `consent` attachment `delegation`, the status list | the `cawg.delegation` assertion (`delegated` mode, flow 2) |
 | Claim signer | the requester's own C2PA signing key and chain (`pki/`) | the claim signature |
+
+For local flow 2 substitute the active countersigned grant, local agent key and chain
+for wallet consent inputs. Perform equivalent checks locally without DIDComm signing messages.
 
 The requester MUST NOT start building until the Sign-off `consent` checks have passed (key binding,
 chain to an accepted root, consent and delegation checks). The chain is checked again here, against
@@ -48,6 +59,7 @@ ingredient:
 | `c2pa.ingredient.v3` | CBOR | c2pa-rs | no |
 | `cawg.consent` | JSON, `created: true` | requester, from the cosigned VC | yes, when consent was given |
 | `cawg.delegation` | JSON, `created: true` | requester ([schema](../../schemas/cawg-delegation-assertion.schema.json)) | yes, in `delegated` mode and flow 2 |
+| `cawg.registry` | CBOR | requester, equal to the `content` announced in the `request` | yes, when the asset belongs to a registry |
 | `cawg.identity` | CBOR | c2pa-rs, with the wallet's signature | (itself) |
 
 Rules:
@@ -56,6 +68,8 @@ Rules:
   refuses a `sign-request` whose references differ (Sign-off, `sign-request`).
 - `cawg.consent` and `cawg.delegation` are `created` assertions: they are made by this signer for
   this asset, not carried over from the parent.
+- `cawg.registry` is always announced with `content`, and its bytes go to the wallet in the `sign-request`
+  ([checked assertions](cawg-signoff-1.0.md#checked-assertions)). Any other CBOR assertion announced with `content` follows the same rule.
 - The JSON assertions are written as the VC / object exactly as checked. No re-serialization
   that changes key order or whitespace after their hash is taken.
 
@@ -85,7 +99,7 @@ One per signer. Label `cawg.identity`; a second identity in the same manifest ge
 
 | Field | Value |
 |---|---|
-| `referenced_assertions` | hashed URIs (`url`, `hash`) of the announced labels and the hard binding, in the order c2pa-rs writes them. No `alg`: the claim's algorithm (SHA-256) applies. Hashes are over the assertion's JUMBF box as the claim hashes it. |
+| `referenced_assertions` | hashed URIs (`url`, `hash`) of the announced labels and the hard binding, each exactly once in any order. Validate membership independently of order. Preserve the original array order when verifying signatures and confirming the signed payload. No `alg`: the claim's algorithm (SHA-256) applies. Hashes are over the assertion's JUMBF box as the claim hashes it. |
 | `sig_type` | `cawg.x509.cose`. Nothing else is produced by this profile. |
 | `role` | the Sign-off `request.body.role` values, e.g. `cawg.creator`, `cawg.editor`. Omitted when empty. |
 | `expected_partial_claim`, `expected_claim_generator`, `expected_countersigners` | not set. A validator MUST NOT expect them from this signer. |
@@ -98,7 +112,7 @@ A COSE_Sign1 (tag 18) with a **detached** payload: the signed payload is the CBO
 | Part | Value |
 |---|---|
 | protected header | `alg` = EdDSA (-8), `x5chain` (33) = the wallet's chain from `consent`, DER, leaf first |
-| unprotected header | empty map (no time-stamp yet: see Open issues) |
+| unprotected header | empty in the current implementation, or validated timestamp headers as described below |
 | payload | `nil` (detached; the signed bytes are CBOR(`signer_payload`)) |
 | signature | the 64-byte Ed25519 signature from the wallet's Sign-off `signature` message |
 
@@ -117,12 +131,17 @@ The signer's certificate is a CAWG `participant` (or, for flow 2, `agent`) certi
 enrollment protocol: Ed25519 key, `digitalSignature`, `documentSigning` EKU, and an `rfc822Name` SAN
 for participants. Its key MUST equal the `signer_key` (`did:key`) bound in the Sign-off `consent`.
 
+Before building and again before committing, enforce the [shared status rules](cawg-didcomm-common-1.0.md#status-decisions)
+for every relied-on credential and non-root certificate. For delegation require the
+[status authority](cawg-didcomm-common-1.0.md#status-authority). Missing evidence
+blocks new signing. Historical verification remains a separate decision.
+
 ## Build order
 
 c2pa-rs drives this through a credential holder whose raw signer is the wallet
 (`WalletRawSigner`). In order:
 
-1. Build every other assertion (actions, ingredient, `cawg.consent`, `cawg.delegation`).
+1. Build every other assertion (actions, ingredient, `cawg.consent`, `cawg.delegation`, `cawg.registry`).
 2. **Reserve** space for `cawg.identity` in the manifest and lay out the JUMBF, so the asset's byte
    ranges are fixed.
 3. Compute the hard binding (`c2pa.hash.*`) over the asset with the manifest excluded.
@@ -182,11 +201,16 @@ The wallet checks, against the `Sig_structure` it signed and the signature it re
    the wallet's;
 4. the pads are all zeros.
 
-This shows the person that the identity assertion in the manifest carries their signature over what
-they approved, and nothing else. Whether the referenced hashes are those of the
-assertions they were told about depends on the assertion. For one announced with `content`, such as
-`cawg.registry`, the wallet has already checked its bytes against the hash (Sign-off, "Checked
-assertions"). For the others the wallet has only the hash and the requester's summary.
+Record **assertion confirmed** when these checks pass. A requester can return an assertion
+without delivering the corresponding file. The ack alone establishes neither inclusion nor
+the correctness of the manifest label, asset digest or unexamined references.
+
+Record **file verified** only after independently obtaining the finished asset, validating
+the [final file digest](cawg-signoff-1.0.md#asset-digests), active claim signature and asset binding, locating the named assertion in that claim
+and repeating the comparison on the extracted assertion. Check the referenced hashes,
+approved content and any independently verified layout against the final file. Record
+the [approval level](cawg-signoff-1.0.md#wallet-assurance) separately. A valid file
+does not retroactively verify a preview. Report discrepancies as `…assertion-mismatch`.
 
 A wallet keeps a record of each confirmed sign-off (manifest label, asset hash, identity label,
 roles, references) so the person can see what they signed.
@@ -195,8 +219,11 @@ roles, references) so the person can see what they signed.
 
 A validator reading the manifest (did-com-o-tron's Verify page, `Engine::inspect`, does these):
 
+0. Validate the active claim, its signature and the actual asset hard binding using C2PA.
 1. Find every `cawg.identity` / `cawg.identity__n` in the active manifest.
-2. `sig_type` is `cawg.x509.cose`; the COSE_Sign1 verifies, with the detached payload set to
+2. Dispatch each assertion by `sig_type`. For `cawg.identity_claims_aggregation`
+   use an ICA verifier or report unsupported. Do not apply the X.509 steps to it.
+   For `cawg.x509.cose` verify the COSE_Sign1 with the detached payload set to
    CBOR(`signer_payload`), under the `x5chain` leaf key.
 3. Each referenced hashed URI resolves to an assertion in the same manifest and its hash matches;
    one of them is a hard binding.
@@ -206,12 +233,27 @@ A validator reading the manifest (did-com-o-tron's Verify page, `Engine::inspect
 5. Only then are `cawg.consent` and `cawg.delegation` read, and only if this identity assertion
    references them (Sign-off, "Verifier: human → agent → consent").
 
+## Time and authority
+
+A verifier MUST report integrity, current status and historical authority separately.
+Apply [status decisions](cawg-didcomm-common-1.0.md#status-decisions) to certificates
+and delegations. For historical reliance require an RFC 3161 `sigTst2` covering the
+identity signature, validate its imprint, TSA chain, policy and time, and check the
+certificate paths, delegation window and historical revocation evidence at that time.
+A timestamp establishes existence by that time. It cannot establish an exact signing
+instant or prove a grant was active throughout an uncertain interval. If evidence is
+insufficient report historical authority as **undetermined**. A claimed `checked_at`,
+current live status or a claim timestamp alone cannot substitute for these checks.
+If historical assurance is requested, reserve timestamp space before signing and abort
+publication if the required evidence cannot be obtained.
+
 ## Examples
 
 | Sign-off mode | Referenced (besides `c2pa.hash.*`) | Signer cert |
 |---|---|---|
 | `direct`, no consent | `c2pa.actions.v2` | principal, `participant` |
 | `direct`, with consent | `c2pa.actions.v2`, `cawg.consent` | principal, `participant` |
+| `direct`, asset in a registry | `c2pa.actions.v2`, `cawg.registry` | principal, `participant` |
 | flow 2 (requester's agent key) | `c2pa.actions.v2`, `cawg.delegation`, optionally `cawg.consent` | requester, `agent` |
 | `delegated` (flow 3) | `c2pa.actions.v2`, `cawg.delegation`, optionally `cawg.consent` | remote agent, `participant` |
 
@@ -238,12 +280,14 @@ What ended up in the manifest:
 
 - **Time-stamps.** `IdentityAssertionSigner` takes no TSA, so neither the identity signature nor the
   claim has a trusted time when an identity assertion is present. Without one, a verifier cannot
-  tell whether the certificate (or the delegation) was valid *at signing time*. Adding an RFC 3161
+  tell whether the certificate (or the delegation) was valid *at signing time*. After the certificate
+  expires or is revoked, historical authority is undetermined. [Renewal](cawg-cert-enroll-1.0.md#the-old-certificate) leaves the old
+  certificate unrevoked, which only postpones this to its expiry. Adding an RFC 3161
   `sigTst2` to the COSE unprotected header is the next step.
 - **Multiple signers.** The profile allows `cawg.identity__n`, but Sign-off runs one wallet per
   manifest today. Several wallets would need one `request` per signer and a shared reservation.
 - **Other `sig_type`s.** `cawg.identity_claims_aggregation` (VC-based) is out of scope: this profile is for signers with
-  X.509 certificates. Sign-off's [ZCAP delegation](cawg-signoff-1.0.md#zcap-delegation) leads to such assertions, but a
+  X.509 certificates. Sign-off's [ZCAP delegation](cawg-zcap-delegation-1.0.md) leads to such assertions, but a
   delegation service signs them.
 - **`expected_*` fields.** Binding the identity to the partial claim would stop an identity
   assertion being lifted into another manifest with the same referenced assertions. Not used yet

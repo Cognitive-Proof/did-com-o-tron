@@ -1,0 +1,61 @@
+{
+  "stored": {
+    "consent_id": "urn:uuid:cfd57d2f-031e-56f5-9ece-980bdec68d41",
+    "authorized_key": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc"
+  },
+  "messages": [
+    {
+      "id": "withdraw",
+      "type": "https://cawg.io/protocols/cawg-signoff/1.0/withdraw",
+      "from": "did:peer:2.wallet",
+      "to": [
+        "did:peer:2.service"
+      ],
+      "created_time": 1800000000,
+      "expires_time": 1800000300,
+      "body": {
+        "consent_id": "urn:uuid:cfd57d2f-031e-56f5-9ece-980bdec68d41"
+      },
+      "attachments": [
+        {
+          "id": "proof",
+          "media_type": "application/json",
+          "data": {
+            "json": {
+              "type": "https://cawg.io/protocols/cawg-signoff/1.0/proof",
+              "revision": 3,
+              "message": {
+                "id": "withdraw",
+                "type": "https://cawg.io/protocols/cawg-signoff/1.0/withdraw",
+                "from": "did:peer:2.wallet",
+                "to": [
+                  "did:peer:2.service"
+                ],
+                "created_time": 1800000000,
+                "expires_time": 1800000300
+              },
+              "body_sha256": "lSzz7sm92MHlC8iwrq49_pQ9rHUS4s2hLDsM9H9zmOQ",
+              "attachments_sha256": {}
+            },
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3NZNVYyS2dydzhtTkFCZU5pNkVMY0xEVUFRdjJZYTFBTlpDRDd6TldQUVdjI3o2TWtzWTVWMktncnc4bU5BQmVOaTZFTGNMRFVBUXYyWWExQU5aQ0Q3ek5XUFFXYyJ9..BQ5Bvwgf61qqesS4fsXXemyc_GGg5MjFwD4OuENESrSuWUZasVBjDvABr4MaarV-D8JdMOb-a1mbehejdUkRAA"
+          }
+        }
+      ]
+    },
+    {
+      "id": "withdraw-ack",
+      "type": "https://cawg.io/protocols/cawg-signoff/1.0/ack",
+      "from": "did:peer:2.service",
+      "to": [
+        "did:peer:2.wallet"
+      ],
+      "created_time": 1800000000,
+      "expires_time": 1800000300,
+      "body": {
+        "status": "revoked",
+        "consent_id": "urn:uuid:cfd57d2f-031e-56f5-9ece-980bdec68d41"
+      },
+      "thid": "withdraw"
+    }
+  ]
+}

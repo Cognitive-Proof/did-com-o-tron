@@ -379,6 +379,7 @@ impl Engine {
                 let mut signer = IdentityAssertionSigner::new(claim_raw, x509::pem_chain_to_der(&self.claim_signer_chain)?);
                 signer.add_identity_assertion(iab);
                 builder.sign(&signer, format, &mut Cursor::new(asset), &mut out)?;
+                x509::verify_chain(identity.wallet.cert_chain(), &self.cawg_root).context("identity status before release")?;
             }
         }
         Ok(out.into_inner())
