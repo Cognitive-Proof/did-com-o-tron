@@ -417,15 +417,21 @@ use didcomm_agent::{
 
 const SHOOT: &str = "urn:example:production:summer-shoot";
 
+/// A wallet's connection from an invitation.
+async fn connect(invitation: &Value) -> WsSession {
+    let client = WalletClient::new();
+    let inviter = client.accept(invitation["invitation_url"].as_str().unwrap()).unwrap();
+    let mut ws = client.connect_ws(&inviter).await.unwrap();
+    ws.ping().await.unwrap();
+    ws
+}
+
 /// Runs a grant exchange; returns the grant id, the countersigned
 /// credential and the wallet's open WebSocket (for notices and revoke).
 async fn grant(server: &Server, wallet: &SignoffWallet, form: Value) -> (String, Value, WsSession) {
     let res = server.post_with("/api/grants", form).await.error_for_status().unwrap();
     let view: Value = res.json().await.unwrap();
-    let client = WalletClient::new();
-    let inviter = client.accept(view["invitation"]["invitation_url"].as_str().unwrap()).unwrap();
-    let mut ws = client.connect_ws(&inviter).await.unwrap();
-    ws.ping().await.unwrap();
+    let mut ws = connect(&view["invitation"]).await;
     let outcome = tokio::time::timeout(Duration::from_secs(60), wallet.run(&mut ws, |_| true, |_: &str| {})).await.expect("grant timed out").unwrap();
     let Outcome::Granted { grant_id, credential } = outcome else { panic!("expected a grant, got {outcome:?}") };
     (grant_id, credential, ws)
@@ -517,11 +523,83 @@ async fn out_of_scope_requests_are_refused() {
 }
 
 async fn status_bit(server: &Server, credential: &Value) -> bool {
+    // Signed by who the credential names, with a key of its own.
     let list = server.get_json("/status/delegations-1").await;
-    let proofs = cawg_consent_test::verify_proofs(&list).unwrap();
-    assert!(proofs.len() == 1 && proofs[0].valid);
-    let index: usize = credential["credentialStatus"]["statusListIndex"].as_str().unwrap().parse().unwrap();
-    cawg_consent_test::status_bit(list["credentialSubject"]["encodedList"].as_str().unwrap(), index).unwrap()
+    let document = server.get_json("/status/did.json").await;
+    didcomm_agent::status::is_set(&credential["credentialStatus"], &list, &document).unwrap()
+}
+
+#[tokio::test]
+async fn the_status_list_has_an_authority_of_its_own() {
+    let server = start().await;
+    let (_, credential, _ws) = grant(&server, &participant_wallet(), shoot_form()).await;
+    let (service, status) = (server.get_json("/.well-known/did.json").await, server.get_json("/status/did.json").await);
+    let entry = &credential["credentialStatus"];
+    assert_eq!(status["id"], format!("{}:status", service["id"].as_str().unwrap()));
+    assert_eq!(entry["statusListIssuer"], status["id"]);
+    // A did:web's host is an https one, also on this machine
+    assert_eq!(entry["statusListCredential"], format!("{}/status/delegations-1", server.origin.replace("http://", "https://")));
+    let keys = |d: &Value| d["verificationMethod"].as_array().unwrap().iter().map(|m| m["publicKeyMultibase"].clone()).collect::<Vec<_>>();
+    assert!(!keys(&status).iter().any(|k| keys(&service).contains(k)));
+}
+
+#[tokio::test]
+async fn a_repeated_message_gets_the_same_answer() {
+    use didcomm_agent::{agent::PROBLEM_REPORT, signoff, Message};
+    let server = start().await;
+    let (grant_id, _, mut ws) = grant(&server, &participant_wallet(), shoot_form()).await;
+    let key = SigningKey::from_pkcs8_pem(&pki("participant.key")).unwrap();
+    let now = didcomm_agent::agent::now();
+    let revoke = |reason: &str| Message::new(signoff::REVOKE, serde_json::json!({ "grant_id": grant_id, "reason": reason })).expires_time(now + 60);
+
+    // It expired: refused, and the grant stands.
+    ws.send_with_proof(&revoke("late").expires_time(now), &key).await.unwrap();
+    let refused = ws.recv().await.unwrap();
+    assert_eq!((refused.type_.as_str(), refused.body["code"].as_str().unwrap()), (PROBLEM_REPORT, problem::EXPIRED));
+    assert_eq!(server.get_json(&format!("/api/grants/{grant_id}")).await["grant"]["status"], "active");
+
+    let message = revoke("changed my mind");
+    ws.send_with_proof(&message, &key).await.unwrap();
+    let ack = ws.recv().await.unwrap();
+    assert_eq!(ack.body, serde_json::json!({ "status": "revoked", "grant_id": grant_id }));
+    ws.send_with_proof(&message, &key).await.unwrap();
+    assert_eq!(ws.recv().await.unwrap(), ack);
+
+    // Something else under the same id.
+    let mut changed = revoke("another reason");
+    changed.id = message.id.clone();
+    ws.send_with_proof(&changed, &key).await.unwrap();
+    assert_eq!(ws.recv().await.unwrap().body["code"], problem::PAYLOAD_MISMATCH);
+    assert_eq!(server.get_json(&format!("/api/grants/{grant_id}")).await["grant"]["revoke_reason"], "changed my mind");
+}
+
+/// The `proof` of a message is by did-com-o-tron's did:web.
+async fn check_signed_by_service(server: &Server, message: &didcomm_agent::Message) {
+    let json = server.get_json("/.well-known/did.json").await;
+    let did = json["id"].as_str().unwrap();
+    let document = didcomm_agent::DidDoc::from_json(did, &json).unwrap();
+    let kid = didcomm_agent::proof::verify_web(message, message.from.as_deref().unwrap(), "proof", did, &document).unwrap();
+    assert_eq!(kid, Some(format!("{did}#key-ed25519")));
+}
+
+#[tokio::test]
+async fn the_wallet_hears_of_a_revocation_when_it_reconnects() {
+    let server = start().await;
+    let wallet = participant_wallet();
+    let (grant_id, _, ws) = grant(&server, &wallet, shoot_form()).await;
+    let (client, inviter) = (ws.client().clone(), ws.inviter().clone());
+    drop(ws);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    server.post_json(&format!("/api/grants/{grant_id}/revoke")).await;
+    assert_eq!(server.get_json(&format!("/api/grants/{grant_id}")).await["grant"]["pending_revoke"], true);
+
+    let mut ws = client.connect_ws(&inviter).await.unwrap();
+    ws.ping().await.unwrap();
+    let GrantEvent::Revoked(r, message) = next_event(&wallet, &mut ws).await else { panic!("expected the queued revoke") };
+    assert_eq!(r.grant_id, grant_id);
+    check_signed_by_service(&server, &message).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(server.get_json(&format!("/api/grants/{grant_id}")).await["grant"]["pending_revoke"], false);
 }
 
 #[tokio::test]
@@ -536,9 +614,11 @@ async fn revoked_from_the_ui_is_refused_and_the_wallet_is_told() {
 
     let res = server.post_with(&format!("/api/grants/{grant_id}/revoke"), serde_json::json!({ "reason": "shoot cancelled" })).await;
     assert_eq!(res.status(), 200);
-    let GrantEvent::Revoked(r) = next_event(&wallet, &mut ws).await else { panic!("expected a revoke") };
+    let GrantEvent::Revoked(r, message) = next_event(&wallet, &mut ws).await else { panic!("expected a revoke") };
     assert_eq!(r.grant_id, grant_id);
     assert_eq!(r.reason.as_deref(), Some("shoot cancelled"));
+    assert_eq!(r.request_id.as_deref(), credential["evidence"][0]["request"].as_str());
+    check_signed_by_service(&server, &message).await;
     assert!(status_bit(&server, &credential).await);
 
     let res = sign_under(&server, &server.upload().await, &grant_id, SHOOT, &["editorial"]).await;
@@ -701,10 +781,50 @@ fn remote_agent_wallet() -> SignoffWallet {
     SignoffWallet::new(key, chain, root)
 }
 
-/// The participant grants the remote agent a delegation.
-async fn grant_to_remote(server: &Server, principal: &SignoffWallet, agent: &SignoffWallet) -> (String, Value, WsSession) {
+/// A grant to a remote agent that the participant has approved.
+struct Pending {
+    request: String,
+    /// The agent's invitation.
+    invitation: Value,
+    grant_id: String,
+    /// The participant's wallet, waiting for the ack.
+    principal: tokio::task::JoinHandle<(anyhow::Result<Outcome>, WsSession)>,
+}
+
+/// Asks the participant for a delegation to the remote agent `agent`, up to
+/// where the agent has to accept it.
+async fn grant_pending(server: &Server, agent: &SignoffWallet) -> Pending {
     let form = serde_json::json!({ "agent": agent.did_key(), "production": SHOOT, "uses": ["editorial", "archival"], "days": 30 });
-    grant(server, principal, form).await
+    let view: Value = server.post_with("/api/grants", form).await.error_for_status().unwrap().json().await.unwrap();
+    let mut ws = connect(&view["invitation"]).await;
+    let principal = tokio::spawn(async move { (participant_wallet().run(&mut ws, |_| true, |_: &str| {}).await, ws) });
+    let request = view["request_id"].as_str().unwrap().to_string();
+    let status = wait_for_request(server, &request, "accepting").await;
+    let grant_id = status["grant_id"].as_str().unwrap().to_string();
+    Pending { request, invitation: status["agent_invitation"].clone(), grant_id, principal }
+}
+
+async fn wait_for_request(server: &Server, request: &str, status: &str) -> Value {
+    for _ in 0..50 {
+        let view = server.get_json(&format!("/api/grant-requests/{request}")).await;
+        if view["status"] == status {
+            return view;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the grant request never reached `{status}`: {}", server.get_json(&format!("/api/grant-requests/{request}")).await);
+}
+
+/// The participant grants the remote agent a delegation, and it accepts.
+async fn grant_to_remote(server: &Server, agent: &SignoffWallet) -> (String, Value, WsSession) {
+    let pending = grant_pending(server, agent).await;
+    let mut ws = connect(&pending.invitation).await;
+    let accepted = tokio::time::timeout(Duration::from_secs(60), agent.run(&mut ws, |_| true, |_: &str| {})).await.expect("accept timed out").unwrap();
+    let Outcome::Accepted { grant_id, credential: theirs } = accepted else { panic!("expected an acceptance, got {accepted:?}") };
+    let (outcome, ws) = pending.principal.await.unwrap();
+    let Outcome::Granted { grant_id: id, credential } = outcome.unwrap() else { panic!("expected a grant") };
+    assert_eq!((&grant_id, &theirs), (&id, &credential), "both get the same delegation");
+    (grant_id, credential, ws)
 }
 
 /// Requests a flow 3 signature and runs `agent` against the invitation.
@@ -727,9 +847,9 @@ fn delegated_options(grant_id: &str, production: &str, uses: &[&str]) -> Value {
 async fn a_remote_agent_signs_under_the_grant() {
     let server = start().await;
     let (principal, agent) = (participant_wallet(), remote_agent_wallet());
-    let (grant_id, credential, mut principal_ws) = grant_to_remote(&server, &principal, &agent).await;
-    // Only the principal has signed so far; the agent countersigns when it first uses it.
-    assert_eq!(credential["proof"].as_array().unwrap().len(), 1);
+    let (grant_id, credential, mut principal_ws) = grant_to_remote(&server, &agent).await;
+    // Both have signed before it can be used.
+    assert_eq!(credential["proof"].as_array().unwrap().len(), 2);
     assert_eq!(credential["credentialSubject"]["id"], agent.did_key());
 
     for round in 0..2 {
@@ -755,21 +875,70 @@ async fn a_remote_agent_signs_under_the_grant() {
         assert_eq!(notice.grant_id, grant_id);
         assert_eq!(notice.agent, agent.did_key());
 
-        // After the first use the stored delegation carries both proofs.
+        // Using it doesn't change it.
         let detail = server.get_json(&format!("/api/grants/{grant_id}")).await;
-        let proofs = cawg_consent_test::verify_proofs(&detail["grant"]["credential"]).unwrap();
-        assert_eq!(proofs.len(), 2, "round {round}");
-        assert!(proofs.iter().all(|p| p.valid));
-        assert_eq!(cawg_consent_test::did_of_vm(&proofs[1].verification_method), agent.did_key());
+        assert_eq!(detail["grant"]["credential"], credential, "round {round}");
         assert_eq!(detail["log"].as_array().unwrap().len(), round + 1);
     }
+}
+
+/// A grant that never became active: its bit is set, and it can't be used.
+async fn check_unusable(server: &Server, grant_id: &str, status: &str) {
+    let detail = server.get_json(&format!("/api/grants/{grant_id}")).await;
+    assert_eq!(detail["grant"]["status"], status);
+    assert_eq!(detail["grant"]["credential"]["proof"].as_array().unwrap().len(), 1);
+    assert!(status_bit(server, &detail["grant"]["credential"]).await);
+    let path = format!("/api/sessions/{}/signoff", server.upload().await);
+    let res = server.post_with(&path, delegated_options(grant_id, SHOOT, &["editorial"])).await;
+    assert_eq!(res.status(), 403);
+}
+
+#[tokio::test]
+async fn a_grant_waits_until_the_remote_agent_accepts_it() {
+    let server = start().await;
+    let agent = remote_agent_wallet();
+    let pending = grant_pending(&server, &agent).await;
+    let path = format!("/api/sessions/{}/signoff", server.upload().await);
+    let res = server.post_with(&path, delegated_options(&pending.grant_id, SHOOT, &["editorial"])).await;
+    assert_eq!(res.status(), 403);
+    assert!(res.text().await.unwrap().contains("has not accepted"));
+
+    // The agent declines: that ends it for both.
+    let outcome = agent.run(&mut connect(&pending.invitation).await, |_| false, |_: &str| {}).await.unwrap();
+    assert!(matches!(outcome, Outcome::Declined));
+    let (outcome, _) = pending.principal.await.unwrap();
+    assert!(format!("{:#}", outcome.unwrap_err()).contains("the agent declined"));
+    wait_for_request(&server, &pending.request, "failed").await;
+    check_unusable(&server, &pending.grant_id, "failed").await;
+}
+
+#[tokio::test]
+async fn only_the_named_agent_can_accept_a_grant() {
+    let server = start().await;
+    let pending = grant_pending(&server, &remote_agent_wallet()).await;
+    let err = participant_wallet().run(&mut connect(&pending.invitation).await, |_| true, |_: &str| {}).await.unwrap_err();
+    assert!(format!("{err:#}").contains("not to this agent"), "{err:#}");
+    assert!(pending.principal.await.unwrap().0.is_err());
+    wait_for_request(&server, &pending.request, "failed").await;
+    check_unusable(&server, &pending.grant_id, "failed").await;
+}
+
+#[tokio::test]
+async fn a_grant_revoked_before_it_was_accepted_stays_revoked() {
+    let server = start().await;
+    let agent = remote_agent_wallet();
+    let pending = grant_pending(&server, &agent).await;
+    server.post_json(&format!("/api/grants/{}/revoke", pending.grant_id)).await;
+    let err = agent.run(&mut connect(&pending.invitation).await, |_| true, |_: &str| {}).await.unwrap_err();
+    assert!(format!("{err:#}").contains(problem::DELEGATION_REVOKED), "{err:#}");
+    check_unusable(&server, &pending.grant_id, "revoked").await;
 }
 
 #[tokio::test]
 async fn a_remote_agent_gives_consent_within_the_grant() {
     let server = start().await;
-    let (principal, agent) = (participant_wallet(), remote_agent_wallet());
-    let (grant_id, _, _ws) = grant_to_remote(&server, &principal, &agent).await;
+    let agent = remote_agent_wallet();
+    let (grant_id, _, _ws) = grant_to_remote(&server, &agent).await;
     let session = server.upload().await;
     let mut options = delegated_options(&grant_id, SHOOT, &["editorial"]);
     options["consent"] = serde_json::json!({
@@ -801,7 +970,7 @@ async fn a_remote_agent_gives_consent_within_the_grant() {
 async fn flow_3_refuses_what_the_grant_does_not_allow() {
     let server = start().await;
     let (principal, agent) = (participant_wallet(), remote_agent_wallet());
-    let (grant_id, _, mut principal_ws) = grant_to_remote(&server, &principal, &agent).await;
+    let (grant_id, _, mut principal_ws) = grant_to_remote(&server, &agent).await;
     let session = server.upload().await;
 
     // Out of scope.

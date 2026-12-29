@@ -314,7 +314,8 @@ product (requester, agent)                 wallet (principal)
 ```
 
 - The wallet issues the delegation credential from its `did:key` to the product's agent key. The credential has a
-  revocation entry on the product's status list (`/status/delegations-1`) and no onward delegation.
+  revocation entry on the product's status list (`/status/delegations-1`), which names the DID that signs that list
+  (`did:web:<host>:status`), and no onward delegation.
 - **The product checks** the grant:
   - the credential is exactly what it asked for;
   - the key belongs to the person's certificate;
@@ -335,38 +336,44 @@ product (requester, agent)                 wallet (principal)
 other person (the agent) uses their own wallet and their own CAWG certificate. Each asset carries the agent's
 identity assertion and the delegation that authorises it.
 
-Protocol: Sign-off `delegate` (principal grants to the agent's `did:key`), then `delegated` (flow 3, per asset, with
+Protocol: Sign-off `delegate` (principal grants to the agent's `did:key`), `accept` (the agent countersigns), then `delegated` (flow 3, per asset, with
 the agent's wallet).
 
 ### What happens
 
 1. In the product, under **Delegations**, someone chooses **a remote agent wallet** and gives the agent's `did:key`
    (the key in the agent's CAWG certificate). The principal grants it from their wallet, as in workflow 4.
-2. To sign an asset, **Request sign-off** with **A remote agent signs for them**, choosing the delegation and the
+2. The product then shows an invitation for the agent, whose wallet shows who the delegation is from, for what and
+   until when. When the agent accepts, the grant is active. Until then it can't be used.
+3. To sign an asset, **Request sign-off** with **A remote agent signs for them**, choosing the delegation and the
    uses, and optionally adding consent ([W13](web-screens/W13-request-signoff-remote-agent.png)). The invitation goes to
    the agent.
-3. The agent's wallet shows **Sign for** the principal, under the delegation, and which certificate they sign as
+4. The agent's wallet shows **Sign for** the principal, under the delegation, and which certificate they sign as
    ([R1](wallet-screens/50-delegated-request-1.png), [R2](wallet-screens/50-delegated-request-2.png)). They approve
    ([R3](wallet-screens/51-delegated-signed.png)). With consent: [R4](wallet-screens/52-delegated-consent-1.png)–
    [R6](wallet-screens/52-delegated-consent-3.png).
-4. The principal's wallet gets a `notice` for each asset.
+5. The principal's wallet gets a `notice` for each asset.
 
 In the screenshots, the phone is the agent (photographer@example.com). A test wallet is the principal
 (participant@example.com).
 
 ### On the wire and checks
 
+- In an `accept` request the product sends the agent the principal's delegation and certificate. **The agent's wallet
+  checks** that both belong together, that the delegation is to its own key and is what the request says, and returns
+  it with its proof added. The product checks that nothing else changed, and sends both wallets the countersigned
+  credential.
 - The product relays the delegation to the agent in a `delegated` request. **The agent's wallet checks:**
   - the delegation names it;
   - it comes from the principal;
-  - it is in date and covers the use.
+  - it carries both proofs, is in date and covers the use.
 
-  A delegation to someone else is refused ([R7](wallet-screens/53-delegated-not-this-agent.png)). The first time it
-  is used, the agent countersigns it. The agent cosigns any consent for the principal within the delegation, and
+  A delegation to someone else is refused ([R7](wallet-screens/53-delegated-not-this-agent.png)). The agent
+  cosigns any consent for the principal within the delegation, and
   signs the identity assertion with its own certificate. The rest of the exchange is as in workflow 2.
 - **The product checks:**
   - the agent is the delegation's subject;
-  - the delegation came back unchanged apart from the agent's proof;
+  - the delegation came back unchanged;
   - the grant's window, status and scope, again, right before signing.
 
   It then verifies the whole chain in the result and sends the principal a `notice`.

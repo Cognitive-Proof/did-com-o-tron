@@ -221,7 +221,8 @@ export interface Scope {
 
 export interface Grant {
   id: string;
-  status: "active" | "revoked";
+  /** `pending`: a remote agent has not accepted it yet. `failed`: it never became active. */
+  status: "pending" | "active" | "revoked" | "failed";
   credential: Record<string, unknown>;
   principal: string;
   principal_name: string | null;
@@ -255,7 +256,7 @@ export interface LogEntry {
   notice_delivered: boolean;
 }
 
-export type GrantRequestState = "waiting" | "requested" | "granted" | "declined" | "failed";
+export type GrantRequestState = "waiting" | "requested" | "accepting" | "granted" | "declined" | "failed";
 
 export interface GrantRequestStatus {
   status: GrantRequestState;
@@ -263,6 +264,8 @@ export interface GrantRequestStatus {
   grant_id: string | null;
   scope: Scope;
   valid_until: string;
+  /** While `accepting`: the invitation for the remote agent's wallet. */
+  agent_invitation: InvitationView | null;
 }
 
 export interface GrantRequestUpdate {

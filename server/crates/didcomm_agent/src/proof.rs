@@ -1,7 +1,8 @@
-//! Message proofs: a `did:key` signature over a DIDComm message, carried in
-//! a `proof` attachment.
+//! Message proofs (draft revision 3 of
+//! `docs/protocols/cawg-didcomm-common-1.0.md`): a signature over a DIDComm
+//! message, carried in a `proof` attachment.
 //!
-//! CAWG Sign-off's `consent`, `grant` and `revoke` must be provable to third
+//! CAWG Sign-off's `consent`, `grant`, `acceptance` and `revoke` must be provable to third
 //! parties and bound to the wallet's certificate key, which is a `did:key`,
 //! not the connection's peer DID. DIDComm v2.1 requires a signed message's
 //! signer to be its `from` and discourages signing inside authcrypt, so the
@@ -10,14 +11,14 @@
 //! authcrypted DIDComm message.
 //!
 //! The attachment `{ "id": "proof", "data": { "json": <statement>, "jws": … } }`
-//! holds a statement naming the message (`id`, `type`, `thid`, `from`, `to`)
-//! and the SHA-256 of its body and of every other attachment, and a compact
-//! JWS with detached payload (`EdDSA`, `kid` = the did:key verification
-//! method) over the statement's JCS.
+//! holds a statement naming the message (its id, type, threads, addresses and
+//! times) and the SHA-256 of its body and of every other attachment, and a
+//! compact JWS with detached payload (`EdDSA`, `kid` = the did:key
+//! verification method) over the statement's JCS.
 //!
 //! The requester signs its `request` in the same way, with its did:web key
-//! and in an attachment of its own, `requester-proof`: wallets that don't
-//! know it can ignore it, and a `proof` must be by a did:key.
+//! and in an attachment of its own, `requester-proof`. Its `revoke` has a
+//! `proof` by that did:web key.
 
 use anyhow::{anyhow, bail, Context as _, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64URL, Engine as _};
@@ -37,12 +38,19 @@ pub const ATTACHMENT_ID: &str = "proof";
 pub const REQUESTER_ATTACHMENT_ID: &str = "requester-proof";
 /// The statement's `type`.
 pub const STATEMENT_TYPE: &str = "https://cawg.io/protocols/cawg-signoff/1.0/proof";
+/// The draft revision the statement is of. No other is accepted.
+pub const REVISION: u64 = 3;
 
-/// Adds a proof by `key` (whose did:key signs) to `msg`. `from` and `to`
-/// must already be set; they are part of what is signed.
+/// Adds a proof by `key` (whose did:key signs) to `msg`. Its addresses and
+/// times must already be set; they are part of what is signed.
 pub fn attach(msg: &mut Message, key: &SigningKey) -> Result<()> {
     let kid = keys::did_key_kid(&keys::did_key(&key.verifying_key().to_bytes()))?;
     attach_as(msg, ATTACHMENT_ID, &kid, key)
+}
+
+/// Adds a `proof` by the requester's did:web key `kid` (for its `revoke`).
+pub fn attach_web(msg: &mut Message, kid: &str, key: &SigningKey) -> Result<()> {
+    attach_as(msg, ATTACHMENT_ID, kid, key)
 }
 
 /// Adds the requester's proof to a `request`: by `key`, which the
@@ -52,17 +60,13 @@ pub fn attach_requester(msg: &mut Message, kid: &str, key: &SigningKey) -> Resul
 }
 
 fn attach_as(msg: &mut Message, id: &str, kid: &str, key: &SigningKey) -> Result<()> {
-    if msg.from.is_none() || msg.to.is_none() {
-        bail!("set `from` and `to` before adding a proof");
-    }
     remove(msg, id);
-    let statement = statement(msg)?;
+    let statement = statement(msg, id)?;
     let header = B64URL.encode(json!({ "alg": "EdDSA", "kid": kid }).to_string());
     let input = format!("{header}.{}", B64URL.encode(jcs(&statement)?));
     let signature = B64URL.encode(key.sign(input.as_bytes()).to_bytes());
     let mut attachment = Attachment::json(id, statement);
     attachment.data["jws"] = json!(format!("{header}..{signature}"));
-    attachment.description = Some(format!("{} signature over this message", if id == ATTACHMENT_ID { "did:key" } else { "did:web" }));
     msg.attachments.get_or_insert_with(Vec::new).push(attachment);
     Ok(())
 }
@@ -72,8 +76,9 @@ fn attach_as(msg: &mut Message, id: &str, kid: &str, key: &SigningKey) -> Result
 /// it, `None` without a proof, and an error for a proof that doesn't hold.
 pub fn verify(msg: &Message, from: &str) -> Result<Option<String>> {
     verify_as(msg, from, ATTACHMENT_ID, |kid| {
-        if !kid.starts_with("did:key:") {
-            bail!("the proof's kid must be a did:key");
+        // Exactly did:key:M#M: no bare DID, and no other fragment
+        if keys::did_key_kid(kid.split('#').next().unwrap_or_default())? != kid {
+            bail!("the proof's kid must be a did:key's verification method");
         }
         keys::did_key_ed25519(kid)
     })
@@ -83,8 +88,14 @@ pub fn verify(msg: &Message, from: &str) -> Result<Option<String>> {
 /// `from`, against the document of the did:web it says it is. `None` without
 /// a proof: then nothing shows who asks.
 pub fn verify_requester(msg: &Message, from: &str, document: &DidDoc) -> Result<Option<String>> {
-    verify_as(msg, from, REQUESTER_ATTACHMENT_ID, |kid| {
-        let requester = msg.body.get("requester_did").and_then(Value::as_str).unwrap_or_default();
+    let requester = msg.body.get("requester_did").and_then(Value::as_str).unwrap_or_default();
+    verify_web(msg, from, REQUESTER_ATTACHMENT_ID, requester, document)
+}
+
+/// Checks the proof `id` by a key that `document`, of the did:web
+/// `requester`, lists under `assertionMethod`.
+pub fn verify_web(msg: &Message, from: &str, id: &str, requester: &str, document: &DidDoc) -> Result<Option<String>> {
+    verify_as(msg, from, id, |kid| {
         if did_of(kid) != requester || document.id != requester {
             bail!("the proof is by {kid}, not {requester}");
         }
@@ -105,15 +116,13 @@ fn verify_as(msg: &Message, from: &str, id: &str, key_of: impl Fn(&str) -> Resul
     if msg.from.as_deref() != Some(from) {
         bail!("the proof is for a message from {:?}, not {from}", msg.from);
     }
-    let mut unsigned = msg.clone();
-    remove(&mut unsigned, id);
-    if *claimed != statement(&unsigned)? {
+    if *claimed != statement(msg, id)? {
         bail!("the proof doesn't match this message");
     }
     let (header, rest) = jws.split_once('.').ok_or_else(|| anyhow!("malformed JWS"))?;
     let signature = rest.strip_prefix('.').ok_or_else(|| anyhow!("the JWS payload must be detached"))?;
     let header_json: Value = serde_json::from_slice(&B64URL.decode(header).context("JWS header")?).context("JWS header")?;
-    if header_json["alg"] != "EdDSA" {
+    if header_json["alg"] != "EdDSA" || header_json.get("crit").is_some() {
         bail!("the proof must be EdDSA");
     }
     let kid = header_json["kid"].as_str().ok_or_else(|| anyhow!("the proof names no key"))?;
@@ -130,27 +139,46 @@ fn remove(msg: &mut Message, id: &str) {
     }
 }
 
-/// What a proof signs: the message's addressing and threading, and digests
-/// of its body and attachments.
-fn statement(msg: &Message) -> Result<Value> {
+/// What the proof `proof_id` signs: the message's addressing, threads and
+/// times, and digests of its body and of every other attachment.
+fn statement(msg: &Message, proof_id: &str) -> Result<Value> {
     let mut attachments = Map::new();
-    for (n, a) in msg.attachments.iter().flatten().enumerate() {
-        let id = a.id.clone().unwrap_or_else(|| format!("#{n}"));
-        attachments.insert(id, json!(digest(&a.data)?));
+    let mut proofs = 0;
+    for a in msg.attachments.iter().flatten() {
+        let id = a.id.clone().ok_or_else(|| anyhow!("an attachment has no id"))?;
+        if id == proof_id {
+            proofs += 1;
+        } else if attachments.insert(id.clone(), json!(digest(&a.data)?)).is_some() {
+            bail!("several attachments are called `{id}`");
+        }
+    }
+    if proofs > 1 {
+        bail!("the message has several `{proof_id}` attachments");
+    }
+    let (Some(from), Some([to]), Some(created), Some(expires)) = (&msg.from, msg.to.as_deref(), msg.created_time, msg.expires_time) else {
+        bail!("a message with a proof needs `from`, one `to`, `created_time` and `expires_time`");
+    };
+    let mut message = json!({ "id": msg.id, "type": msg.type_, "from": from, "to": [to], "created_time": created, "expires_time": expires });
+    // Present exactly when the message has them, never null
+    for (name, value) in [("thid", &msg.thid), ("pthid", &msg.pthid)] {
+        if let Some(value) = value {
+            message[name] = json!(value);
+        }
     }
     Ok(json!({
         "type": STATEMENT_TYPE,
-        "message": { "id": msg.id, "type": msg.type_, "thid": msg.thid, "from": msg.from, "to": msg.to },
+        "revision": REVISION,
+        "message": message,
         "body_sha256": digest(&msg.body)?,
         "attachments_sha256": attachments,
     }))
 }
 
-fn digest(v: &Value) -> Result<String> {
+pub(crate) fn digest(v: &Value) -> Result<String> {
     Ok(B64URL.encode(Sha256::digest(jcs(v)?)))
 }
 
-fn jcs(v: &Value) -> Result<Vec<u8>> {
+pub(crate) fn jcs(v: &Value) -> Result<Vec<u8>> {
     serde_json_canonicalizer::to_vec(v).map_err(|e| anyhow!("JCS: {e}"))
 }
 
@@ -164,6 +192,7 @@ mod tests {
     fn signed(key: &SigningKey) -> Message {
         let mut msg = Message::new("https://cawg.io/protocols/cawg-signoff/1.0/consent", json!({ "challenge": "abc" }))
             .thid("t1")
+            .expires_time(owt_didcomm::message::now_seconds() + 60)
             .attach(Attachment::json("x5c", json!(["b64cert"])));
         msg.from = Some(FROM.into());
         msg.to = Some(vec!["did:peer:2.Ez6LSserver".into()]);
@@ -204,6 +233,25 @@ mod tests {
         thread.thid = Some("t2".into());
         assert!(verify(&thread, FROM).is_err());
 
+        // Times and a parent thread are signed too.
+        let changes: [fn(&mut Message); 4] = [
+            |m| m.created_time = m.created_time.map(|t| t + 1),
+            |m| m.expires_time = m.expires_time.map(|t| t + 1),
+            |m| m.expires_time = None,
+            |m| m.pthid = Some("p1".into()),
+        ];
+        for change in changes {
+            let mut changed = signed(&key);
+            change(&mut changed);
+            assert!(verify(&changed, FROM).is_err());
+        }
+
+        // An attachment that comes twice.
+        let mut twice = signed(&key);
+        let again = twice.attachments.as_ref().unwrap()[0].clone();
+        twice.attachments.as_mut().unwrap().push(again);
+        assert!(verify(&twice, FROM).is_err());
+
         // Replayed by another connection.
         let replayed = signed(&key);
         assert!(verify(&replayed, "did:peer:2.Ez6LSother").is_err());
@@ -222,6 +270,7 @@ mod tests {
         let document = |web: &owt_didcomm::did::web::WebDid| DidDoc::from_json(&web.did, &web.document()).unwrap();
         let request = |key: &SigningKey, kid: &str| {
             let mut msg = Message::new("https://cawg.io/protocols/cawg-signoff/1.0/request", json!({ "requester_did": "did:web:requester.example" }))
+                .expires_time(owt_didcomm::message::now_seconds() + 60)
                 .attach(Attachment::json("consent", json!({ "a": 1 })));
             msg.from = Some(FROM.into());
             msg.to = Some(vec!["did:peer:2.Ez6LSwallet2".into()]);
@@ -246,6 +295,31 @@ mod tests {
         let mut without = good;
         remove(&mut without, REQUESTER_ATTACHMENT_ID);
         assert_eq!(verify_requester(&without, FROM, &document(&requester)).unwrap(), None);
+    }
+
+    /// The protocol's own test vectors: the same statements, and proofs that verify.
+    #[test]
+    fn the_proofs_of_the_protocols_vectors() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/protocols/revision-3-vectors");
+        let trust: Value = serde_json::from_slice(&std::fs::read(dir.join("trust.json")).unwrap()).unwrap();
+        let requester = DidDoc::from_json("did:web:example.org", &trust["requester"]).unwrap();
+        let (mut wallets, mut requesters) = (0, 0);
+        for name in ["direct-preview", "direct-consent", "remote", "delegated", "revoke"] {
+            let vector: Value = serde_json::from_slice(&std::fs::read(dir.join(format!("{name}.json"))).unwrap()).unwrap();
+            for message in vector["messages"].as_array().unwrap() {
+                let msg: Message = serde_json::from_value(message.clone()).unwrap();
+                let from = msg.from.clone().unwrap();
+                if msg.attachment(REQUESTER_ATTACHMENT_ID).is_some() {
+                    verify_requester(&msg, &from, &requester).unwrap_or_else(|e| panic!("{name} {}: {e:#}", msg.type_));
+                    requesters += 1;
+                }
+                if msg.attachment(ATTACHMENT_ID).is_some() {
+                    verify(&msg, &from).unwrap_or_else(|e| panic!("{name} {}: {e:#}", msg.type_));
+                    wallets += 1;
+                }
+            }
+        }
+        assert!(wallets >= 6 && requesters >= 5, "{wallets} {requesters}");
     }
 
     #[test]

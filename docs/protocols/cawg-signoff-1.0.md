@@ -37,9 +37,10 @@ form, show the principal certificate, email, agent and scope that will be public
 For ZCAP follow the [attribution rules](cawg-zcap-delegation-1.0.md#attribution).
 W3C card holders choose public or pseudonymous for each grant.
 
-**Implementation:** nothing implements all of revision 3 yet. did-com-o-tron and Open Wallet Tauri implement the credential form of the
-earlier draft, without agent acceptance or the status authority, and their proof statements lack `revision`, `pthid`
-and the two times. Of revision 3, did-com-o-tron has the certificate status checks, against a CRL. Nothing implements the ZCAP
+**Implementation:** nothing implements all of revision 3 yet. did-com-o-tron implements `direct`, `delegated` and the credential form
+of `delegate` with agent acceptance, the status authority and the certificate status checks, against a CRL. It has no `withdraw`,
+and keeps its [receipts](revision-3.md#recovery) in memory, as it does its connections: after a restart, wallets need new
+invitations. did-com-o-tron doesn't implement the ZCAP
 form over DIDComm: the Utopia Delegation Service (`utopia-delegate`) takes ZCAPs on its web page only.
 
 Why a dedicated protocol: the wallet can present the proposed sign-off (thumbnail, terms,

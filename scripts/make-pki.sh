@@ -79,6 +79,8 @@ EOF
 # authentication/assertion, X25519 for DIDComm key agreement.
 "$OPENSSL" genpkey -algorithm ED25519 -out service-ed25519.key
 "$OPENSSL" genpkey -algorithm X25519 -out service-x25519.key
+# Signs the status lists, as a did:web of its own (/status/did.json).
+"$OPENSSL" genpkey -algorithm ED25519 -out service-status.key
 
 rm -f ./*.srl
 chmod 600 ./*.key

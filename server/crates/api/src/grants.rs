@@ -8,6 +8,11 @@
 //! checks it is exactly what it asked for, adds the agent's proof (proof
 //! set), stores it and returns it in `ack`.
 //!
+//! **Flow 3, a remote agent:** the grant is stored as `pending`. The agent
+//! gets an invitation of its own and an `accept` request with the person's
+//! delegation, and answers with it countersigned. Only then is the grant
+//! active, and both get the countersigned credential in `ack`.
+//!
 //! **2b (sign, many times):** no person in the loop. Before each signature
 //! did-com-o-tron checks the grant's window, its status bit and that the
 //! requested use is in scope, then signs the identity assertion with the
@@ -27,11 +32,14 @@ use std::{
 };
 
 use anyhow::{anyhow, bail, Context as _, Result};
-use cawg_consent_test::{add_proof, build_status_list, did_of_vm, now, unsecured, verify_proofs};
+use cawg_consent_test::{did_of_vm, now, unsecured, verify_proofs};
 use didcomm_agent::{
     agent::{now as unix_now, PROBLEM_REPORT},
-    keys,
-    signoff::{self, problem, AckBody, DelegationRequest, GrantBody, NoticeBody, RequestBody, RevokeBody, Scope, StatusEntry, X509Params},
+    keys, proof,
+    signoff::{
+        self, problem, AcceptanceBody, AckBody, DelegationRequest, GrantBody, NoticeBody, RequestBody, RevokeBody, Scope, StatusEntry, X509Params, DAY,
+    },
+    status::StatusAuthority,
     Agent, AgentEvent, Inbound, Message,
 };
 use ed25519_dalek::SigningKey;
@@ -43,13 +51,16 @@ use tokio::sync::{broadcast, mpsc};
 use uuid::Uuid;
 
 use crate::{
-    signoff::{recv_until, verify_bound_chain, verify_signer, wait_for_websocket},
-    AppState,
+    signoff::{recv_until, verify_bound_chain, verify_signer, wait_for_websocket, CONNECT_TIMEOUT},
+    AppState, InvitationView,
 };
 
 pub use didcomm_agent::signoff::DELEGATION_LABEL;
 pub const STATUS_LIST_ID: &str = "delegations-1";
+/// How long the person has to approve.
 const REQUEST_TTL: Duration = Duration::from_secs(10 * 60);
+/// The same with a remote agent, who has to accept in that time too.
+const REMOTE_REQUEST_TTL: Duration = Duration::from_secs(DAY);
 
 // ------------------------------------------------------------------ storage
 
@@ -58,9 +69,11 @@ const REQUEST_TTL: Duration = Duration::from_secs(10 * 60);
 pub struct Grant {
     /// The credential's id (`urn:uuid:…`).
     pub id: String,
-    /// `active` or `revoked`.
+    /// `pending` (a remote agent hasn't accepted it), `active`, `revoked`,
+    /// or `failed` (it never became active).
     pub status: String,
-    /// The delegation credential with both proofs (principal + agent).
+    /// The delegation credential with both proofs (principal + agent). While
+    /// pending, with the principal's only.
     pub credential: Value,
     /// `mailto:…` from the principal's certificate.
     pub principal: String,
@@ -85,6 +98,12 @@ pub struct Grant {
     /// Notices not yet delivered (the wallet wasn't connected).
     #[serde(default)]
     pub pending_notices: Vec<NoticeBody>,
+    /// The `granted` ack, if it couldn't be delivered yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_ack: Option<Message>,
+    /// The person is still to be told that it was revoked.
+    #[serde(default)]
+    pub pending_revoke: bool,
 }
 
 /// One asset signed under a grant.
@@ -143,8 +162,8 @@ pub struct Grants {
     /// The agent's CAWG certificate key and chain (PEM). Flow 2 is off
     /// without them.
     pub agent: Option<AgentKeys>,
-    /// did-com-o-tron's service key: signs the status list.
-    service_key: SigningKey,
+    /// The DID that signs the status list.
+    pub status: StatusAuthority,
     list_url: String,
 }
 
@@ -160,6 +179,11 @@ impl Grant {
     pub fn agent(&self) -> &str {
         self.credential["credentialSubject"]["id"].as_str().unwrap_or_default()
     }
+
+    /// The id of the `delegate` request it answered.
+    fn request_id(&self) -> Option<String> {
+        self.credential["evidence"][0]["request"].as_str().map(str::to_string)
+    }
 }
 
 impl Grants {
@@ -168,18 +192,41 @@ impl Grants {
         self.agent.as_ref().is_some_and(|a| a.did_key == grant.agent())
     }
 
-    /// Stores the delegation as countersigned by a remote agent.
-    pub fn countersigned(&self, id: &str, credential: Value) -> Result<()> {
+    /// Makes a pending grant active, with the delegation as its agent
+    /// countersigned it. Not one that was revoked meanwhile.
+    fn activate(&self, id: &str, credential: Value) -> Result<()> {
         self.update(|d| {
             let g = d.grants.iter_mut().find(|g| g.id == id).ok_or_else(|| anyhow!("no such grant"))?;
+            if g.status != "pending" {
+                bail!("the grant was {} meanwhile", g.status);
+            }
+            g.status = "active".into();
             g.credential = credential;
             Ok(())
         })
     }
 
-    pub fn new(storage: Box<dyn Storage>, agent: Option<AgentKeys>, service_key: SigningKey, origin: &str) -> Result<Self> {
-        let data = storage.load()?;
-        Ok(Self { storage, data: Mutex::new(data), agent, service_key, list_url: format!("{}/status/{STATUS_LIST_ID}", origin.trim_end_matches('/')) })
+    /// Ends a pending grant.
+    fn fail(&self, id: &str) {
+        let result = self.update(|d| {
+            if let Some(g) = d.grants.iter_mut().find(|g| g.id == id && g.status == "pending") {
+                g.status = "failed".into();
+            }
+            Ok(())
+        });
+        if let Err(e) = result {
+            tracing::error!("could not end a pending grant: {e:#}");
+        }
+    }
+
+    pub fn new(storage: Box<dyn Storage>, agent: Option<AgentKeys>, status: StatusAuthority) -> Result<Self> {
+        let mut data = storage.load()?;
+        // Their exchanges ended with the last run
+        for g in data.grants.iter_mut().filter(|g| g.status == "pending") {
+            g.status = "failed".into();
+        }
+        let list_url = status.list_url(STATUS_LIST_ID);
+        Ok(Self { storage, data: Mutex::new(data), agent, status, list_url })
     }
 
     pub fn list_url(&self) -> &str {
@@ -193,6 +240,13 @@ impl Grants {
         self.storage.save(&copy)?;
         *data = copy;
         Ok(out)
+    }
+
+    fn change(&self, id: &str, f: impl FnOnce(&mut Grant)) -> Result<()> {
+        self.update(|d| {
+            d.grants.iter_mut().find(|g| g.id == id).map(f);
+            Ok(())
+        })
     }
 
     pub fn snapshot(&self) -> GrantData {
@@ -214,18 +268,24 @@ impl Grants {
         })
     }
 
-    /// Whether status bit `index` is set (revoked), from the hosted list.
-    pub fn is_revoked(&self, index: usize) -> bool {
-        self.data.lock().unwrap().grants.iter().any(|g| g.status_index == index && g.status == "revoked")
+    /// The status entry of the grant with `index`.
+    pub fn status_entry(&self, index: usize) -> StatusEntry {
+        StatusEntry { list: self.list_url.clone(), index: index.to_string(), issuer: self.status.did.clone() }
     }
 
-    /// The Bitstring Status List credential, signed by the service did:key.
+    /// Whether `entry` (a `credentialStatus`) is set, if it is one of ours.
+    pub fn lookup(&self, entry: &Value) -> Option<bool> {
+        let index: usize = entry["statusListIndex"].as_str()?.parse().ok()?;
+        if *entry != self.status_entry(index).credential_status() {
+            return None;
+        }
+        self.data.lock().unwrap().grants.iter().find(|g| g.status_index == index).map(ended)
+    }
+
+    /// The Bitstring Status List credential, signed by the status DID.
     pub fn status_list(&self) -> Result<Value> {
-        let revoked: Vec<usize> = self.data.lock().unwrap().grants.iter().filter(|g| g.status == "revoked").map(|g| g.status_index).collect();
-        let issuer = keys::did_key(&self.service_key.verifying_key().to_bytes());
-        let mut list = build_status_list(&self.list_url, &issuer, &revoked)?;
-        add_proof(&mut list, &self.service_key, &now())?;
-        Ok(list)
+        let ended: Vec<usize> = self.data.lock().unwrap().grants.iter().filter(|g| ended(g)).map(|g| g.status_index).collect();
+        self.status.list(STATUS_LIST_ID, &ended)
     }
 
     /// Marks a grant revoked. Returns false if it already was.
@@ -242,6 +302,11 @@ impl Grants {
             Ok(true)
         })
     }
+}
+
+/// Whether the grant's status bit is set. A person signed a failed one too.
+fn ended(grant: &Grant) -> bool {
+    matches!(grant.status.as_str(), "revoked" | "failed")
 }
 
 // ------------------------------------------------------------------ 2a: the grant exchange
@@ -273,12 +338,20 @@ fn default_days() -> i64 {
 /// A grant request in progress, as the UI sees it.
 #[derive(Debug, Clone, Serialize)]
 pub struct GrantRequestStatus {
-    /// `waiting`, `requested`, `granted`, `declined` or `failed`.
+    /// `waiting`, `requested`, `accepting` (the remote agent has to accept
+    /// it), `granted`, `declined` or `failed`.
     pub status: String,
     pub detail: Option<String>,
     pub grant_id: Option<String>,
     pub scope: Scope,
     pub valid_until: String,
+    /// While `accepting`: the invitation for the remote agent.
+    pub agent_invitation: Option<InvitationView>,
+}
+
+/// The agent session key for the remote agent's side of a grant request.
+pub fn accept_session_key(request: Uuid) -> String {
+    format!("accept:{request}")
 }
 
 /// The agent session key for a grant request.
@@ -315,7 +388,7 @@ pub fn plan(grants: &Grants, form: &GrantForm) -> Result<DelegationRequest> {
         scope,
         valid_from: fmt(from),
         valid_until: fmt(until),
-        status: StatusEntry { list: grants.list_url().to_string(), index: index.to_string() },
+        status: grants.status_entry(index),
     })
 }
 
@@ -329,10 +402,11 @@ pub fn spawn_exchange(state: AppState, request: Uuid, our_did: String, delegatio
         grant_id: None,
         scope: delegation.scope.clone(),
         valid_until: delegation.valid_until.clone(),
+        agent_invitation: None,
     };
     state.grant_requests.lock().unwrap().insert(request, (Instant::now(), status));
     tokio::spawn(async move {
-        let exchange = GrantExchange { state: state.clone(), request, our_did, delegation };
+        let exchange = GrantExchange { state: state.clone(), request, our_did, delegation, accepting: Mutex::default() };
         if let Err(e) = exchange.run(events).await {
             tracing::warn!(%request, "grant exchange failed: {e:#}");
             exchange.status("failed", Some(format!("{e:#}")), None);
@@ -345,25 +419,35 @@ struct GrantExchange {
     request: Uuid,
     our_did: String,
     delegation: DelegationRequest,
+    /// The remote agent's exchange, once its request was sent: our DID on
+    /// its connection, and the request's id.
+    accepting: Mutex<Option<(String, String)>>,
+}
+
+/// When an exchange ends: as message times have it, and for waiting.
+#[derive(Clone, Copy)]
+struct Deadline {
+    unix: u64,
+    at: Instant,
 }
 
 impl GrantExchange {
     async fn run(&self, events: broadcast::Receiver<AgentEvent>) -> Result<()> {
         let agent = self.state.agent.clone();
         let mut inbox = agent.take_inbox(&self.our_did).context("connection gone")?;
-        if !wait_for_websocket(&agent, &self.our_did, events).await? {
+        if !wait_for_websocket(&agent, &self.our_did, events, Instant::now() + CONNECT_TIMEOUT).await? {
             bail!("the invitation was replaced");
         }
-        let mut challenge = [0u8; 32];
-        rand_core::OsRng.fill_bytes(&mut challenge);
-        let challenge = signoff::b64url(&challenge);
-        let root = signer::x509::pem_chain_to_der(self.state.engine.cawg_root())?.into_iter().next().context("CAWG root")?;
+        let ours = self.state.grants.agent.as_ref().is_some_and(|a| a.did_key == self.delegation.agent);
+        let ttl = if ours { REQUEST_TTL } else { REMOTE_REQUEST_TTL };
+        let deadline = Deadline { unix: unix_now() + ttl.as_secs(), at: Instant::now() + ttl };
+        let challenge = new_challenge();
         let scope = &self.delegation.scope;
         let body = RequestBody {
             mode: signoff::MODE_DELEGATE.into(),
             purpose: format!(
                 "Allow {} to sign images in {} for you ({}) until {}",
-                if self.state.grants.agent.as_ref().is_some_and(|a| a.did_key == self.delegation.agent) {
+                if ours {
                     "did-com-o-tron".to_string()
                 } else {
                     format!("the agent {}", self.delegation.agent)
@@ -377,20 +461,19 @@ impl GrantExchange {
             asset: None,
             assertions: vec![],
             role: vec![],
-            x509: X509Params { accepted_roots: vec![signoff::b64url(&Sha256::digest(&root))], alg: vec![signoff::ALG_ED25519.into()] },
+            x509: self.x509()?,
             consent: None,
             delegation: Some(self.delegation.clone()),
         };
         let connection = agent.connection_by_did(&self.our_did).context("connection gone")?;
         let request = Message::new(signoff::REQUEST, serde_json::to_value(&body)?)
             .pthid(connection.invitation_id.clone())
-            .expires_time(unix_now() + REQUEST_TTL.as_secs());
+            .expires_time(deadline.unix);
         let request_id = agent.send_request(&self.our_did, request).await?;
         self.status("requested", Some("waiting for the person to approve in their wallet".into()), None);
 
-        let deadline = Instant::now() + REQUEST_TTL;
         let grant = loop {
-            let Some(inbound) = recv_until(&mut inbox, deadline).await? else { bail!("the connection closed") };
+            let Some(inbound) = recv_until(&mut inbox, deadline.at).await? else { bail!("the connection closed") };
             let msg = &inbound.message;
             match msg.type_.as_str() {
                 signoff::DECLINE if signoff::thread_of(msg) == request_id => {
@@ -401,11 +484,10 @@ impl GrantExchange {
                     let (code, comment) = signoff::problem_of(msg);
                     bail!("the wallet reported a problem: {code}: {comment}");
                 }
-                signoff::GRANT if signoff::thread_of(msg) == request_id => match self.check_grant(&inbound, &request_id, &challenge) {
+                signoff::GRANT if signoff::thread_of(msg) == request_id => match self.check_grant(&inbound, &request_id, &challenge, deadline.unix) {
                     Ok(grant) => break grant,
                     Err((code, e)) => {
-                        let report = Message::new(PROBLEM_REPORT, json!({ "code": code, "comment": e })).pthid(request_id.clone());
-                        let _ = agent.send_on(&self.our_did, report).await;
+                        report(&agent, &self.our_did, &request_id, code, &e, deadline.unix).await;
                         bail!("grant refused: {e}");
                     }
                 },
@@ -419,10 +501,25 @@ impl GrantExchange {
             d.grants.push(grant.clone());
             Ok(())
         })?;
-        let ack = AckBody { status: "granted".into(), grant_id: Some(id.clone()), manifest_label: None, asset_sha256: None, identity_label: None };
-        let mut ack = Message::new(signoff::ACK, serde_json::to_value(ack)?).thid(request_id);
-        ack.attachments = Some(vec![signoff::json_attachment(signoff::ATTACH_DELEGATION, signoff::MEDIA_TYPE_VC, grant.credential.clone())]);
-        agent.send_on(&self.our_did, ack).await?;
+        let mut credential = grant.credential.clone();
+        if !ours {
+            match self.accepted(&grant, &request_id, &mut inbox, deadline).await {
+                Ok(Some(countersigned)) => credential = countersigned,
+                Ok(None) => return Ok(()),
+                Err((code, e)) => {
+                    // Whoever ended it, both hear of it
+                    grants.fail(&id);
+                    report(&agent, &self.our_did, &request_id, code, &e, deadline.unix).await;
+                    self.end_accepting(code, &e, deadline.unix).await;
+                    bail!("the agent did not accept the delegation: {e}");
+                }
+            }
+        }
+        let ack = granted(&id, &request_id, credential, deadline.unix)?;
+        if let Err(e) = agent.send_on(&self.our_did, ack.clone()).await {
+            tracing::info!(grant = id, "the ack waits until the wallet reconnects: {e:#}");
+            grants.change(&id, |g| g.pending_ack = Some(ack))?;
+        }
         self.status("granted", None, Some(id.clone()));
 
         // The connection stays open for notices and for the wallet's revoke.
@@ -430,12 +527,169 @@ impl GrantExchange {
         Ok(())
     }
 
+    /// Flow 3: waits until the remote agent accepted `grant`, and makes it
+    /// active. Returns the countersigned delegation; `None` if the person
+    /// ended the grant meanwhile.
+    async fn accepted(
+        &self,
+        grant: &Grant,
+        request_id: &str,
+        inbox: &mut mpsc::UnboundedReceiver<Inbound>,
+        deadline: Deadline,
+    ) -> std::result::Result<Option<Value>, Refused> {
+        let accept = self.accept(grant, deadline);
+        tokio::pin!(accept);
+        loop {
+            let inbound = tokio::select! {
+                accepted = &mut accept => return accepted.map(Some),
+                inbound = inbox.recv() => inbound.ok_or((problem::DELEGATION_INVALID, "the person's connection closed".to_string()))?,
+            };
+            let msg = &inbound.message;
+            match msg.type_.as_str() {
+                signoff::REVOKE if revoked_by_principal(&self.state, &grant.id, &self.our_did, &inbound).await => {
+                    self.end_accepting(problem::DELEGATION_REVOKED, "the person revoked the delegation", deadline.unix).await;
+                    self.status("failed", Some("the person revoked the delegation".into()), None);
+                    return Ok(None);
+                }
+                signoff::DECLINE if signoff::thread_of(msg) == request_id => {
+                    return Err((problem::DELEGATION_REVOKED, "the person took the delegation back".into()));
+                }
+                PROBLEM_REPORT if msg.pthid.as_deref() == Some(request_id) => {
+                    let (code, comment) = signoff::problem_of(msg);
+                    return Err((problem::DELEGATION_INVALID, format!("the person's wallet reported a problem: {code}: {comment}")));
+                }
+                other => tracing::debug!("ignored {other} while waiting for the agent"),
+            }
+        }
+    }
+
+    /// Asks the remote agent to accept `grant`, on an invitation of its own.
+    async fn accept(&self, grant: &Grant, deadline: Deadline) -> std::result::Result<Value, Refused> {
+        let failed = |e: anyhow::Error| (problem::DELEGATION_INVALID, format!("{e:#}"));
+        let agent = &self.state.agent;
+        let events = agent.subscribe();
+        let goal = "Accept a delegation to sign images for someone";
+        let invitation = crate::invitation_for(&self.state, &accept_session_key(self.request), didcomm_agent::agent::GOAL_DELEGATE, goal).await.map_err(failed)?;
+        let our_did = invitation.our_did.clone();
+        let invitation_id = invitation.invitation_id.clone();
+        if let Some((_, s)) = self.state.grant_requests.lock().unwrap().get_mut(&self.request) {
+            s.agent_invitation = Some(invitation);
+        }
+        self.status("accepting", Some("the person approved; the agent has to accept with its own wallet".into()), Some(grant.id.clone()));
+
+        let timeout = || (problem::TIMEOUT, "the agent did not accept in time".to_string());
+        let mut inbox = agent.take_inbox(&our_did).ok_or_else(|| failed(anyhow!("connection gone")))?;
+        if !wait_for_websocket(agent, &our_did, events, deadline.at).await.map_err(|_| timeout())? {
+            return Err(failed(anyhow!("the agent's invitation was replaced")));
+        }
+        let challenge = new_challenge();
+        let scope = &self.delegation.scope;
+        let body = RequestBody {
+            mode: signoff::MODE_ACCEPT.into(),
+            purpose: format!("Sign images in {} for {} ({}) until {}", scope.production, grant.principal, scope.uses.join(", "), grant.valid_until),
+            requester_did: agent.web_did().did.clone(),
+            challenge: challenge.clone(),
+            asset: None,
+            assertions: vec![],
+            role: vec![],
+            x509: self.x509().map_err(failed)?,
+            consent: None,
+            delegation: Some(DelegationRequest { principal: Some(grant.principal.clone()), ..self.delegation.clone() }),
+        };
+        let request = Message::new(signoff::REQUEST, serde_json::to_value(&body).map_err(|e| failed(e.into()))?)
+            .pthid(invitation_id)
+            .expires_time(deadline.unix)
+            .attach(signoff::json_attachment(signoff::ATTACH_DELEGATION, signoff::MEDIA_TYPE_VC, grant.credential.clone()))
+            .attach(signoff::chain_attachment(signoff::ATTACH_PRINCIPAL_X5C, &grant.principal_x5c));
+        let request_id = agent.send_request(&our_did, request).await.map_err(failed)?;
+        *self.accepting.lock().unwrap() = Some((our_did.clone(), request_id.clone()));
+
+        loop {
+            let inbound = recv_until(&mut inbox, deadline.at).await.map_err(|_| timeout())?;
+            let inbound = inbound.ok_or_else(|| failed(anyhow!("the agent's connection closed")))?;
+            let msg = &inbound.message;
+            match msg.type_.as_str() {
+                signoff::DECLINE if signoff::thread_of(msg) == request_id => {
+                    // It ended its own thread
+                    self.accepting.lock().unwrap().take();
+                    let reason = msg.body.get("reason").and_then(Value::as_str).map(|r| format!(": {r}")).unwrap_or_default();
+                    return Err((problem::DELEGATION_INVALID, format!("the agent declined{reason}")));
+                }
+                PROBLEM_REPORT if msg.pthid.as_deref() == Some(&request_id) => {
+                    self.accepting.lock().unwrap().take();
+                    let (code, comment) = signoff::problem_of(msg);
+                    return Err((problem::DELEGATION_INVALID, format!("the agent's wallet reported a problem: {code}: {comment}")));
+                }
+                signoff::ACCEPTANCE if signoff::thread_of(msg) == request_id => {
+                    let credential = self.check_acceptance(&inbound, grant, &challenge, deadline.unix)?;
+                    self.state.grants.activate(&grant.id, credential.clone()).map_err(|e| (problem::DELEGATION_REVOKED, format!("{e:#}")))?;
+                    let ack = granted(&grant.id, &request_id, credential.clone(), deadline.unix).map_err(failed)?;
+                    // If it is lost the agent sends its acceptance again, and gets it then
+                    if let Err(e) = agent.send_on(&our_did, ack).await {
+                        tracing::warn!(grant = grant.id, "the agent's ack was not delivered: {e:#}");
+                    }
+                    return Ok(credential);
+                }
+                other => tracing::debug!("ignored {other} while waiting for an acceptance"),
+            }
+        }
+    }
+
+    /// Ends the remote agent's exchange, or its invitation if it never came.
+    async fn end_accepting(&self, code: &str, comment: &str, expires: u64) {
+        let accepting = self.accepting.lock().unwrap().take();
+        match accepting {
+            Some((our_did, request_id)) => report(&self.state.agent, &our_did, &request_id, code, comment, expires).await,
+            None => self.state.agent.remove_session(&accept_session_key(self.request)).await,
+        }
+    }
+
+    /// Checks an `acceptance`: by the agent the person named, with the
+    /// delegation unchanged but for its proof. Checks the person's
+    /// certificate again too, right before the grant becomes active.
+    fn check_acceptance(&self, inbound: &Inbound, grant: &Grant, challenge: &str, expires: u64) -> std::result::Result<Value, Refused> {
+        let invalid = |e: &str| (problem::DELEGATION_INVALID, e.to_string());
+        let msg = &inbound.message;
+        let body: AcceptanceBody = signoff::body(msg).map_err(|e| invalid(&format!("{e:#}")))?;
+        signoff::check_deadline(msg, expires)
+            .and_then(|()| signoff::expect_attachments(msg, &[signoff::ATTACH_DELEGATION, signoff::ATTACH_X5C, proof::ATTACHMENT_ID]))
+            .map_err(|e| (problem::PAYLOAD_MISMATCH, e.to_string()))?;
+        verify_signer(&self.state, inbound, &body.challenge, challenge, &body.signer_key)?;
+        if body.signer_key != grant.agent() {
+            return Err((problem::KEY_BINDING, format!("the delegation is to {}, not {}", grant.agent(), body.signer_key)));
+        }
+        if body.grant_id != grant.id {
+            return Err(invalid("the acceptance is for another grant"));
+        }
+        let vc = signoff::json_data(msg, signoff::ATTACH_DELEGATION).ok_or_else(|| invalid("no delegation credential"))?;
+        let proofs = |v: &Value| v["proof"].as_array().cloned().unwrap_or_default();
+        let (before, after) = (proofs(&grant.credential), proofs(&vc));
+        if unsecured(&vc).ok() != unsecured(&grant.credential).ok() || after.len() != before.len() + 1 || !after.starts_with(&before) {
+            return Err(invalid("the agent may only add its own proof to the delegation"));
+        }
+        let results = verify_proofs(&vc).map_err(|e| invalid(&e.to_string()))?;
+        let signers: Vec<&str> = results.iter().map(|p| did_of_vm(&p.verification_method)).collect();
+        if signers != [grant.principal_key.as_str(), grant.agent()] || !results.iter().all(|p| p.valid) {
+            return Err(invalid("the delegation needs valid proofs by the principal, then the agent"));
+        }
+        check_principal(&self.state, grant)?;
+        Ok(vc)
+    }
+
+    fn x509(&self) -> Result<X509Params> {
+        let root = signer::x509::pem_chain_to_der(self.state.engine.cawg_root())?.into_iter().next().context("CAWG root")?;
+        Ok(X509Params { accepted_roots: vec![signoff::b64url(&Sha256::digest(&root))], alg: vec![signoff::ALG_ED25519.into()] })
+    }
+
     /// Checks a `grant`: key binding, and that the credential is exactly
     /// the delegation asked for, issued and signed by the principal. Adds
     /// the agent's proof.
-    fn check_grant(&self, inbound: &Inbound, request_id: &str, challenge: &str) -> std::result::Result<Grant, (&'static str, String)> {
+    fn check_grant(&self, inbound: &Inbound, request_id: &str, challenge: &str, expires: u64) -> std::result::Result<Grant, (&'static str, String)> {
         let invalid = |e: &str| (problem::DELEGATION_INVALID, e.to_string());
         let body: GrantBody = signoff::body(&inbound.message).map_err(|e| invalid(&format!("{e:#}")))?;
+        signoff::check_deadline(&inbound.message, expires)
+            .and_then(|()| signoff::expect_attachments(&inbound.message, &[signoff::ATTACH_X5C, signoff::ATTACH_DELEGATION, proof::ATTACHMENT_ID]))
+            .map_err(|e| (problem::PAYLOAD_MISMATCH, e.to_string()))?;
         let (chain, leaf) = verify_signer(&self.state, inbound, &body.challenge, challenge, &body.signer_key)?;
         let mut vc = signoff::json_data(&inbound.message, signoff::ATTACH_DELEGATION).ok_or_else(|| invalid("no delegation credential"))?;
         let id = vc["id"].as_str().unwrap_or_default().to_string();
@@ -455,15 +709,17 @@ impl GrantExchange {
         if proofs.len() != 1 || !proofs[0].valid || did_of_vm(&proofs[0].verification_method) != body.signer_key {
             return Err(invalid("the credential needs exactly one valid proof, by the principal"));
         }
-        // Our own agent countersigns now. A remote agent (flow 3) adds its
-        // proof in its first `delegated` exchange.
+        // Our own agent countersigns now. A remote agent (flow 3) is asked
+        // to: until then the grant is pending.
+        let mut status = "pending";
         if let Some(agent) = self.state.grants.agent.as_ref().filter(|a| a.did_key == self.delegation.agent) {
             verify_bound_chain(&self.state, &agent.chain, &agent.did_key)?;
-            add_proof(&mut vc, &agent.key, &now()).map_err(|e| invalid(&e.to_string()))?;
+            signoff::add_credential_proof(&mut vc, &agent.key).map_err(|e| invalid(&e.to_string()))?;
+            status = "active";
         }
         Ok(Grant {
             id,
-            status: "active".into(),
+            status: status.into(),
             credential: vc,
             principal,
             principal_name: leaf.common_name,
@@ -479,6 +735,8 @@ impl GrantExchange {
             revoke_reason: None,
             our_did: Some(self.our_did.clone()),
             pending_notices: vec![],
+            pending_ack: None,
+            pending_revoke: false,
         })
     }
 
@@ -489,42 +747,82 @@ impl GrantExchange {
             if grant_id.is_some() {
                 s.grant_id = grant_id;
             }
+            if status != "accepting" {
+                s.agent_invitation = None;
+            }
         }
         self.state.agent.notify(&session_key(self.request), status, detail);
+    }
+}
+
+fn new_challenge() -> String {
+    let mut challenge = [0u8; 32];
+    rand_core::OsRng.fill_bytes(&mut challenge);
+    signoff::b64url(&challenge)
+}
+
+/// The `ack` with the delegation as both signed it.
+fn granted(grant_id: &str, request_id: &str, credential: Value, expires: u64) -> Result<Message> {
+    let ack = AckBody { status: "granted".into(), grant_id: Some(grant_id.into()), ..Default::default() };
+    Ok(Message::new(signoff::ACK, serde_json::to_value(ack)?)
+        .thid(request_id)
+        .expires_time(expires)
+        .attach(signoff::json_attachment(signoff::ATTACH_DELEGATION, signoff::MEDIA_TYPE_VC, credential)))
+}
+
+/// Tells the wallet on `our_did` why the exchange `request_id` ends.
+async fn report(agent: &Agent, our_did: &str, request_id: &str, code: &str, comment: &str, expires: u64) {
+    let report = Message::new(PROBLEM_REPORT, json!({ "code": code, "comment": comment })).pthid(request_id).expires_time(expires.max(unix_now() + 60));
+    if let Err(e) = agent.send_on(our_did, report).await {
+        tracing::debug!("problem report not delivered: {e:#}");
     }
 }
 
 /// After a grant: handles the principal's `revoke` on the same connection.
 async fn listen(state: AppState, grant_id: String, our_did: String, mut inbox: mpsc::UnboundedReceiver<Inbound>) {
     while let Some(inbound) = inbox.recv().await {
-        let msg = &inbound.message;
-        if msg.type_ != signoff::REVOKE {
-            continue;
-        }
-        let result = (|| -> std::result::Result<RevokeBody, (&'static str, String)> {
-            let body: RevokeBody = signoff::body(msg).map_err(|e| (problem::DELEGATION_INVALID, format!("{e:#}")))?;
-            let grant = state.grants.get(&body.grant_id).filter(|g| g.id == grant_id).ok_or((problem::DELEGATION_INVALID, "unknown grant".to_string()))?;
-            let signer = inbound.signed_by.as_deref().map(did_of_vm);
-            if signer != Some(grant.principal_key.as_str()) {
-                return Err((problem::KEY_BINDING, "revoke must carry a proof by the principal's key".into()));
-            }
-            Ok(body)
-        })();
-        let reply = match result {
-            Ok(body) => {
-                match state.grants.revoke(&body.grant_id, "principal", body.reason.clone()) {
-                    Ok(_) => tracing::info!(grant = body.grant_id, "revoked by the principal"),
-                    Err(e) => tracing::warn!("revoke failed: {e:#}"),
-                }
-                let ack = AckBody { status: "revoked".into(), grant_id: Some(body.grant_id), manifest_label: None, asset_sha256: None, identity_label: None };
-                Message::new(signoff::ACK, serde_json::to_value(ack).unwrap_or_default()).thid(msg.id.clone())
-            }
-            Err((code, e)) => Message::new(PROBLEM_REPORT, json!({ "code": code, "comment": e })).pthid(msg.id.clone()),
-        };
-        if let Err(e) = state.agent.send_on(&our_did, reply).await {
-            tracing::debug!("revoke reply not delivered: {e:#}");
+        if inbound.message.type_ == signoff::REVOKE {
+            revoked_by_principal(&state, &grant_id, &our_did, &inbound).await;
         }
     }
+}
+
+/// Handles the principal's `revoke` of `grant_id`, and answers it. Returns
+/// whether the grant is revoked.
+async fn revoked_by_principal(state: &AppState, grant_id: &str, our_did: &str, inbound: &Inbound) -> bool {
+    let msg = &inbound.message;
+    let result = (|| -> std::result::Result<(), Refused> {
+        let body: RevokeBody = signoff::body(msg).map_err(|e| (problem::DELEGATION_INVALID, format!("{e:#}")))?;
+        signoff::check_lifetime(msg, DAY)
+            .and_then(|()| signoff::expect_attachments(msg, &[proof::ATTACHMENT_ID]))
+            .map_err(|e| (problem::KEY_BINDING, e.to_string()))?;
+        if body.request_id.is_some() {
+            return Err((problem::PAYLOAD_MISMATCH, "`request_id` is only for the requester's revoke".into()));
+        }
+        let grant = state.grants.get(&body.grant_id).filter(|g| g.id == grant_id).ok_or((problem::DELEGATION_INVALID, "unknown grant".to_string()))?;
+        if inbound.signed_by.as_deref().map(did_of_vm) != Some(grant.principal_key.as_str()) {
+            return Err((problem::KEY_BINDING, "revoke must carry a proof by the principal's key".into()));
+        }
+        // The list is made from the grants whenever it is asked for: from here on the bit is set
+        state.grants.revoke(grant_id, "principal", body.reason).map_err(|e| {
+            tracing::error!(grant = grant_id, "revoke failed: {e:#}");
+            (problem::REVOCATION_FAILED, "the revocation could not be stored".to_string())
+        })?;
+        Ok(())
+    })();
+    let expires = msg.expires_time.unwrap_or_default();
+    match &result {
+        Ok(()) => {
+            tracing::info!(grant = grant_id, "revoked by the principal");
+            let ack = AckBody { status: "revoked".into(), grant_id: Some(grant_id.into()), ..Default::default() };
+            let ack = Message::new(signoff::ACK, serde_json::to_value(ack).unwrap_or_default()).thid(msg.id.clone()).expires_time(expires);
+            if let Err(e) = state.agent.send_on(our_did, ack).await {
+                tracing::debug!("revoke reply not delivered: {e:#}");
+            }
+        }
+        Err((code, e)) => report(&state.agent, our_did, &msg.id, code, e, expires).await,
+    }
+    result.is_ok()
 }
 
 // ------------------------------------------------------------------ 2b: signing under a grant
@@ -557,7 +855,13 @@ pub fn authorize(state: &AppState, req: &SignUnderGrant) -> std::result::Result<
     if t < grant.valid_from || t > grant.valid_until {
         return Err((problem::DELEGATION_INVALID, format!("the grant is valid {} to {}", grant.valid_from, grant.valid_until)));
     }
-    if grant.status == "revoked" || grants.is_revoked(grant.status_index) {
+    if grant.status == "pending" {
+        return Err((problem::DELEGATION_INVALID, "the agent has not accepted the grant yet".into()));
+    }
+    if grant.credential["credentialStatus"] != grants.status_entry(grant.status_index).credential_status() {
+        return Err((problem::DELEGATION_INVALID, "the grant doesn't name who signs its status list: ask the person for a new one".into()));
+    }
+    if grant.status != "active" {
         return Err((problem::DELEGATION_REVOKED, format!("the grant was revoked{}", grant.revoked_at.as_deref().map(|t| format!(" at {t}")).unwrap_or_default())));
     }
     let requested = Scope { domain: grant.scope.domain.clone(), production: req.production.trim().to_string(), uses: req.uses.clone() };
@@ -568,11 +872,11 @@ pub fn authorize(state: &AppState, req: &SignUnderGrant) -> std::result::Result<
             format!("the grant covers {} for {}, not {} for {}", grant.scope.production, grant.scope.uses.join(", "), requested.production, requested.uses.join(", ")),
         ));
     }
-    // Recheck the stored principal before every delegated use.
-    use base64::{engine::general_purpose::STANDARD, Engine as _};
-    let chain = grant.principal_x5c.iter().map(|der| STANDARD.decode(der))
-        .collect::<Result<Vec<_>, _>>().map_err(|e| (problem::UNTRUSTED_CERT, e.to_string()))?;
-    verify_bound_chain(state, &chain, &grant.principal_key)?;
+    // Before every use: both certificates still stand
+    check_principal(state, &grant)?;
+    if let Some(agent) = grants.agent.as_ref().filter(|a| a.did_key == grant.agent()) {
+        verify_bound_chain(state, &agent.chain, &agent.did_key)?;
+    }
     let status_check = json!({
         "statusListCredential": grants.list_url(),
         "statusListIndex": grant.status_index.to_string(),
@@ -581,6 +885,15 @@ pub fn authorize(state: &AppState, req: &SignUnderGrant) -> std::result::Result<
         "checked_by": origin_did,
     });
     Ok((grant, status_check))
+}
+
+/// Checks the principal's certificate, as it came with the grant.
+fn check_principal(state: &AppState, grant: &Grant) -> std::result::Result<(), Refused> {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    let chain: Vec<Vec<u8>> =
+        grant.principal_x5c.iter().map(|der| STANDARD.decode(der)).collect::<Result<_, _>>().map_err(|e| (problem::UNTRUSTED_CERT, e.to_string()))?;
+    verify_bound_chain(state, &chain, &grant.principal_key)?;
+    Ok(())
 }
 
 /// The `cawg.delegation` assertion.
@@ -631,11 +944,12 @@ async fn deliver(agent: &Agent, our_did: Option<&str>, notice: &NoticeBody) -> b
     if !agent.connection_by_did(our_did).is_some_and(|c| c.websocket) {
         return false;
     }
-    let msg = Message::new(signoff::NOTICE, serde_json::to_value(notice).unwrap_or_default());
+    let msg = Message::new(signoff::NOTICE, serde_json::to_value(notice).unwrap_or_default()).expires_time(unix_now() + DAY);
     agent.send_on(our_did, msg).await.is_ok()
 }
 
-/// Delivers queued notices when a principal's wallet reconnects.
+/// Delivers what waits for a principal's wallet when it reconnects: the
+/// `ack`, notices, and that the grant was revoked.
 pub fn spawn_notice_flusher(state: AppState) {
     let mut events = state.agent.subscribe();
     tokio::spawn(async move {
@@ -644,6 +958,18 @@ pub fn spawn_notice_flusher(state: AppState) {
                 Ok(e) if e.session.starts_with("grant:") => {}
                 Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(broadcast::error::RecvError::Closed) => break,
+            }
+            for grant in state.grants.snapshot().grants {
+                let Some(our_did) = grant.our_did.as_deref().filter(|d| state.agent.connection_by_did(d).is_some_and(|c| c.websocket)) else { continue };
+                if let Some(ack) = &grant.pending_ack {
+                    let expired = ack.expires_time.is_none_or(|t| t <= unix_now());
+                    if expired || state.agent.send_on(our_did, ack.clone()).await.is_ok() {
+                        let _ = state.grants.change(&grant.id, |g| g.pending_ack = None);
+                    }
+                }
+                if grant.pending_revoke {
+                    notify_revoked(&state, &grant).await;
+                }
             }
             let pending: Vec<(String, String, Vec<NoticeBody>)> = state
                 .grants
@@ -679,16 +1005,21 @@ pub fn spawn_notice_flusher(state: AppState) {
     });
 }
 
-/// Tells the principal did-com-o-tron revoked their grant (best effort).
-pub async fn notify_revoked(agent: &Agent, grant: &Grant, reason: Option<String>) {
-    if let Some(our_did) = &grant.our_did {
-        let body = RevokeBody { grant_id: grant.id.clone(), reason };
-        let msg = Message::new(signoff::REVOKE, serde_json::to_value(body).unwrap_or_default());
-        let _ = agent.send_on(our_did, msg).await;
+/// Tells the principal that did-com-o-tron revoked their grant, signed with
+/// its did:web key: now, or when their wallet next connects.
+pub async fn notify_revoked(state: &AppState, grant: &Grant) {
+    let body = RevokeBody { grant_id: grant.id.clone(), reason: grant.revoke_reason.clone(), request_id: grant.request_id() };
+    let msg = Message::new(signoff::REVOKE, serde_json::to_value(body).unwrap_or_default()).expires_time(unix_now() + DAY);
+    let sent = match &grant.our_did {
+        Some(our_did) => state.agent.send_signed(our_did, msg).await.is_ok(),
+        None => return,
+    };
+    if sent == grant.pending_revoke {
+        let _ = state.grants.change(&grant.id, |g| g.pending_revoke = !sent);
     }
 }
 
 /// Grant requests older than this are dropped from memory.
-pub const GRANT_REQUEST_TTL: Duration = Duration::from_secs(3600);
+pub const GRANT_REQUEST_TTL: Duration = Duration::from_secs(DAY + 3600);
 
 pub type GrantRequests = Arc<Mutex<HashMap<Uuid, (Instant, GrantRequestStatus)>>>;

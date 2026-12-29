@@ -56,7 +56,8 @@ Consent uses consent-a-tron's library (`cawg-consent-test`) from a sibling check
 for them. Under **Delegations**, pick a production (a URI), the allowed uses and up to 31 days, and
 create an invitation. The person's wallet gets a `delegate` request and answers with a signed
 `grant`: a `CawgDelegationCredential` it issues from its `did:key` to did-com-o-tron's agent
-certificate key, with a revocation entry in did-com-o-tron's status list. did-com-o-tron checks the
+certificate key, with a revocation entry in did-com-o-tron's status list, naming the DID that signs
+that list (`did:web:<host>:status`, a key of its own, at `/status/did.json`). did-com-o-tron checks the
 credential is exactly what it asked for, the key binding and the certificate email, adds the
 agent's proof and returns it in `ack`. After that, **Sign under a delegation** signs an upload with
 no one in the loop: did-com-o-tron checks the grant's window, its status bit and that the
@@ -81,14 +82,17 @@ check, which expects the person to have signed, is marked superseded. The page s
 
 **Milestone 8** adds flow 3: a remote agent wallet signs under the person's delegation. Under
 **Delegations**, choose **a remote agent wallet** and give its `did:key` (its CAWG certificate's
-key); the person grants as before, and did-com-o-tron keeps the delegation and its status entry. To
+key); the person grants as before. The page then shows a second invitation, for the agent: its
+wallet gets an `accept` request with the person's delegation and certificate, and countersigns the
+delegation. Only then is the grant active. If the agent declines or doesn't accept within a day, it
+never is, and the person's wallet is told. did-com-o-tron keeps the delegation and its status entry. To
 sign an upload, tick **A remote agent signs for them** under **Request sign-off**, pick the
 delegation and the uses, optionally add consent, and share the invitation with the agent. Its wallet
 gets a `delegated` request with the delegation relayed; it checks the delegation names it, comes
-from the person, is in date and covers the use, countersigns it the first time, cosigns any consent
+from the person, is in date, carries both proofs and covers the use, cosigns any consent
 for the person within the delegation, and signs the identity assertion with its own certificate.
-did-com-o-tron checks the agent is the delegation's subject, the delegation came back unchanged
-apart from the agent's proof, and the grant's window, status and scope again right before signing,
+did-com-o-tron checks the agent is the delegation's subject, the delegation came back
+unchanged, and the grant's window, status and scope again right before signing,
 then verifies the whole chain in the result and sends the person a `notice`. Grants to a remote
 agent can't be used by did-com-o-tron's own agent, and the other way round.
 
@@ -131,7 +135,8 @@ If the request carries consent, the test agent cosigns it. For a delegation, use
 delegation invitation** and the same `--sign`: the test agent grants, then stays connected and
 prints each `notice` (`--listen SECS` to stop after a while, `--revoke-after SECS` to revoke the
 grant from the wallet). For flow 3, add `--as remote-agent` to play the agent wallet with the PKI's
-remote agent certificate (Riley Remote Agent, `agent@example.com`); the page shows the command. Add
+remote agent certificate (Riley Remote Agent, `agent@example.com`), first with the agent's invitation
+to accept the grant, then with each sign-off's; the page shows the command. Add
 `--decline` to decline instead, or `--pki DIR` for another PKI directory. Without `--sign` it
 only connects and pings: over HTTP, or over a WebSocket with `--ws` (`--listen SECS` prints what the
 server pushes).
@@ -140,11 +145,12 @@ server pushes).
 cargo test
 ```
 
-The verifier's case logs, consent-a-tron style: `scripts/run-cases.sh` writes 21 signed assets to
+The verifier's case logs, consent-a-tron style: `scripts/run-cases.sh` writes 23 signed assets to
 `out/cases/<name>/` (flows 1–3, with and without consent, revoked and not, then each with one link
 of the chain broken: consent or use outside the scope, the wrong agent, a forged principal
 certificate, a tampered delegation, a missing agent proof, a window over 31 days, onward delegation,
-a status check outside the window, consent without the delegation or not cosigned by the agent, and
+a status check outside the window, a status list signed by someone else, a delegation that doesn't
+name who signs its list, consent without the delegation or not cosigned by the agent, and
 flow 1 consent for the wrong participant). It runs `verify` on each and checks the expected code
 and exit status, logging to `out/cases/<name>.log`, plus a revoked asset read offline and an
 unsigned image.
@@ -154,7 +160,8 @@ unsigned image.
 ```
 
 To verify one asset (exit 0 valid, 1 invalid, 2 error). It reads the delegation's status list from
-`status-list.json` beside the asset, or `--status FILE`; `--offline` skips it; `--agreement FILE`
+`status-list.json` beside the asset, or `--status FILE`, and the DID document of who signs it from
+`status-did.json` or `--status-did FILE`; `--offline` skips both; `--agreement FILE`
 checks a revealed private agreement:
 
 ```bash
@@ -188,15 +195,23 @@ broken chain (consent beyond the scope, an identity not signed by the agent, a p
 certificate for another key, consent without the delegation as evidence or not cosigned by the
 agent) and check that the verifier names exactly the broken link. The flow 3 tests have the
 participant grant to the remote agent, which then signs two images (Trusted, identity by the agent's
-certificate, the chain valid, a notice to the participant, the delegation countersigned after the
-first use) and gives consent within the grant; and they refuse another production or use, consent
+certificate, the chain valid, a notice to the participant, the delegation unchanged) and gives consent within the grant; and they refuse another production or use, consent
 beyond the grant, a grant used by the wrong agent or flow, another wallet answering for the agent,
-and a revoked grant.
+and a revoked grant. A grant stays unusable while the agent hasn't accepted it, and for good if the
+agent declines, another wallet answers, or it is revoked first. Others check that a repeated message
+gets the same answer and no second effect, that an expired one is refused, and the
+[protocol's vectors](docs/protocols/revision-3-vectors/README.md) for message proofs.
+
+Wallets only accept a status list at an `https` URL, so the entry in a delegation is
+`https://<host>/status/delegations-1` even when the server runs on `http://localhost:8080`: to test a
+grant with a real wallet on one machine, map that host to `http` in the wallet's test setup.
 
 Interop with another DIDComm v2 stack: `interop/credo` runs a Credo-ts wallet with a CAWG Sign-off
 module through every flow against a running server (`npm run signoff` for the direct flow, with
 `-- --with-consent` or `-- --decline`; `npm run delegation -- flow2` and `-- flow3`); see
-[interop/credo/README.md](interop/credo/README.md).
+[interop/credo/README.md](interop/credo/README.md). It speaks the protocol's earlier draft and no
+longer works with this server, which speaks revision 3 only; the maintained Credo module is in the
+`credo-cawg` repository.
 
 ## Configuration
 
@@ -227,7 +242,8 @@ mv cawg-root.crl.new cawg-root.crl
 The PKI is **test-only**. Its keys are git-ignored, and signed output is only trusted by validators
 configured with the test roots. `service-ed25519.key` and `service-x25519.key` are the `did:web`
 keys; without them the server makes throwaway keys at startup, so the DID document changes on
-every restart. `make-pki.sh` writes `pki/c2patool.toml`, which trusts both the
+every restart. `service-status.key` signs the status list; without it a new key is made at startup,
+which is fine for one instance, since lists are signed when they are fetched. `make-pki.sh` writes `pki/c2patool.toml`, which trusts both the
 C2PA root (claim signer) and the CAWG root (identity signers):
 
 ```bash
@@ -244,7 +260,8 @@ server/crates/didcomm_agent  sign-off sessions on the owt-agent framework (envel
                        connections, trust ping), CAWG Sign-off messages and proofs, the wallet side;
                        test-agent binary
 server/crates/api      axum server: /api/sessions…, /signoff (flow 1 requester, consent), /api/grants…
-                       and /sign-under-grant (flow 2), /api/verify, /status/{list}, /didcomm (+ /ws),
+                       and /sign-under-grant (flow 2), /api/verify, /status/{list}, /status/did.json,
+                       /didcomm (+ /ws),
                        /.well-known/did.json, serves web/dist; verify.rs (one report: C2PA,
                        identity, consent, delegation), casekit.rs (the verifier's cases);
                        verify and make-cases binaries

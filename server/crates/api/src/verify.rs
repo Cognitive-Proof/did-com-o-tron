@@ -11,11 +11,8 @@
 use std::path::Path;
 
 use anyhow::Result;
-use cawg_consent_test::{
-    status_bit,
-    verify::{verify_asset, Inputs},
-    verify_proofs,
-};
+use cawg_consent_test::verify::{verify_asset, Inputs};
+use didcomm_agent::status::is_set;
 use serde::Serialize;
 use serde_json::Value;
 use signer::{Engine, IdentitySummary};
@@ -53,14 +50,15 @@ pub struct ConsentReport {
     pub valid: bool,
 }
 
-type Lookup<'l> = Box<dyn Fn(&str, usize) -> Option<bool> + 'l>;
+type Lookup<'l> = Box<dyn Fn(&Value) -> Option<bool> + 'l>;
 
 /// How to look up a delegation's status.
 pub enum Status<'a> {
     /// Not checked (offline reader).
     Unchecked,
-    /// A Bitstring Status List credential the reader fetched or was given.
-    List(&'a Value),
+    /// A Bitstring Status List credential the reader fetched or was given,
+    /// and the DID document of who signs it.
+    List { list: &'a Value, authority: &'a Value },
     /// A lookup (did-com-o-tron's own lists).
     Live(delegated::StatusLookup<'a>),
 }
@@ -71,11 +69,8 @@ pub fn verify(engine: &Engine, consent_root: &Path, format: &str, asset: &[u8], 
     let inspection = engine.inspect(format, asset)?;
     let (lookup, status_source): (Option<Lookup>, &str) = match &status {
         Status::Unchecked => (None, "unchecked"),
-        Status::List(list) => match list_lookup(list) {
-            Some(f) => (Some(f), "file"),
-            None => (None, "unchecked"),
-        },
-        Status::Live(f) => (Some(Box::new(move |u: &str, i: usize| f(u, i))), "live"),
+        Status::List { list, authority } => (Some(Box::new(move |entry: &Value| is_set(entry, list, authority).ok())), "file"),
+        Status::Live(f) => (Some(Box::new(move |entry: &Value| f(entry))), "live"),
     };
     let delegation = delegated::verify(&inspection, engine.cawg_root(), lookup.as_deref());
 
@@ -126,18 +121,6 @@ pub fn verify(engine: &Engine, consent_root: &Path, format: &str, asset: &[u8], 
         valid,
         manifest_store: inspection.manifest_store,
     })
-}
-
-/// A lookup over a status list credential, if its issuer's proof verifies.
-fn list_lookup(list: &Value) -> Option<Lookup<'static>> {
-    let proofs = verify_proofs(list).ok()?;
-    let issuer = list["issuer"].as_str()?;
-    if !(proofs.len() == 1 && proofs[0].valid && cawg_consent_test::did_of_vm(&proofs[0].verification_method) == issuer) {
-        return None;
-    }
-    let id = list["id"].as_str()?.to_string();
-    let encoded = list["credentialSubject"]["encodedList"].as_str()?.to_string();
-    Some(Box::new(move |url: &str, index: usize| (url == id).then(|| status_bit(&encoded, index).ok()).flatten()))
 }
 
 /// The report as text, one check per line (like consent-a-tron's `verify`).
@@ -195,7 +178,7 @@ mod tests {
         let mut wrong = Vec::new();
         for (name, case, code, valid) in catalogue() {
             let built = kit.build(&case).unwrap();
-            let report = verify(&kit.engine, &root, "image/jpeg", &built.signed, Status::List(&built.status_list), None).unwrap();
+            let report = verify(&kit.engine, &root, "image/jpeg", &built.signed, Status::List { list: &built.status_list, authority: &built.status_did }, None).unwrap();
             let text = render(&report);
             if !text.contains(code) || report.valid != valid {
                 wrong.push(format!("{name}: wanted {code} and valid={valid}\n{text}"));

@@ -1,6 +1,6 @@
 //! Writes the verifier's test cases: one directory per case under the
 //! output directory (default `out/cases`), each with `signed.jpg`,
-//! `status-list.json`, the credentials, and `expect` (the code the verifier
+//! `status-list.json` and `status-did.json` (who signs it), the credentials, and `expect` (the code the verifier
 //! must report and `valid`/`invalid`). `scripts/run-cases.sh` checks them.
 //!
 //! ```text
@@ -29,6 +29,7 @@ fn main() -> Result<()> {
         let built = kit.build(&case)?;
         std::fs::write(dir.join("signed.jpg"), &built.signed)?;
         std::fs::write(dir.join("status-list.json"), serde_json::to_string_pretty(&built.status_list)?)?;
+        std::fs::write(dir.join("status-did.json"), serde_json::to_string_pretty(&built.status_did)?)?;
         if let Some(d) = &built.delegation {
             std::fs::write(dir.join("delegation.json"), serde_json::to_string_pretty(d)?)?;
         }

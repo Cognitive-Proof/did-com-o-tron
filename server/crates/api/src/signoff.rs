@@ -2,10 +2,10 @@
 //! modes, requester side.
 //!
 //! In `delegated` mode (flow 3) the wallet is a remote agent holding a
-//! person's delegation. The request names the delegation (principal, the
-//! use needed) and relays the stored credential; the agent's `consent`
-//! returns it countersigned (if it wasn't yet) and, with consent, cosigns
-//! the consent credential, which carries the delegation as evidence. The
+//! person's delegation, which it accepted before ([`crate::grants`]). The
+//! request names the delegation (principal, the use needed) and relays the
+//! stored credential; the agent's `consent` returns it unchanged and, with
+//! consent, cosigns the consent credential, which carries the delegation as evidence. The
 //! grant's window, status and scope are checked again before signing, and
 //! the result is checked for the chain human → agent → consent.
 //!
@@ -25,17 +25,17 @@
 //! Progress goes to the session (`signoff`) and to SSE listeners.
 
 use std::{
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     time::{Duration, Instant},
 };
 
 use anyhow::{anyhow, bail, Context as _, Result};
 use didcomm_agent::{
     agent::{now, PROBLEM_REPORT},
-    keys,
+    keys, proof,
     signoff::{
         self, problem, AckBody, AssertionSummary, AssetInfo, ConsentBody, DelegationRequest, RequestBody, Scope, SignRequestBody, SignatureBody,
-        StatusEntry, X509Params,
+        X509Params,
     },
     Agent, AgentEvent, Inbound, Message,
 };
@@ -55,7 +55,7 @@ use crate::{
 };
 
 /// How long a wallet has to connect after the invitation is created.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 /// How long the person has to approve the request.
 const REQUEST_TTL: Duration = Duration::from_secs(10 * 60);
 /// How long the wallet has to answer a `sign-request`.
@@ -71,8 +71,6 @@ struct Consented {
     signer: SignerView,
     /// The consent credential with both proofs, when consent was requested.
     cosigned: Option<serde_json::Value>,
-    /// `delegated`: the delegation as returned by the agent (countersigned).
-    delegation: Option<serde_json::Value>,
 }
 
 /// Options for a sign-off request (`POST /api/sessions/{id}/signoff`).
@@ -145,7 +143,7 @@ pub(crate) fn spawn(state: AppState, session: Uuid, our_did: String, options: Si
     let events = state.agent.subscribe();
     set_status(&state, session, "waiting", Some("waiting for the wallet to connect".into()), None);
     tokio::spawn(async move {
-        let exchange = Exchange { state: state.clone(), session, our_did, options, issued };
+        let exchange = Exchange { state: state.clone(), session, our_did, options, issued, expires: OnceLock::new() };
         if let Err(e) = exchange.run(events).await {
             tracing::warn!(%session, "sign-off failed: {e:#}");
             set_status(&state, session, "failed", Some(format!("{e:#}")), None);
@@ -160,6 +158,9 @@ struct Exchange {
     options: SignoffOptions,
     /// The consent credential with did-com-o-tron's issuer proof, if any.
     issued: Option<Issued>,
+    /// The request's `expires_time`, once it is sent: nothing on its thread
+    /// may outlast it.
+    expires: OnceLock<u64>,
 }
 
 impl Exchange {
@@ -178,7 +179,7 @@ impl Exchange {
             (s.filename.clone(), s.format, s.original.clone(), s.active_manifest.clone())
         };
         let data = original.clone();
-        let thumbnail = tokio::task::spawn_blocking(move || thumbnail(&data)).await?;
+        let thumbnail = tokio::task::spawn_blocking(move || thumbnail(&data)).await?.context("the image can't be shown: no thumbnail could be made of it")?;
         let under_grant = self.options.under_grant();
         let grant = match &under_grant {
             None => None,
@@ -214,9 +215,8 @@ impl Exchange {
             asset: Some(AssetInfo {
                 format: format.into(),
                 sha256: signoff::b64url(&Sha256::digest(original.as_slice())),
-                thumbnail: thumbnail.as_ref().map(|_| format!("#{}", signoff::ATTACH_THUMB)),
+                thumbnail: format!("#{}", signoff::ATTACH_THUMB),
                 active_manifest,
-                title: Some(filename.clone()),
             }),
             assertions: announced.clone(),
             role: roles.clone(),
@@ -228,17 +228,16 @@ impl Exchange {
                 scope: Scope { domain: g.scope.domain.clone(), production: req.production.trim().to_string(), uses: req.uses.clone() },
                 valid_from: g.valid_from.clone(),
                 valid_until: g.valid_until.clone(),
-                status: StatusEntry { list: self.state.grants.list_url().to_string(), index: g.status_index.to_string() },
+                status: self.state.grants.status_entry(g.status_index),
             }),
         };
         let connection = agent.connection_by_did(&self.our_did).context("connection gone")?;
+        let deadline = Instant::now() + REQUEST_TTL;
+        let expires = *self.expires.get_or_init(|| now() + REQUEST_TTL.as_secs());
         let mut request = Message::new(signoff::REQUEST, serde_json::to_value(&body)?)
             .pthid(connection.invitation_id.clone())
-            .expires_time(now() + REQUEST_TTL.as_secs());
-        let mut attachments = Vec::new();
-        if let Some(thumb) = &thumbnail {
-            attachments.push(signoff::base64_attachment(signoff::ATTACH_THUMB, "image/jpeg", thumb));
-        }
+            .expires_time(expires);
+        let mut attachments = vec![signoff::base64_attachment(signoff::ATTACH_THUMB, "image/jpeg", &thumbnail)];
         if let Some(grant) = &grant {
             attachments.push(signoff::json_attachment(signoff::ATTACH_DELEGATION, signoff::MEDIA_TYPE_VC, grant.credential.clone()));
         }
@@ -246,15 +245,12 @@ impl Exchange {
             attachments.push(signoff::json_attachment(signoff::ATTACH_CONSENT, signoff::MEDIA_TYPE_VC, issued.credential.clone()));
             attachments.push(signoff::json_attachment(signoff::ATTACH_AGREEMENT, "application/json", issued.private_agreement.clone()));
         }
-        if !attachments.is_empty() {
-            request.attachments = Some(attachments);
-        }
+        request.attachments = Some(attachments);
         let request_id = agent.send_request(&self.our_did, request).await?;
         self.status("requested", Some("waiting for the person to approve in their wallet".into()), None);
 
         // consent (or decline / problem report)
-        let deadline = Instant::now() + REQUEST_TTL;
-        let Consented { chain, signer, cosigned, delegation } = loop {
+        let Consented { chain, signer, cosigned } = loop {
             let Some(inbound) = recv_until(&mut inbox, deadline).await? else { return Ok(None) };
             let msg = &inbound.message;
             match msg.type_.as_str() {
@@ -279,14 +275,11 @@ impl Exchange {
         };
         self.status("consented", Some("the wallet's certificate checks passed".into()), Some(signer.clone()));
 
-        // Flow 3: keep the agent's countersignature, then check the grant
-        // again (window, status, scope) right before signing.
+        // Flow 3: check the grant again (window, status, scope) right before
+        // signing.
         let mut extra: Vec<(String, serde_json::Value)> = Vec::new();
         let mut signed_grant: Option<Grant> = None;
-        if let (Some(grant), Some(req), Some(countersigned)) = (&grant, &under_grant, delegation) {
-            if countersigned != grant.credential {
-                self.state.grants.countersigned(&grant.id, countersigned)?;
-            }
+        if let Some(req) = &under_grant {
             match grants::authorize(&self.state, req) {
                 Ok((grant, status_check)) => {
                     extra.push((grants::DELEGATION_LABEL.to_string(), grants::delegation_assertion(&grant, status_check, req)));
@@ -305,6 +298,7 @@ impl Exchange {
             handle: tokio::runtime::Handle::current(),
             our_did: self.our_did.clone(),
             thid: request_id.clone(),
+            expires,
             chain,
             inbox: Mutex::new(inbox),
             on_sent: {
@@ -354,8 +348,7 @@ impl Exchange {
             None => None,
             Some(_) => {
                 let grants = self.state.grants.clone();
-                let list_url = grants.list_url().to_string();
-                let lookup = move |url: &str, index: usize| (url == list_url).then(|| grants.is_revoked(index));
+                let lookup = move |entry: &serde_json::Value| grants.lookup(entry);
                 let view = delegated::verify(&inspection, self.state.engine.cawg_root(), Some(&lookup));
                 match view {
                     Some(v) if v.valid => Some(v),
@@ -406,6 +399,7 @@ impl Exchange {
         };
         let ack = Message::new(signoff::ACK, serde_json::to_value(ack)?)
             .thid(request_id.clone())
+            .expires_time(expires)
             .attach(signoff::base64_attachment(signoff::ATTACH_IDENTITY, signoff::MEDIA_TYPE_CBOR, &identity_cbor));
         if let Err(e) = agent.send_on(&self.our_did, ack).await {
             tracing::warn!(session = %self.session, "ack not delivered: {e:#}");
@@ -417,7 +411,7 @@ impl Exchange {
     /// Waits until the connection has a WebSocket. `false` if the
     /// invitation was replaced or the session ended.
     async fn wait_for_websocket(&self, events: broadcast::Receiver<AgentEvent>) -> Result<bool> {
-        wait_for_websocket(&self.state.agent, &self.our_did, events).await
+        wait_for_websocket(&self.state.agent, &self.our_did, events, Instant::now() + CONNECT_TIMEOUT).await
     }
 
     /// Checks a `consent`: challenge, key binding, certificate chain; with
@@ -426,11 +420,16 @@ impl Exchange {
     fn check_consent(&self, inbound: &Inbound, challenge: &str, grant: Option<&Grant>) -> std::result::Result<Consented, Refusal> {
         let msg = &inbound.message;
         let body: ConsentBody = signoff::body(msg).map_err(|e| (problem::KEY_BINDING, format!("{e:#}")))?;
+        let mut expected = vec![signoff::ATTACH_X5C, proof::ATTACHMENT_ID];
+        expected.extend(grant.map(|_| signoff::ATTACH_DELEGATION));
+        expected.extend(self.issued.as_ref().map(|_| signoff::ATTACH_CONSENT));
+        signoff::check_deadline(msg, self.expires.get().copied().unwrap_or_default())
+            .and_then(|()| signoff::expect_attachments(msg, &expected))
+            .map_err(|e| (problem::PAYLOAD_MISMATCH, e.to_string()))?;
         let (chain, leaf) = verify_signer(&self.state, inbound, &body.challenge, challenge, &body.signer_key)?;
-        let delegation = match grant {
-            None => None,
-            Some(grant) => Some(check_returned_delegation(grant, msg, &body.signer_key)?),
-        };
+        if let Some(grant) = grant {
+            check_returned_delegation(grant, msg, &body.signer_key)?;
+        }
         let cosigned = match &self.issued {
             None => None,
             Some(issued) => {
@@ -440,37 +439,23 @@ impl Exchange {
                 Some(consent::check_cosigned(&issued.credential, &returned, &body.signer_key, emails)?)
             }
         };
-        Ok(Consented { chain, signer: SignerView { common_name: leaf.common_name, emails: leaf.emails, did_key: body.signer_key }, cosigned, delegation })
+        Ok(Consented { chain, signer: SignerView { common_name: leaf.common_name, emails: leaf.emails, did_key: body.signer_key }, cosigned })
     }
 }
 
-/// Flow 3: the signer must be the grant's agent, and the delegation it
-/// returns must be the stored one, unchanged, with its proofs kept and at
-/// most the agent's proof added, ending as principal + agent.
-fn check_returned_delegation(grant: &Grant, msg: &Message, signer_key: &str) -> std::result::Result<serde_json::Value, Refusal> {
-    use cawg_consent_test::{did_of_vm, unsecured, verify_proofs};
-    let invalid = |e: &str| (problem::DELEGATION_INVALID, e.to_string());
+/// Flow 3: the signer must be the grant's agent, and return the delegation
+/// as it accepted it.
+fn check_returned_delegation(grant: &Grant, msg: &Message, signer_key: &str) -> std::result::Result<(), Refusal> {
     if signer_key != grant.agent() {
         return Err((problem::KEY_BINDING, format!("the grant is for the agent {}, not {signer_key}", grant.agent())));
     }
-    let returned = signoff::json_data(msg, signoff::ATTACH_DELEGATION).ok_or_else(|| invalid("the delegation was not returned"))?;
-    if unsecured(&returned).ok() != unsecured(&grant.credential).ok() {
-        return Err(invalid("the delegation was changed"));
+    if signoff::json_data(msg, signoff::ATTACH_DELEGATION).as_ref() != Some(&grant.credential) {
+        return Err((problem::DELEGATION_INVALID, "the delegation was changed".into()));
     }
-    let proofs = |v: &serde_json::Value| v["proof"].as_array().cloned().unwrap_or_default();
-    let (stored, back) = (proofs(&grant.credential), proofs(&returned));
-    if !stored.iter().all(|p| back.contains(p)) || back.len() > stored.len() + 1 {
-        return Err(invalid("the agent may only add its own proof to the delegation"));
-    }
-    let results = verify_proofs(&returned).map_err(|e| invalid(&e.to_string()))?;
-    let signers: Vec<&str> = results.iter().map(|p| did_of_vm(&p.verification_method)).collect();
-    if !results.iter().all(|p| p.valid) || signers != [grant.principal_key.as_str(), signer_key] {
-        return Err(invalid("the delegation needs valid proofs by the principal, then the agent"));
-    }
-    Ok(returned)
+    Ok(())
 }
 
-/// Key binding for a `consent` or `grant`: the echoed challenge, the
+/// Key binding for a `consent`, `grant` or `acceptance`: the echoed challenge, the
 /// message's proof (attachment) signed by `signer_key` (a did:key), that key being the leaf
 /// certificate's, and the chain to the CAWG root (our own check).
 pub(crate) fn verify_signer(
@@ -506,16 +491,15 @@ pub(crate) fn verify_bound_chain(state: &AppState, chain: &[Vec<u8>], signer_key
 
 /// Waits until the connection `our_did` has a WebSocket. `false` if the
 /// connection was dropped (a new invitation, or the session ended).
-pub(crate) async fn wait_for_websocket(agent: &Agent, our_did: &str, mut events: broadcast::Receiver<AgentEvent>) -> Result<bool> {
-    let deadline = tokio::time::Instant::now() + CONNECT_TIMEOUT;
+pub(crate) async fn wait_for_websocket(agent: &Agent, our_did: &str, mut events: broadcast::Receiver<AgentEvent>, deadline: Instant) -> Result<bool> {
     loop {
         match agent.connection_by_did(our_did) {
             None => return Ok(false),
             Some(c) if c.websocket => return Ok(true),
             Some(_) => {}
         }
-        match tokio::time::timeout_at(deadline, events.recv()).await {
-            Err(_) => bail!("no wallet connected within {} minutes", CONNECT_TIMEOUT.as_secs() / 60),
+        match tokio::time::timeout_at(deadline.into(), events.recv()).await {
+            Err(_) => bail!("no wallet connected in time"),
             Ok(Err(broadcast::error::RecvError::Closed)) => return Ok(false),
             // Any event (or a lag) is a cue to check the connection again.
             Ok(Err(broadcast::error::RecvError::Lagged(_)) | Ok(_)) => {}
@@ -526,7 +510,9 @@ pub(crate) async fn wait_for_websocket(agent: &Agent, our_did: &str, mut events:
 impl Exchange {
 
     async fn problem(&self, request_id: &str, code: &str, comment: &str) {
-        let msg = Message::new(PROBLEM_REPORT, json!({ "code": code, "comment": comment })).pthid(request_id);
+        let msg = Message::new(PROBLEM_REPORT, json!({ "code": code, "comment": comment }))
+            .pthid(request_id)
+            .expires_time(self.expires.get().copied().unwrap_or_default().max(now() + 60));
         if let Err(e) = self.state.agent.send_on(&self.our_did, msg).await {
             tracing::debug!("problem report not delivered: {e:#}");
         }
@@ -562,6 +548,8 @@ struct DidcommWallet {
     handle: tokio::runtime::Handle,
     our_did: String,
     thid: String,
+    /// When the exchange ends.
+    expires: u64,
     chain: Vec<Vec<u8>>,
     inbox: Mutex<mpsc::UnboundedReceiver<Inbound>>,
     on_sent: Box<dyn Fn() + Send + Sync>,
@@ -575,18 +563,21 @@ impl Wallet for DidcommWallet {
     fn sign(&self, to_be_signed: &[u8]) -> Result<Vec<u8>> {
         let mut inbox = self.inbox.lock().map_err(|_| anyhow!("wallet inbox poisoned"))?;
         self.handle.block_on(async {
+            let expires = self.expires.min(now() + SIGN_TTL.as_secs());
             let body = SignRequestBody { alg: signoff::ALG_ED25519.into(), to_be_signed: signoff::b64url(to_be_signed) };
             let msg = Message::new(signoff::SIGN_REQUEST, serde_json::to_value(body)?)
                 .thid(self.thid.clone())
-                .expires_time(now() + SIGN_TTL.as_secs());
+                .expires_time(expires);
             let sent_id = self.agent.send_on(&self.our_did, msg).await?;
             (self.on_sent)();
-            let deadline = Instant::now() + SIGN_TTL;
+            let deadline = Instant::now() + Duration::from_secs(expires.saturating_sub(now()));
             loop {
                 let Some(inbound) = recv_until(&mut inbox, deadline).await? else { bail!("the connection closed") };
                 let msg = inbound.message;
                 match msg.type_.as_str() {
                     signoff::SIGNATURE if signoff::thread_of(&msg) == self.thid => {
+                        signoff::check_deadline(&msg, self.expires)?;
+                        signoff::expect_attachments(&msg, &[])?;
                         let body: SignatureBody = signoff::body(&msg)?;
                         return signoff::from_b64url(&body.signature);
                     }

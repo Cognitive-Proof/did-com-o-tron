@@ -1,9 +1,10 @@
 //! CAWG Sign-off 1.0 message types and bodies
 //! (`docs/protocols/cawg-signoff-1.0.md`).
 //!
-//! Milestone 4 implements `direct` mode without consent credentials:
-//! `request` → `consent` → `sign-request` → `signature` → `ack`, plus
-//! `decline` and problem reports.
+//! Draft revision 3 (`docs/protocols/revision-3.md`): the modes `direct`,
+//! `delegate` (credential form), `accept` and `delegated`. Bodies refuse
+//! fields they don't have, and [`expect_attachments`] does so for
+//! attachments.
 
 use anyhow::{anyhow, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64URL, engine::general_purpose::STANDARD, Engine as _};
@@ -19,12 +20,15 @@ pub const SIGNATURE: &str = "https://cawg.io/protocols/cawg-signoff/1.0/signatur
 pub const ACK: &str = "https://cawg.io/protocols/cawg-signoff/1.0/ack";
 pub const DECLINE: &str = "https://cawg.io/protocols/cawg-signoff/1.0/decline";
 pub const GRANT: &str = "https://cawg.io/protocols/cawg-signoff/1.0/grant";
+pub const ACCEPTANCE: &str = "https://cawg.io/protocols/cawg-signoff/1.0/acceptance";
 pub const NOTICE: &str = "https://cawg.io/protocols/cawg-signoff/1.0/notice";
 pub const REVOKE: &str = "https://cawg.io/protocols/cawg-signoff/1.0/revoke";
 
 pub const MODE_DIRECT: &str = "direct";
 pub const MODE_DELEGATE: &str = "delegate";
 pub const MODE_DELEGATED: &str = "delegated";
+/// A remote agent accepts the delegation a person granted it.
+pub const MODE_ACCEPT: &str = "accept";
 
 /// The proposed assertion carrying a delegation (and the signer's status check).
 pub const DELEGATION_LABEL: &str = "cawg.delegation";
@@ -34,6 +38,10 @@ pub const DELEGATION_EVIDENCE: &str = "DelegationEvidence";
 /// The delegation credential's type and context.
 pub const DELEGATION_TYPE: &str = "CawgDelegationCredential";
 pub const DELEGATION_CONTEXT: &str = "https://cawg.io/delegation/v1";
+/// Defines `statusListIssuer`.
+pub const STATUS_CONTEXT: &str = "https://cawg.io/delegation/status/v3";
+/// The delegation credential's `@context`, exactly.
+pub const DELEGATION_CONTEXTS: [&str; 3] = ["https://www.w3.org/ns/credentials/v2", DELEGATION_CONTEXT, STATUS_CONTEXT];
 /// Longest delegation window: one calendar month (31 days).
 pub const MAX_DELEGATION_DAYS: i64 = 31;
 pub const ALG_ED25519: &str = "Ed25519";
@@ -41,6 +49,8 @@ pub const ALG_ED25519: &str = "Ed25519";
 /// Attachment ids used by the protocol.
 pub const ATTACH_THUMB: &str = "thumb";
 pub const ATTACH_X5C: &str = "x5c";
+/// The principal's certificate chain, in an `accept` request.
+pub const ATTACH_PRINCIPAL_X5C: &str = "principal_x5c";
 /// The consent credential (issuer proof in `request`; plus the participant
 /// proof in `consent`).
 pub const ATTACH_CONSENT: &str = "consent";
@@ -75,6 +85,8 @@ pub mod problem {
     pub const ASSERTION_MISMATCH: &str = "e.p.msg.cawg-signoff.assertion-mismatch";
     /// The `requester-proof` of our `request` doesn't hold.
     pub const REQUESTER_UNVERIFIED: &str = "e.p.msg.cawg-signoff.requester-unverified";
+    pub const TOO_LARGE: &str = "e.p.msg.cawg-signoff.too-large";
+    pub const REVOCATION_FAILED: &str = "e.p.msg.cawg-signoff.revocation-failed";
 }
 
 /// Whether `type_` belongs to this protocol.
@@ -83,6 +95,7 @@ pub fn is_signoff(type_: &str) -> bool {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RequestBody {
     pub mode: String,
     pub purpose: String,
@@ -94,15 +107,17 @@ pub struct RequestBody {
     pub asset: Option<AssetInfo>,
     /// Labels the identity assertion will reference (besides the hard
     /// binding), with a human summary of each.
-    #[serde(default)]
+    /// `direct` and `delegated` only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assertions: Vec<AssertionSummary>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub role: Vec<String>,
     pub x509: X509Params,
     /// `#consent` when a consent credential to cosign is attached.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub consent: Option<String>,
-    /// `delegate`: what is being granted.
+    /// `delegate`, `accept`: what is being granted. `delegated`: what the
+    /// agent must hold.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegation: Option<DelegationRequest>,
 }
@@ -110,10 +125,11 @@ pub struct RequestBody {
 /// What a `delegate` request asks the principal to grant, or (`delegated`)
 /// what the agent must hold.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct DelegationRequest {
     /// The agent's did:key (its CAWG certificate's key).
     pub agent: String,
-    /// `delegated` only: whose grant (`mailto:`).
+    /// `delegated` and `accept` only: whose grant (`mailto:`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub principal: Option<String>,
     /// `delegate`: the scope granted. `delegated`: the use needed for this
@@ -128,6 +144,7 @@ pub struct DelegationRequest {
 
 /// What a delegation allows: one domain and production, a set of uses.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct Scope {
     /// `identity` or `asset`.
     pub domain: String,
@@ -165,11 +182,15 @@ impl Scope {
 
 /// A Bitstring Status List entry (`credentialStatus`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct StatusEntry {
     #[serde(rename = "statusListCredential")]
     pub list: String,
     #[serde(rename = "statusListIndex")]
     pub index: String,
+    /// The did:web that may sign the list: the requester's status DID.
+    #[serde(rename = "statusListIssuer")]
+    pub issuer: String,
 }
 
 impl StatusEntry {
@@ -180,6 +201,7 @@ impl StatusEntry {
             "statusPurpose": "revocation",
             "statusListIndex": self.index,
             "statusListCredential": self.list,
+            "statusListIssuer": self.issuer,
         })
     }
 }
@@ -187,7 +209,7 @@ impl StatusEntry {
 /// The delegation credential a principal issues in `grant`, before proofs.
 pub fn delegation_credential(id: &str, principal_did_key: &str, principal: &str, request_id: &str, challenge: &str, d: &DelegationRequest) -> Value {
     serde_json::json!({
-        "@context": ["https://www.w3.org/ns/credentials/v2", DELEGATION_CONTEXT],
+        "@context": DELEGATION_CONTEXTS,
         "type": ["VerifiableCredential", DELEGATION_TYPE],
         "id": id,
         "issuer": principal_did_key,
@@ -205,13 +227,25 @@ pub fn delegation_credential(id: &str, principal_did_key: &str, principal: &str,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct GrantBody {
     pub challenge: String,
     /// The principal's did:key; must be the leaf certificate's key.
     pub signer_key: String,
 }
 
+/// A remote agent's answer to `accept`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AcceptanceBody {
+    pub challenge: String,
+    pub grant_id: String,
+    /// The agent's did:key; must be the leaf certificate's key.
+    pub signer_key: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NoticeBody {
     pub grant_id: String,
     pub asset_sha256: String,
@@ -221,10 +255,14 @@ pub struct NoticeBody {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RevokeBody {
     pub grant_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// From the requester only: the `delegate` request the grant answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
 }
 
 /// The uses a consent credential allows: its `permittedUses`, plus
@@ -253,17 +291,15 @@ impl RequestBody {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AssetInfo {
     pub format: String,
     /// base64url SHA-256 of the uploaded asset.
     pub sha256: String,
-    /// `#thumb` when a thumbnail attachment is present.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thumbnail: Option<String>,
+    /// `#thumb`: the thumbnail attachment.
+    pub thumbnail: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_manifest: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -273,6 +309,7 @@ pub struct AssertionSummary {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct X509Params {
     /// base64url SHA-256 of each accepted root certificate (DER).
     pub accepted_roots: Vec<String>,
@@ -280,6 +317,7 @@ pub struct X509Params {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ConsentBody {
     pub challenge: String,
     /// The did:key that signed the message; must be the leaf cert's key.
@@ -287,6 +325,7 @@ pub struct ConsentBody {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SignRequestBody {
     pub alg: String,
     /// base64url COSE `Sig_structure`.
@@ -294,12 +333,14 @@ pub struct SignRequestBody {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SignatureBody {
     /// base64url 64-byte Ed25519 signature over `to_be_signed`.
     pub signature: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AckBody {
     /// `signed`, `granted` or `revoked`.
     pub status: String,
@@ -315,6 +356,7 @@ pub struct AckBody {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DeclineBody {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -329,19 +371,99 @@ pub fn b64url(bytes: &[u8]) -> String {
     B64URL.encode(bytes)
 }
 
+/// Unpadded base64url only.
 pub fn from_b64url(s: &str) -> Result<Vec<u8>> {
-    B64URL.decode(s.trim_end_matches('=')).map_err(|e| anyhow!("base64url: {e}"))
+    B64URL.decode(s).map_err(|e| anyhow!("base64url: {e}"))
 }
 
-/// A base64 attachment (e.g. the thumbnail).
+/// A base64 attachment (e.g. the thumbnail): unpadded base64url, as DIDComm
+/// v2.1 has it.
 pub fn base64_attachment(id: &str, media_type: &str, bytes: &[u8]) -> Attachment {
-    Attachment::base64(id, bytes).media_type(media_type)
+    let mut attachment = Attachment::base64(id, &[]).media_type(media_type);
+    attachment.data = serde_json::json!({ "base64": b64url(bytes) });
+    attachment
+}
+
+/// How far ahead a sender's clock may be, in seconds.
+const CLOCK_SKEW: u64 = 60;
+/// The longest a `revoke` or `notice` may be valid, in seconds.
+pub const DAY: u64 = 24 * 60 * 60;
+/// The longest a `delegate` or `accept` request may be valid.
+pub const WEEK: u64 = 7 * DAY;
+
+/// Checks a message's times: made by now, and not expired. The error is a
+/// problem code and why.
+pub fn check_times(msg: &Message, now: u64) -> std::result::Result<(), (&'static str, String)> {
+    let (Some(created), Some(expires)) = (msg.created_time, msg.expires_time) else {
+        return Err((problem::PAYLOAD_MISMATCH, "the message needs `created_time` and `expires_time`".into()));
+    };
+    if created > now + CLOCK_SKEW {
+        return Err((problem::PAYLOAD_MISMATCH, "the message is from the future".into()));
+    }
+    if now >= expires {
+        return Err((problem::EXPIRED, "the message has expired".into()));
+    }
+    Ok(())
+}
+
+/// Refuses a message that outlasts the exchange it belongs to, which ends at
+/// `deadline`.
+pub fn check_deadline(msg: &Message, deadline: u64) -> Result<()> {
+    if msg.expires_time.is_none_or(|t| t > deadline) {
+        return Err(anyhow!("the message expires after the request it answers"));
+    }
+    Ok(())
+}
+
+/// Refuses a message that opens an exchange of more than `longest` seconds.
+pub fn check_lifetime(msg: &Message, longest: u64) -> Result<()> {
+    let lasts = msg.expires_time.unwrap_or(u64::MAX).saturating_sub(msg.created_time.unwrap_or_default());
+    if lasts > longest {
+        return Err(anyhow!("the message may be valid for at most {} hours", longest / 3600));
+    }
+    Ok(())
+}
+
+/// Refuses a message that doesn't have exactly these attachments.
+pub fn expect_attachments(msg: &Message, expected: &[&str]) -> Result<()> {
+    let mut seen: Vec<&str> = Vec::new();
+    for a in msg.attachments.iter().flatten() {
+        let id = a.id.as_deref().ok_or_else(|| anyhow!("an attachment has no id"))?;
+        if !expected.contains(&id) {
+            return Err(anyhow!("unexpected attachment `{id}`"));
+        }
+        if seen.contains(&id) {
+            return Err(anyhow!("several attachments are called `{id}`"));
+        }
+        seen.push(id);
+    }
+    match expected.iter().find(|id| !seen.contains(id)) {
+        Some(missing) => Err(anyhow!("the `{missing}` attachment is missing")),
+        None => Ok(()),
+    }
+}
+
+/// Adds an `eddsa-jcs-2022` proof to a credential, by `key`'s did:key. The
+/// proof repeats the credential's `@context`, as the cryptosuite asks (it is
+/// part of what is signed either way).
+pub fn add_credential_proof(credential: &mut Value, key: &ed25519_dalek::SigningKey) -> Result<()> {
+    cawg_consent_test::add_proof(credential, key, &cawg_consent_test::now())?;
+    let context = credential["@context"].clone();
+    if let Some(proof) = credential["proof"].as_array_mut().and_then(|p| p.last_mut()) {
+        proof["@context"] = context;
+    }
+    Ok(())
 }
 
 /// The `x5c` attachment: the certificate chain, base64 DER, leaf first.
 pub fn x5c_attachment(chain: &[Vec<u8>]) -> Attachment {
     let certs: Vec<String> = chain.iter().map(|c| STANDARD.encode(c)).collect();
-    json_attachment(ATTACH_X5C, "application/pkix-cert", serde_json::json!(certs))
+    chain_attachment(ATTACH_X5C, &certs)
+}
+
+/// A chain that is already base64 DER, as the attachment `id`.
+pub fn chain_attachment(id: &str, certs: &[String]) -> Attachment {
+    json_attachment(id, "application/pkix-cert", serde_json::json!(certs))
 }
 
 /// A JSON attachment (e.g. the consent credential).
@@ -371,7 +493,7 @@ pub fn x5c(msg: &Message) -> Result<Vec<Vec<u8>>> {
 /// The bytes of a base64 attachment, e.g. the thumbnail.
 pub fn base64_data(msg: &Message, id: &str) -> Option<(String, Vec<u8>)> {
     let a = msg.attachment(id)?;
-    let bytes = STANDARD.decode(a.data.get("base64")?.as_str()?).ok()?;
+    let bytes = B64URL.decode(a.data.get("base64")?.as_str()?).ok()?;
     Some((a.media_type.clone().unwrap_or_default(), bytes))
 }
 
@@ -384,4 +506,32 @@ pub fn thread_of(msg: &Message) -> &str {
 pub fn problem_of(msg: &Message) -> (String, String) {
     let field = |k: &str| msg.body.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
     (field("code"), field("comment"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn unknown_fields_and_attachments_are_refused() {
+        let message = |body| Message::new(CONSENT, body);
+        assert!(body::<ConsentBody>(&message(json!({ "challenge": "c", "signer_key": "k" }))).is_ok());
+        assert!(body::<ConsentBody>(&message(json!({ "challenge": "c", "signer_key": "k", "extra": 1 }))).is_err());
+        let with = |ids: &[&str]| ids.iter().fold(message(json!({})), |m, id| m.attach(Attachment::json(*id, json!({}))));
+        assert!(expect_attachments(&with(&["proof", "x5c"]), &["x5c", "proof"]).is_ok());
+        for ids in [&["x5c"][..], &["x5c", "proof", "consent"], &["x5c", "proof", "x5c"]] {
+            assert!(expect_attachments(&with(ids), &["x5c", "proof"]).is_err(), "{ids:?}");
+        }
+    }
+
+    #[test]
+    fn a_status_entry_names_who_signs_the_list() {
+        let entry = json!({ "statusListCredential": "https://a.example/status/1", "statusListIndex": "4", "statusListIssuer": "did:web:a.example:status" });
+        let read: StatusEntry = serde_json::from_value(entry.clone()).unwrap();
+        assert_eq!(read.credential_status()["statusListIssuer"], "did:web:a.example:status");
+        let mut without = entry;
+        without.as_object_mut().unwrap().remove("statusListIssuer");
+        assert!(serde_json::from_value::<StatusEntry>(without).is_err());
+    }
 }

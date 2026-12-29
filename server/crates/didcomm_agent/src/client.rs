@@ -7,7 +7,7 @@ use ed25519_dalek::SigningKey;
 use futures_util::{SinkExt, StreamExt};
 use owt_agent::{protocols::trust_ping, OutOfBandInvitation};
 use owt_didcomm::{
-    did::resolve_local, Identity, LocalResolver, Message, DIDCOMM_ENCRYPTED_MEDIA_TYPE,
+    did::resolve_local, message::now_seconds, Identity, LocalResolver, Message, DIDCOMM_ENCRYPTED_MEDIA_TYPE,
 };
 use serde_json::Value;
 use tokio_tungstenite::{tungstenite::Message as WsMessage, MaybeTlsStream, WebSocketStream};
@@ -120,7 +120,8 @@ pub struct WsSession {
 }
 
 impl WsSession {
-    /// Sends `msg` to the inviter (filling in `from` and `to` if unset).
+    /// Sends `msg` to the inviter (filling in `from`, `to` and
+    /// `expires_time` if unset).
     pub async fn send(&mut self, msg: &Message) -> Result<()> {
         let msg = self.address(msg);
         let packed = self.client.pack(&msg, &self.inviter.did)?;
@@ -129,7 +130,8 @@ impl WsSession {
     }
 
     /// As [`WsSession::send`], with a [`crate::proof`] by `key` (a did:key
-    /// signature over the message, for `consent`, `grant` and `revoke`).
+    /// signature over the message, for `consent`, `grant`, `acceptance` and
+    /// `revoke`).
     pub async fn send_with_proof(&mut self, msg: &Message, key: &SigningKey) -> Result<()> {
         let mut msg = self.address(msg);
         crate::proof::attach(&mut msg, key)?;
@@ -140,6 +142,7 @@ impl WsSession {
         let mut msg = msg.clone();
         msg.from.get_or_insert_with(|| self.client.did().to_string());
         msg.to.get_or_insert_with(|| vec![self.inviter.did.clone()]);
+        msg.expires_time.get_or_insert_with(|| now_seconds() + 300);
         msg
     }
 

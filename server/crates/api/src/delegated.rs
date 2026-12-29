@@ -28,7 +28,7 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use cawg_consent_test::{did_of_vm, verify_proofs};
 use didcomm_agent::{
     keys,
-    signoff::{problem, Scope, DELEGATION_CONTEXT, DELEGATION_TYPE, MAX_DELEGATION_DAYS},
+    signoff::{problem, Scope, DELEGATION_CONTEXTS, DELEGATION_TYPE, MAX_DELEGATION_DAYS},
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -44,17 +44,6 @@ pub use didcomm_agent::signoff::{consent_uses, DELEGATION_EVIDENCE as EVIDENCE_T
 /// The consent credential's `evidence`: the delegation it was given under.
 pub fn evidence(delegation: &Value) -> Value {
     json!([{ "type": EVIDENCE_TYPE, "delegationCredential": delegation }])
-}
-
-/// Whether `evidence` names `delegation`: the same credential, carrying a
-/// subset of its proofs (a remote agent countersigns the delegation in the
-/// same exchange in which it cosigns the consent, so the consent may name
-/// the delegation before the agent's proof was added).
-pub fn same_delegation(evidence: &Value, delegation: &Value) -> bool {
-    let unsecured = |v: &Value| cawg_consent_test::unsecured(v).ok();
-    let proofs = |v: &Value| v["proof"].as_array().cloned().unwrap_or_default();
-    let (theirs, ours) = (proofs(evidence), proofs(delegation));
-    unsecured(evidence).is_some() && unsecured(evidence) == unsecured(delegation) && !theirs.is_empty() && theirs.iter().all(|p| ours.contains(p))
 }
 
 /// Before signing: may the agent give this consent under `grant`?
@@ -98,8 +87,9 @@ pub struct DelegationView {
     pub consent_ok: bool,
 }
 
-/// Looks up a status entry: `Some(true)` if revoked, `None` if unknown.
-pub type StatusLookup<'a> = &'a dyn Fn(&str, usize) -> Option<bool>;
+/// Looks up a status entry (`credentialStatus`): `Some(true)` if revoked,
+/// `None` if unknown, also when the list isn't by who the entry names.
+pub type StatusLookup<'a> = &'a dyn Fn(&Value) -> Option<bool>;
 
 /// Checks the chain human → agent → consent in a signed asset's active
 /// manifest. `None` if the asset has no `cawg.delegation`.
@@ -119,11 +109,11 @@ pub fn verify(inspection: &Inspection, cawg_root_pem: &str, status: Option<Statu
 
     // The delegation's profile.
     let types = vc["type"].as_array().cloned().unwrap_or_default();
-    let contexts = vc["@context"].as_array().cloned().unwrap_or_default();
     let window = parse(&valid_from).zip(parse(&valid_until)).map(|(a, b)| b - a);
     let profile = [
         (types.iter().any(|t| t == DELEGATION_TYPE), format!("type {DELEGATION_TYPE}")),
-        (contexts.iter().any(|c| c == DELEGATION_CONTEXT), format!("@context {DELEGATION_CONTEXT}")),
+        (vc["@context"] == json!(DELEGATION_CONTEXTS), format!("@context {}", DELEGATION_CONTEXTS.join(", "))),
+        (vc["credentialStatus"]["statusListIssuer"].as_str().is_some_and(|d| d.starts_with("did:web:")), "a did:web in statusListIssuer".into()),
         (vc["credentialSubject"]["onwardDelegation"] == false, "no onward delegation".into()),
         (window.is_some_and(|w| w > chrono::Duration::zero() && w <= chrono::Duration::days(MAX_DELEGATION_DAYS)), format!("a window of at most {MAX_DELEGATION_DAYS} days")),
         (keys::did_key_ed25519(&issuer).is_ok() && keys::did_key_ed25519(&agent).is_ok(), "did:key issuer and agent".into()),
@@ -194,13 +184,10 @@ pub fn verify(inspection: &Inspection, cawg_root_pem: &str, status: Option<Statu
     );
 
     // Status now.
-    let entry = &vc["credentialStatus"];
-    let index = entry["statusListIndex"].as_str().and_then(|i| i.parse::<usize>().ok());
-    let current = index.and_then(|i| status.and_then(|f| f(entry["statusListCredential"].as_str().unwrap_or_default(), i)));
-    match current {
+    match status.and_then(|f| f(&vc["credentialStatus"])) {
         Some(false) => check("not_revoked", true, "the grant's status bit is clear".into()),
         Some(true) => check("revoked", false, "the grant has since been revoked (assets signed before revocation keep it; authority at signing time is the signer's claim)".into()),
-        None => check("status_unchecked", true, "status list not consulted".into()),
+        None => check("status_unchecked", true, "no status list by the authority that the delegation names was read".into()),
     }
 
     // Consent given under the delegation.
@@ -213,7 +200,7 @@ pub fn verify(inspection: &Inspection, cawg_root_pem: &str, status: Option<Statu
             out.push(OutcomeView { code: format!("cawg.delegation.consent.{code}"), pass, explanation });
         };
         ok("referenced", consent_referenced, if consent_referenced { "the agent's identity assertion covers cawg.consent".into() } else { "cawg.consent is not covered by the agent's identity assertion".into() });
-        let evidence_ok = c["evidence"].as_array().into_iter().flatten().any(|e| e["type"] == EVIDENCE_TYPE && same_delegation(&e["delegationCredential"], vc));
+        let evidence_ok = c["evidence"].as_array().into_iter().flatten().any(|e| e["type"] == EVIDENCE_TYPE && e["delegationCredential"] == *vc);
         ok("delegation_evidence", evidence_ok, if evidence_ok { "the consent's evidence is this delegation".into() } else { "the consent does not carry this delegation as evidence".into() });
         let subject = s(&c["credentialSubject"]["id"]);
         let subject_ok = subject.eq_ignore_ascii_case(&principal);
@@ -277,7 +264,7 @@ mod tests {
         let built = kit.build(&case).unwrap();
         let inspection = kit.engine.inspect("image/jpeg", &built.signed).unwrap();
         assert_eq!(inspection.validation_state.as_deref(), Some("Trusted"));
-        let not_revoked = |_: &str, _: usize| Some(false);
+        let not_revoked = |_: &Value| Some(false);
         verify(&inspection, &kit.pki.cawg_root, Some(&not_revoked)).expect("cawg.delegation present")
     }
 
@@ -343,20 +330,15 @@ mod tests {
     }
 
     #[test]
-    fn evidence_named_before_the_agent_countersigned_verifies() {
+    fn evidence_from_before_the_agent_countersigned_fails() {
         let view = run(Case { evidence_before_countersign: true, ..Default::default() });
-        assert!(view.valid, "{:?}", failed(&view));
+        assert_eq!(failed(&view), ["cawg.delegation.consent.delegation_evidence"]);
     }
 
     #[test]
-    fn evidence_must_be_the_same_delegation() {
-        let mut other = json!({ "id": "urn:uuid:x", "proof": [{ "a": 1 }] });
-        let vc = json!({ "id": "urn:uuid:x", "proof": [{ "a": 1 }, { "b": 2 }] });
-        assert!(same_delegation(&other, &vc));
-        other["proof"] = json!([{ "c": 3 }]);
-        assert!(!same_delegation(&other, &vc), "a proof the delegation doesn't carry");
-        other = json!({ "id": "urn:uuid:y", "proof": [{ "a": 1 }] });
-        assert!(!same_delegation(&other, &vc), "another credential");
+    fn a_delegation_that_names_no_status_authority_fails() {
+        let view = run(Case { status_issuer: false, ..Default::default() });
+        assert_eq!(failed(&view), ["cawg.delegation.profile_valid"]);
     }
 
     #[test]
