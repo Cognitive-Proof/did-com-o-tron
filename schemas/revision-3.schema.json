@@ -6,6 +6,9 @@
     { "$ref": "#/$defs/status" },
     { "$ref": "#/$defs/revoked" },
     { "$ref": "#/$defs/presentation" },
+    { "$ref": "#/$defs/offer" },
+    { "$ref": "#/$defs/preview" },
+    { "$ref": "#/$defs/approval" },
     { "$ref": "#/$defs/sha256" }
   ],
   "$defs": {
@@ -52,8 +55,97 @@
         "key": { "$ref": "#/$defs/id" },
         "csr_sha256": { "$ref": "#/$defs/sha256" },
         "expires_time": { "type": "integer" },
-        "presentation_thid": { "$ref": "#/$defs/id" }
+        "presentation_thid": { "$ref": "#/$defs/id" },
+        "offer_sha256": { "$ref": "#/$defs/sha256" },
+        "request_sha256": { "$ref": "#/$defs/sha256" }
+      },
+      "dependentRequired": { "offer_sha256": ["request_sha256"], "request_sha256": ["offer_sha256"] }
+    },
+    "offer": {
+      "description": "Names one version of an enrollment manifest. sha256 is over its JCS form.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "sha256"],
+      "properties": {
+        "id": { "type": "string", "format": "uri", "pattern": "^https://" },
+        "version": { "$ref": "#/$defs/id" },
+        "sha256": { "$ref": "#/$defs/sha256" }
       }
-    }
+    },
+    "preview": {
+      "description": "Body of the enrollment preview.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nonce", "offer", "certificate", "agreement"],
+      "properties": {
+        "nonce": { "$ref": "#/$defs/sha256" },
+        "offer": { "$ref": "#/$defs/offer" },
+        "presentation_thid": { "$ref": "#/$defs/id" },
+        "certificate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "subject", "san", "eku", "policies", "not_before", "not_after"],
+          "properties": {
+            "type": { "enum": ["individual", "sponsor", "organization"] },
+            "subject": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type", "value"],
+                "properties": { "type": { "$ref": "#/$defs/id" }, "value": { "$ref": "#/$defs/id" } }
+              }
+            },
+            "san": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["type", "value"],
+                    "properties": { "type": { "const": "rfc822Name" }, "value": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+$" } }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["type", "value"],
+                    "properties": { "type": { "const": "uniformResourceIdentifier" }, "value": { "type": "string", "pattern": "^did:[a-z0-9]+:[^/?#\\s]+$" } }
+                  },
+                  {
+                    "description": "Repeats the subject.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["type"],
+                    "properties": { "type": { "const": "directoryName" } }
+                  }
+                ]
+              }
+            },
+            "eku": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/oid" } },
+            "policies": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/oid" } },
+            "not_before": { "$ref": "#/$defs/instant" },
+            "not_after": { "$ref": "#/$defs/instant" }
+          }
+        },
+        "agreement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["version", "sha256"],
+          "properties": { "version": { "$ref": "#/$defs/id" }, "sha256": { "$ref": "#/$defs/sha256" } }
+        }
+      }
+    },
+    "approval": {
+      "description": "Body of the enrollment approval. preview_sha256 is over the JCS form of the preview body.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nonce", "preview_sha256"],
+      "properties": { "nonce": { "$ref": "#/$defs/sha256" }, "preview_sha256": { "$ref": "#/$defs/sha256" } }
+    },
+    "oid": { "type": "string", "pattern": "^[0-2](\\.(0|[1-9][0-9]*))+$" },
+    "instant": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" }
   }
 }

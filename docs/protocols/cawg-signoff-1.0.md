@@ -33,7 +33,7 @@ when a certificate identifies the principal to the delegation service. Consent t
 CAWG certificates default to public attribution. The certificate-backed delegation
 VC is always public in the file. Only ZCAP offers certificate holders an explicit
 pseudonymous option. Before approving the credential
-form, show the principal certificate, email, agent and scope that will be public.
+form, show the principal certificate, its email or DID, the agent and the scope that will be public.
 For ZCAP follow the [attribution rules](cawg-zcap-delegation-1.0.md#attribution).
 W3C card holders choose public or pseudonymous for each grant.
 
@@ -41,7 +41,7 @@ W3C card holders choose public or pseudonymous for each grant.
 of `delegate` with agent acceptance, the status authority and the certificate status checks, against a CRL. It has no `withdraw`,
 and keeps its [receipts](revision-3.md#recovery) in memory, as it does its connections: after a restart, wallets need new
 invitations. did-com-o-tron doesn't implement the ZCAP
-form over DIDComm: the Utopia Delegation Service (`utopia-delegate`) takes ZCAPs on its web page only.
+form over DIDComm, or a DID as the [principal identifier](#principal-identifier): it accepts only `mailto:`. The Utopia Delegation Service (`utopia-delegate`) takes ZCAPs on its web page only.
 
 Why a dedicated protocol: the wallet can present the proposed sign-off (thumbnail, terms,
 assertions), carry the bytes the wallet must sign, cosign consent credentials, and grant and revoke
@@ -72,6 +72,44 @@ flow. `delegate` and `delegated` adapt delegate's scoped delegation and delegate
 
 Other messages: `notice` (requester → principal), `revoke` (grant, either party), `withdraw`
 (consent, wallet → issuer; the requester does not send it), `decline`, and Report Problem 2.0.
+
+## Principal identifier
+
+A consent subject and a grant's `principal` name the person by one identifier, which their certificate has to support.
+
+| The certificate | Identifier | Check |
+|---|---|---|
+| has an email (`rfc822Name` SAN) | `mailto:` and that email | The email is in the certificate, else `…email-mismatch`. A DID is refused here |
+| has no email | a DID | The DID is bound to the certificate's key, as below |
+
+When a [certificate has no email](cawg-cert-enroll-1.0.md#request), never put the person's private email in a consent or grant
+instead. Both are public in the file.
+
+**DID binding.** Any DID method that both sides support will do.
+
+- `did:key`: the DID MUST be the one for the leaf's key. Nothing needs resolving.
+- Any other method: resolve the DID and require the leaf's key under `assertionMethod` in its document. Compare
+  key bytes. If the leaf has DIDs in `uniformResourceIdentifier` SANs, the identifier MUST be one of those, compared exactly.
+- Use the bare DID, without path, query or fragment. Never use a connection's `did:peer`.
+- Refuse a DID that isn't bound with `…did-mismatch`. Refuse an unsupported method or a failed resolution with `…did-unavailable`.
+
+A DID document can change, so check the binding when a consent or grant is signed, when it is received, and again right
+before each use of a grant. Once the document no longer lists the key, the grant can't be used, even if the certificate names the DID.
+
+**What a later verifier can tell:**
+
+| The identifier is | Evidence in the file |
+|---|---|
+| a `did:key` | the key itself |
+| a DID that the certificate names | the CA checked the binding at issuance |
+| any other DID | none. Resolve it now. If that fails or the key isn't listed, report the DID as unverified. The certificate and its key are still verified |
+
+So a wallet SHOULD ask for a DID that can change to be [named in the certificate](cawg-cert-enroll-1.0.md#a-did-in-the-certificate),
+or use the `did:key`. The policy doesn't allow a DID in the certificate yet: [#20](https://github.com/decentralized-identity/cawg-certificate-policy/pull/20) proposes it.
+
+A DID shows control of a key. It doesn't prove a name, or a right to the domain in a `did:web`: show the certificate's
+verified name beside it. It doesn't hide links between files either, because each carries the same certificate. For separate pseudonyms
+use a separate certificate, key and DID for each.
 
 ## Message flows
 
@@ -139,7 +177,7 @@ time. For principal revocation use the VC issuer or the original ZCAP grant’s 
     // (credential form; for a ZCAP see "ZCAP delegation"). Both have every field but `principal`
     "delegation": {
       "agent": "did:key:z6Mk…agent",       // the agent certificate's key
-      "principal": "mailto:b@example.com",                        // delegated or accept: whose grant
+      "principal": "mailto:b@example.com",                        // delegated or accept: whose grant (or a DID)
       "scope": {
         "domain": "asset",                 // or "identity"
         "production": "urn:example:production:summer-shoot",
@@ -177,17 +215,18 @@ Rules:
   hash with SHA-256. The wallet MUST show the agreement and refuse any malformed
   encoding, unsupported algorithm or digest mismatch. Apply this to every
   `agreement-N` independently. Keep the salt and agreement out of public outputs.
-- In `direct` mode the wallet MUST refuse consent whose subject isn't `mailto:` its certificate's
-  email (`…email-mismatch`).
+- In `direct` mode the wallet MUST refuse consent whose subject isn't its certificate's
+  [principal identifier](#principal-identifier) (`…email-mismatch`, `…did-mismatch`). The requester has to know it before
+  it issues the consent, for example from an earlier `identify`.
 - The **consent VC** follows consent-a-tron's schema (`https://cawg.io/consent/schemas/…`). It is
-  bound to the asset's **expected C2PA hard-binding hash**, its subject is the principal (e.g.
-  `mailto:`), and it already carries the issuer's `eddsa-jcs-2022` proof. If it can be withdrawn, its
+  bound to the asset's **expected C2PA hard-binding hash**, its subject is the
+  [principal identifier](#principal-identifier), and it already carries the issuer's `eddsa-jcs-2022` proof. If it can be withdrawn, its
   `credentialStatus` has a `statusListIssuer`, its `@context` includes `https://cawg.io/delegation/status/v3`,
   and the [status authority](cawg-didcomm-common-1.0.md#status-authority) rules apply. This holds for `cosign` too.
 - The wallet MUST show the purpose, `requester_did` ([verified](cawg-didcomm-common-1.0.md#requester-proof)),
   and all applicable fields before approval. For file requests show the thumbnail,
   assertion summaries, roles and any public consent terms. For VC delegation show
-  the agent, scope, period and public principal identity. For ZCAP follow the
+  the agent, scope, period and public principal identity, including the email or DID. For ZCAP follow the
   [attribution prompt](cawg-zcap-delegation-1.0.md#attribution).
 - Thumbnail ≤ 256 KB.
 - An announced assertion MAY carry `content`: the assertion's content, as the JSON form of its CBOR. The requester MUST
@@ -233,8 +272,8 @@ stage:
 - **no `proof`:** the wallet signs as the one who asks for the consent. Its key MUST be the `issuer`,
   and it must be a certificate's key, since the same key signs the file later;
 - **one valid `proof`, by the `issuer`:** the wallet signs as the one who consents. The subject is an
-  `https` URL (the requester's opaque id for this person), the wallet's own `did:key`, or `mailto:`
-  its certificate's email. An `https` subject MUST be on the verified requester's host. It says nothing about
+  `https` URL (the requester's opaque id for this person), the wallet's own `did:key`, or
+  its certificate's [principal identifier](#principal-identifier). An `https` subject MUST be on the verified requester's host. It says nothing about
   who the person is, so a verifier takes that from `signerIdentity` in the proof.
 
 For both cosign stages require `asset.binding` in the [consent schema](../../schemas/cawg-consent-credential.schema.json)
@@ -298,14 +337,14 @@ Requester checks:
    malformed or unsupported evidence blocks use. See [configuration](../../README.md).
 3. **Consent:** the VC is unchanged except for the added proof, and the new proof verifies with
    `signer_key`.
-   - `direct`: the cert's email = the consent subject (consent-a-tron rule).
+   - `direct`: the consent subject is the cert's [principal identifier](#principal-identifier) (for an email, the consent-a-tron rule).
    - `delegated`: the consent's subject is the principal and it names the delegation as `evidence`
      (the requester issued it that way, and checked consent uses ⊆ delegation uses before sending).
 4. **Delegation** (`delegated`): `signer_key` = `credentialSubject.id`; the returned VC is the
    relayed one, unchanged, with both proofs intact; the proofs are
    the principal's, then the agent's; and, checked again right before signing, now is within the
    window, the status bit is clear (live) and the scope covers the request (exact domain/production,
-   uses ⊆).
+   uses ⊆), and a DID `principal` is still [bound](#principal-identifier) to the principal's certificate.
 
 In `delegated` mode the `request` also carries:
 - `delegation`: `{ agent, principal, scope (the use needed for this asset), valid_from, valid_until,
@@ -423,7 +462,7 @@ the principal's `did:key`:
   "validUntil": "2027-01-08T00:00:00Z",
   "credentialSubject": {
     "id": "did:key:z6Mk…agent",                             // the agent certificate's key
-    "principal": "mailto:b@example.com",                    // must match the principal's cert email
+    "principal": "mailto:b@example.com",                    // the principal identifier: the cert's email, or a DID
     "scope": { "domain": "asset", "production": "urn:example:production:summer-shoot", "uses": ["editorial", "archival"] },
     "onwardDelegation": false
   },
@@ -442,13 +481,14 @@ The `grant` message also carries the principal's `x5c` (same key-binding rule as
 grant can be tied to a verified identity.
 
 The credential is fully determined by the `delegate` request: the wallet fills in only `id` (a fresh
-`urn:uuid`), `issuer` (its `did:key`), `principal` (`mailto:` its certificate's email) and the
+`urn:uuid`), `issuer` (its `did:key`), `principal` (its certificate's [principal identifier](#principal-identifier)) and the
 `evidence` (the request id and challenge). The wallet MUST refuse (`…delegation-invalid`) a request
 whose window is longer than 31 days or already over, whose scope is malformed, or that carries an
-`asset` or `consent`.
+`asset` or `consent`. If the certificate has no email and several DIDs would do, the person picks one. The wallet
+shows that it will be public.
 
 The requester checks the proof, that the credential is exactly the one it asked for (scope, window,
-agent, status entry, evidence), the challenge, the key binding and the principal's email.
+agent, status entry, evidence), the challenge, the key binding and the [principal identifier](#principal-identifier).
 The requester MUST verify the principal's chain, assurance and current status. In flow 2
 it adds its agent proof locally. In flow 3 it MUST complete the following exchange first.
 Until both proofs verify the grant is pending and cannot authorize consent or signing.
@@ -464,7 +504,7 @@ Use [durable receipts](revision-3.md#recovery) for both threads.
    including principal. Attach the principal-signed VC as `delegation` and chain as
    `principal_x5c` using the `x5c` encoding. Omit asset and consent. Keep the principal
    thread open. The acceptance `request` cannot outlast the original one ([deadlines](cawg-didcomm-common-1.0.md#deadlines)).
-2. The agent checks requester authentication, principal chain and email, issuer proof,
+2. The agent checks requester authentication, principal chain and [identifier](#principal-identifier), issuer proof,
    exact parameters, its own subject key, status, no onward delegation and a positive
    window of at most 31 days that has not ended. Future grants remain unusable until
    `validFrom`. Show the principal, scope and dates and require approval.
@@ -473,7 +513,7 @@ Use [durable receipts](revision-3.md#recovery) for both threads.
    exactly one agent proof appended as `delegation`.
 4. The requester checks the agent chain, status, leaf and proof against the named agent,
    thread, challenge, grant ID, expiry, unchanged VC and both credential proofs. Recheck
-   principal and grant status before activation. A decline, timeout or failed check ends
+   principal and grant status, and a DID's binding, before activation. A decline, timeout or failed check ends
    both threads without activation. Report failure to the principal. On success store the
    countersigned VC and send `granted` with that VC on both threads.
 
@@ -590,7 +630,7 @@ The ack confirms assertion contents only. See [wallet confirmation](cawg-identit
 
 ### Errors (Report Problem 2.0)
 `e.p.msg.cawg-signoff.expired`, `…invalid-challenge`, `…requester-unverified`, `…untrusted-cert`, `…key-binding`,
-`…email-mismatch`, `…consent-tampered`, `…delegation-invalid`, `…delegation-revoked`,
+`…email-mismatch`, `…did-mismatch`, `…did-unavailable`, `…consent-tampered`, `…delegation-invalid`, `…delegation-revoked`,
 `…status-unavailable`, `…revocation-unavailable`, `…revocation-failed`,
 `…out-of-scope`, `…payload-mismatch`, `…assertion-mismatch`, `…unsupported-mode`, `…too-large`, `…timeout`.
 
@@ -631,15 +671,15 @@ requester's issuer proof) with the delegation as its `evidence`, added before th
 "evidence": [{ "type": "DelegationEvidence", "delegationCredential": { /* the countersigned delegation */ } }]
 ```
 
-The agent adds the participant proof. Its subject is the principal (`mailto:`). Its uses are its
+The agent adds the participant proof. Its subject is exactly the delegation's `principal`. Its uses are its
 `permittedUses`, plus `aiTraining` and `digitalReplica` when it allows them, and they must all be in
 the delegation's `scope.uses`. The requester refuses anything else (`…out-of-scope`,
-`…email-mismatch`) before signing.
+`…email-mismatch`, `…did-mismatch`) before signing.
 
 ### Verifier: human → agent → consent
 
-1. **Principal:** `principal_x5c` chains to the CAWG root; its key is the delegation's `issuer`; its
-   email is `credentialSubject.principal`.
+1. **Principal:** `principal_x5c` chains to the CAWG root; its key is the delegation's `issuer`; `credentialSubject.principal`
+   is its email, or, when it has none, a DID checked as in [what a later verifier can tell](#principal-identifier).
 2. **Delegation:** the profile (type, context, no onward delegation, a window of at most 31 days) and
    the proof set: valid proofs by the issuer, then by `credentialSubject.id`.
 3. **Agent:** the identity assertion that references `cawg.delegation` validates and its signer key
@@ -658,7 +698,7 @@ The codes, each reported pass or fail:
 
 | Step | Codes |
 |---|---|
-| Principal | `cawg.delegation.principal_verified` |
+| Principal | `cawg.delegation.principal_verified`, `cawg.delegation.principal_did_unverified` (the DID's binding couldn't be shown: reported, but doesn't fail the asset) |
 | Delegation | `cawg.delegation.profile_valid`, `cawg.delegation.signatures_valid` |
 | Agent | `cawg.delegation.agent_match`, `cawg.delegation.use_in_scope`, `cawg.delegation.in_window` |
 | Status | `cawg.delegation.not_revoked` or `cawg.delegation.revoked` (the list was read), `cawg.delegation.status_unchecked` (it wasn't: reported, but doesn't fail the asset) |
@@ -688,10 +728,12 @@ establish conformance to these revised checks.
   cross-checking. Who the requester is can only be verified from its [proof](cawg-didcomm-common-1.0.md#requester-proof).
 - **Blind signing:** the wallet checks the structure of `to_be_signed`, and the contents of the
   assertions announced with `content`. At preview level other assertions may have only hashes and summaries.
+- **Identifier spoofing:** anyone can write any DID into a request or a document. Only the [binding check](#principal-identifier) ties
+  it to the certificate. Resolving a DID contacts its host, which learns that it is being used.
 - **Delegation abuse:** Both forms require live status checks, no onward delegation and
   a per-use `notice`. VC grants require exact domain and production, a subset of
   permitted uses and at most 31 days. ZCAP grants require named roles and allow
   at most 7 days for AI agents or 90 days for humans and organizations.
 - **Custodial agent (flow 2):** the requester's agent key can sign as the principal within scope. Keep
   it in KMS, authorize it via TRQP, and log every use.
-- **Privacy:** manifests are public. Consent private terms stay as a digest. Certificate delegation VCs expose scope and DIDs. For ZCAP apply the [public evidence rules](cawg-zcap-delegation-1.0.md#public-evidence).
+- **Privacy:** manifests are public. Consent private terms stay as a digest. Certificate delegation VCs expose scope, DIDs and the principal's email or DID. For ZCAP apply the [public evidence rules](cawg-zcap-delegation-1.0.md#public-evidence).

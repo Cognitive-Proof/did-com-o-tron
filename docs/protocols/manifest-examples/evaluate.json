@@ -1,0 +1,2017 @@
+{
+  "description": "held is what the wallet has. Proofs count as verified, status as looked up. holder stands for the key. The wallet chooses as in Evaluation and offers every optional set it can fill. For a licence, jurisdiction is that of the authority it was verified against and validUntil is the end of its signed data. A photo-id is what the person has in hand: it counts as examined and found genuine, and has no holder or status. presence is the outcome of the presence check, needed for identity evidence only. Expect the result object, or the outcome. In remaining, page is the document accepted on the CA's page. Expect the ids and sets of the query that goes over DIDComm, null for none.",
+  "now": "2026-12-15T12:00:00Z",
+  "cases": [
+    {
+      "name": "individual with one credential",
+      "manifest": "individual",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        }
+      ],
+      "result": {
+        "credentials": [
+          "identity"
+        ],
+        "fields": [
+          {
+            "type": "commonName",
+            "value": "Pat Example"
+          }
+        ],
+        "policies": [
+          "2.25.1000"
+        ],
+        "not_after": "2027-12-15T12:00:00Z",
+        "private": [
+          "identity: credentialSubject.verifiedAt",
+          "identity: credentialSubject.portrait"
+        ]
+      }
+    },
+    {
+      "name": "journalist without a press card",
+      "manifest": "journalist",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        }
+      ],
+      "result": {
+        "credentials": [
+          "identity",
+          "newsroom"
+        ],
+        "fields": [
+          {
+            "type": "commonName",
+            "value": "Pat Example"
+          },
+          {
+            "type": "organizationName",
+            "value": "Example News Ltd"
+          },
+          {
+            "type": "organizationIdentifier",
+            "value": "NTRGB-12345678"
+          },
+          {
+            "type": "title",
+            "value": "Photographer"
+          }
+        ],
+        "policies": [
+          "2.25.1001"
+        ],
+        "not_after": "2027-10-01T00:00:00Z",
+        "private": [
+          "identity: credentialSubject.birthDate",
+          "identity: credentialSubject.verifiedAt",
+          "identity: credentialSubject.portrait",
+          "newsroom: credentialSubject.name",
+          "newsroom: credentialSubject.birthDate",
+          "newsroom: credentialSubject.authorizes"
+        ]
+      }
+    },
+    {
+      "name": "journalist with a press card, which ends first",
+      "manifest": "journalist",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-03-31T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#PressCard"
+            ],
+            "issuer": "did:web:press.example",
+            "credentialSubject": {
+              "cardNumber": "P-1234"
+            }
+          }
+        }
+      ],
+      "result": {
+        "credentials": [
+          "identity",
+          "newsroom",
+          "press"
+        ],
+        "fields": [
+          {
+            "type": "commonName",
+            "value": "Pat Example"
+          },
+          {
+            "type": "organizationName",
+            "value": "Example News Ltd"
+          },
+          {
+            "type": "organizationIdentifier",
+            "value": "NTRGB-12345678"
+          },
+          {
+            "type": "title",
+            "value": "Photographer"
+          }
+        ],
+        "policies": [
+          "2.25.1001",
+          "2.25.1002"
+        ],
+        "not_after": "2027-03-31T00:00:00Z",
+        "private": [
+          "identity: credentialSubject.birthDate",
+          "identity: credentialSubject.verifiedAt",
+          "identity: credentialSubject.portrait",
+          "newsroom: credentialSubject.name",
+          "newsroom: credentialSubject.birthDate",
+          "newsroom: credentialSubject.authorizes",
+          "press: credentialSubject.cardNumber"
+        ]
+      }
+    },
+    {
+      "name": "newsroom verified the person itself",
+      "manifest": "journalist",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#VerifiedCertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated",
+              "verifiedAt": "2026-09-01T00:00:00Z"
+            }
+          }
+        }
+      ],
+      "result": {
+        "credentials": [
+          "newsroom-verified"
+        ],
+        "fields": [
+          {
+            "type": "commonName",
+            "value": "Pat Example"
+          },
+          {
+            "type": "organizationName",
+            "value": "Example News Ltd"
+          },
+          {
+            "type": "organizationIdentifier",
+            "value": "NTRGB-12345678"
+          },
+          {
+            "type": "title",
+            "value": "Photographer"
+          }
+        ],
+        "policies": [
+          "2.25.1001"
+        ],
+        "not_after": "2027-10-01T00:00:00Z",
+        "private": [
+          "newsroom-verified: credentialSubject.authorizes",
+          "newsroom-verified: credentialSubject.verifiedAt"
+        ]
+      }
+    },
+    {
+      "name": "extra spaces in a name are normalized",
+      "manifest": "individual",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "  Pat   Example ",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        }
+      ],
+      "result": {
+        "credentials": [
+          "identity"
+        ],
+        "fields": [
+          {
+            "type": "commonName",
+            "value": "Pat Example"
+          }
+        ],
+        "policies": [
+          "2.25.1000"
+        ],
+        "not_after": "2027-12-15T12:00:00Z",
+        "private": [
+          "identity: credentialSubject.verifiedAt",
+          "identity: credentialSubject.portrait"
+        ]
+      }
+    },
+    {
+      "name": "employment credential instead of an authorization",
+      "manifest": "journalist",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "employment"
+            }
+          }
+        }
+      ],
+      "result": "no-request"
+    },
+    {
+      "name": "authorization without identity evidence",
+      "manifest": "journalist",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        }
+      ],
+      "result": "no-request"
+    },
+    {
+      "name": "unknown issuer",
+      "manifest": "individual",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:evil.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        }
+      ],
+      "result": "no-request"
+    },
+    {
+      "name": "missing name",
+      "manifest": "individual",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "verifiedAt": "2026-10-01T00:00:00Z"
+            }
+          }
+        }
+      ],
+      "result": "no-request"
+    },
+    {
+      "name": "two people with the same name",
+      "manifest": "journalist",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-2",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "same key, different birth dates",
+      "manifest": "journalist",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1985-01-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "identity checked too long ago",
+      "manifest": "individual",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2025-06-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "identity checked in the future",
+      "manifest": "individual",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2027-06-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "expired authorization",
+      "manifest": "journalist",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2026-12-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "authorization without an expiry",
+      "manifest": "journalist",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": null,
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "revoked press card",
+      "manifest": "journalist",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "revoked",
+          "validUntil": "2027-03-31T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#PressCard"
+            ],
+            "issuer": "did:web:press.example",
+            "credentialSubject": {
+              "cardNumber": "P-1234"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "licence alone",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "mso_mdoc",
+          "presence": "passed",
+          "holder": "device-1",
+          "status": "active",
+          "validUntil": "2027-01-05T00:00:00Z",
+          "jurisdiction": "US-CA",
+          "credential": {
+            "org.iso.18013.5.1": {
+              "given_name": "PAT",
+              "family_name": "EXAMPLE",
+              "birth_date": "1990-04-01",
+              "expiry_date": "2029-04-01",
+              "portrait": "(image)"
+            }
+          }
+        }
+      ],
+      "result": {
+        "credentials": [
+          "licence"
+        ],
+        "fields": [
+          {
+            "type": "commonName",
+            "value": "PAT EXAMPLE"
+          }
+        ],
+        "policies": [
+          "2.25.1000"
+        ],
+        "not_after": "2027-12-15T12:00:00Z",
+        "private": [
+          "licence: org.iso.18013.5.1.expiry_date",
+          "licence: org.iso.18013.5.1.portrait"
+        ]
+      }
+    },
+    {
+      "name": "licence that expires before the certificate would",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "mso_mdoc",
+          "presence": "passed",
+          "holder": "device-1",
+          "status": "active",
+          "validUntil": "2027-01-05T00:00:00Z",
+          "jurisdiction": "US-CA",
+          "credential": {
+            "org.iso.18013.5.1": {
+              "given_name": "PAT",
+              "family_name": "EXAMPLE",
+              "birth_date": "1990-04-01",
+              "expiry_date": "2027-02-01",
+              "portrait": "(image)"
+            }
+          }
+        }
+      ],
+      "result": {
+        "credentials": [
+          "licence"
+        ],
+        "fields": [
+          {
+            "type": "commonName",
+            "value": "PAT EXAMPLE"
+          }
+        ],
+        "policies": [
+          "2.25.1000"
+        ],
+        "not_after": "2027-02-01T00:00:00Z",
+        "private": [
+          "licence: org.iso.18013.5.1.expiry_date",
+          "licence: org.iso.18013.5.1.portrait"
+        ]
+      }
+    },
+    {
+      "name": "no licence, so the other identity credential",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        }
+      ],
+      "result": {
+        "credentials": [
+          "identity"
+        ],
+        "fields": [
+          {
+            "type": "commonName",
+            "value": "Pat Example"
+          }
+        ],
+        "policies": [
+          "2.25.1000"
+        ],
+        "not_after": "2027-12-15T12:00:00Z",
+        "private": [
+          "identity: credentialSubject.verifiedAt",
+          "identity: credentialSubject.portrait"
+        ]
+      }
+    },
+    {
+      "name": "licence and newsroom, linked by name and birth date",
+      "manifest": "journalist-licence",
+      "held": [
+        {
+          "format": "mso_mdoc",
+          "presence": "passed",
+          "holder": "device-1",
+          "status": "active",
+          "validUntil": "2027-01-05T00:00:00Z",
+          "jurisdiction": "US-CA",
+          "credential": {
+            "org.iso.18013.5.1": {
+              "given_name": "PAT",
+              "family_name": "EXAMPLE",
+              "birth_date": "1990-04-01",
+              "expiry_date": "2029-04-01",
+              "portrait": "(image)"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "givenName": "Pat",
+              "familyName": "Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        }
+      ],
+      "result": {
+        "credentials": [
+          "licence",
+          "newsroom"
+        ],
+        "fields": [
+          {
+            "type": "commonName",
+            "value": "PAT EXAMPLE"
+          },
+          {
+            "type": "organizationName",
+            "value": "Example News Ltd"
+          },
+          {
+            "type": "organizationIdentifier",
+            "value": "NTRGB-12345678"
+          },
+          {
+            "type": "title",
+            "value": "Photographer"
+          }
+        ],
+        "policies": [
+          "2.25.1001"
+        ],
+        "not_after": "2027-10-01T00:00:00Z",
+        "private": [
+          "licence: org.iso.18013.5.1.birth_date",
+          "licence: org.iso.18013.5.1.expiry_date",
+          "licence: org.iso.18013.5.1.portrait",
+          "newsroom: credentialSubject.givenName",
+          "newsroom: credentialSubject.familyName",
+          "newsroom: credentialSubject.birthDate",
+          "newsroom: credentialSubject.authorizes"
+        ]
+      }
+    },
+    {
+      "name": "the newsroom checked the licence itself",
+      "manifest": "journalist-licence",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#VerifiedCertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated",
+              "verifiedAt": "2026-09-01T00:00:00Z"
+            }
+          }
+        }
+      ],
+      "result": {
+        "credentials": [
+          "newsroom-verified"
+        ],
+        "fields": [
+          {
+            "type": "commonName",
+            "value": "Pat Example"
+          },
+          {
+            "type": "organizationName",
+            "value": "Example News Ltd"
+          },
+          {
+            "type": "organizationIdentifier",
+            "value": "NTRGB-12345678"
+          },
+          {
+            "type": "title",
+            "value": "Photographer"
+          }
+        ],
+        "policies": [
+          "2.25.1001"
+        ],
+        "not_after": "2027-10-01T00:00:00Z",
+        "private": [
+          "newsroom-verified: credentialSubject.authorizes",
+          "newsroom-verified: credentialSubject.verifiedAt"
+        ]
+      }
+    },
+    {
+      "name": "press card on another key than the linked newsroom credential",
+      "manifest": "journalist-licence",
+      "held": [
+        {
+          "format": "mso_mdoc",
+          "presence": "passed",
+          "holder": "device-1",
+          "status": "active",
+          "validUntil": "2027-01-05T00:00:00Z",
+          "jurisdiction": "US-CA",
+          "credential": {
+            "org.iso.18013.5.1": {
+              "given_name": "PAT",
+              "family_name": "EXAMPLE",
+              "birth_date": "1990-04-01",
+              "expiry_date": "2029-04-01",
+              "portrait": "(image)"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "givenName": "Pat",
+              "familyName": "Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-2",
+          "status": "active",
+          "validUntil": "2027-03-31T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#PressCard"
+            ],
+            "issuer": "did:web:press.example",
+            "credentialSubject": {
+              "cardNumber": "P-1234"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "nickname instead of the name on the licence",
+      "manifest": "journalist-licence",
+      "held": [
+        {
+          "format": "mso_mdoc",
+          "presence": "passed",
+          "holder": "device-1",
+          "status": "active",
+          "validUntil": "2027-01-05T00:00:00Z",
+          "jurisdiction": "US-CA",
+          "credential": {
+            "org.iso.18013.5.1": {
+              "given_name": "PATRICIA",
+              "family_name": "EXAMPLE",
+              "birth_date": "1990-04-01",
+              "expiry_date": "2029-04-01",
+              "portrait": "(image)"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "givenName": "Pat",
+              "familyName": "Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "same name, another birth date",
+      "manifest": "journalist-licence",
+      "held": [
+        {
+          "format": "mso_mdoc",
+          "presence": "passed",
+          "holder": "device-1",
+          "status": "active",
+          "validUntil": "2027-01-05T00:00:00Z",
+          "jurisdiction": "US-CA",
+          "credential": {
+            "org.iso.18013.5.1": {
+              "given_name": "PAT",
+              "family_name": "EXAMPLE",
+              "birth_date": "1985-01-01",
+              "expiry_date": "2029-04-01",
+              "portrait": "(image)"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "givenName": "Pat",
+              "familyName": "Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "licence from a jurisdiction that isn't accepted",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "mso_mdoc",
+          "presence": "passed",
+          "holder": "device-1",
+          "status": "active",
+          "validUntil": "2027-01-05T00:00:00Z",
+          "jurisdiction": "US-TX",
+          "credential": {
+            "org.iso.18013.5.1": {
+              "given_name": "PAT",
+              "family_name": "EXAMPLE",
+              "birth_date": "1990-04-01",
+              "expiry_date": "2029-04-01",
+              "portrait": "(image)"
+            }
+          }
+        }
+      ],
+      "result": "no-request"
+    },
+    {
+      "name": "credential without a presence check",
+      "manifest": "individual",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": null,
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "another person's credential",
+      "manifest": "individual",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "failed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "identity credential without a photo",
+      "manifest": "individual",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": null
+            }
+          }
+        }
+      ],
+      "result": "no-request"
+    },
+    {
+      "name": "licence without a presence check",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "mso_mdoc",
+          "presence": null,
+          "holder": "device-1",
+          "status": "active",
+          "validUntil": "2027-01-05T00:00:00Z",
+          "jurisdiction": "US-CA",
+          "credential": {
+            "org.iso.18013.5.1": {
+              "given_name": "PAT",
+              "family_name": "EXAMPLE",
+              "birth_date": "1990-04-01",
+              "expiry_date": "2029-04-01",
+              "portrait": "(image)"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "another person's licence",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "mso_mdoc",
+          "presence": "failed",
+          "holder": "device-1",
+          "status": "active",
+          "validUntil": "2027-01-05T00:00:00Z",
+          "jurisdiction": "US-CA",
+          "credential": {
+            "org.iso.18013.5.1": {
+              "given_name": "PAT",
+              "family_name": "EXAMPLE",
+              "birth_date": "1990-04-01",
+              "expiry_date": "2029-04-01",
+              "portrait": "(image)"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "expired licence",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "mso_mdoc",
+          "presence": "passed",
+          "holder": "device-1",
+          "status": "active",
+          "validUntil": "2027-01-05T00:00:00Z",
+          "jurisdiction": "US-CA",
+          "credential": {
+            "org.iso.18013.5.1": {
+              "given_name": "PAT",
+              "family_name": "EXAMPLE",
+              "birth_date": "1990-04-01",
+              "expiry_date": "2026-12-01",
+              "portrait": "(image)"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "licence whose signed data has expired",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "mso_mdoc",
+          "presence": "passed",
+          "holder": "device-1",
+          "status": "active",
+          "validUntil": "2026-12-10T00:00:00Z",
+          "jurisdiction": "US-CA",
+          "credential": {
+            "org.iso.18013.5.1": {
+              "given_name": "PAT",
+              "family_name": "EXAMPLE",
+              "birth_date": "1990-04-01",
+              "expiry_date": "2029-04-01",
+              "portrait": "(image)"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "licence with a name but no family name",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "mso_mdoc",
+          "presence": "passed",
+          "holder": "device-1",
+          "status": "active",
+          "validUntil": "2027-01-05T00:00:00Z",
+          "jurisdiction": "US-CA",
+          "credential": {
+            "org.iso.18013.5.1": {
+              "given_name": "PAT",
+              "family_name": "",
+              "birth_date": "1990-04-01",
+              "expiry_date": "2029-04-01",
+              "portrait": "(image)"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "photo ID alone",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "passport",
+          "jurisdiction": "US",
+          "presence": "passed",
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2032-04-30",
+            "portrait": "(image)"
+          }
+        }
+      ],
+      "result": {
+        "credentials": [
+          "photo-id"
+        ],
+        "fields": [
+          {
+            "type": "commonName",
+            "value": "PAT EXAMPLE"
+          }
+        ],
+        "policies": [
+          "2.25.1000"
+        ],
+        "not_after": "2027-12-15T12:00:00Z",
+        "private": [
+          "photo-id: issuing_authority",
+          "photo-id: document_number",
+          "photo-id: issue_date",
+          "photo-id: expiry_date",
+          "photo-id: portrait"
+        ]
+      }
+    },
+    {
+      "name": "photo ID that expires before the certificate would",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "driving-licence",
+          "jurisdiction": "US-CA",
+          "presence": "passed",
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2027-03-01",
+            "portrait": "(image)"
+          }
+        }
+      ],
+      "result": {
+        "credentials": [
+          "photo-id"
+        ],
+        "fields": [
+          {
+            "type": "commonName",
+            "value": "PAT EXAMPLE"
+          }
+        ],
+        "policies": [
+          "2.25.1000"
+        ],
+        "not_after": "2027-03-01T00:00:00Z",
+        "private": [
+          "photo-id: issuing_authority",
+          "photo-id: document_number",
+          "photo-id: issue_date",
+          "photo-id: expiry_date",
+          "photo-id: portrait"
+        ]
+      }
+    },
+    {
+      "name": "photo ID and newsroom, linked by name and birth date",
+      "manifest": "journalist-licence",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "passport",
+          "jurisdiction": "US",
+          "presence": "passed",
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2032-04-30",
+            "portrait": "(image)"
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "givenName": "Pat",
+              "familyName": "Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        }
+      ],
+      "result": {
+        "credentials": [
+          "newsroom",
+          "photo-id"
+        ],
+        "fields": [
+          {
+            "type": "commonName",
+            "value": "PAT EXAMPLE"
+          },
+          {
+            "type": "organizationName",
+            "value": "Example News Ltd"
+          },
+          {
+            "type": "organizationIdentifier",
+            "value": "NTRGB-12345678"
+          },
+          {
+            "type": "title",
+            "value": "Photographer"
+          }
+        ],
+        "policies": [
+          "2.25.1001"
+        ],
+        "not_after": "2027-10-01T00:00:00Z",
+        "private": [
+          "newsroom: credentialSubject.givenName",
+          "newsroom: credentialSubject.familyName",
+          "newsroom: credentialSubject.birthDate",
+          "newsroom: credentialSubject.authorizes",
+          "photo-id: birth_date",
+          "photo-id: issuing_authority",
+          "photo-id: document_number",
+          "photo-id: issue_date",
+          "photo-id: expiry_date",
+          "photo-id: portrait"
+        ]
+      }
+    },
+    {
+      "name": "photo ID and newsroom, another birth date",
+      "manifest": "journalist-licence",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "passport",
+          "jurisdiction": "US",
+          "presence": "passed",
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1985-01-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2032-04-30",
+            "portrait": "(image)"
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "givenName": "Pat",
+              "familyName": "Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "photo ID with a middle name that the newsroom left out",
+      "manifest": "journalist-licence",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "passport",
+          "jurisdiction": "US",
+          "presence": "passed",
+          "credential": {
+            "given_name": "PAT LEE",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2032-04-30",
+            "portrait": "(image)"
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "givenName": "Pat",
+              "familyName": "Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "photo ID without a presence check",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "passport",
+          "jurisdiction": "US",
+          "presence": null,
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2032-04-30",
+            "portrait": "(image)"
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "another person's photo ID",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "passport",
+          "jurisdiction": "US",
+          "presence": "failed",
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2032-04-30",
+            "portrait": "(image)"
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "expired photo ID",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "passport",
+          "jurisdiction": "US",
+          "presence": "passed",
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2026-12-01",
+            "portrait": "(image)"
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "photo ID of a type that isn't accepted",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "residence-permit",
+          "jurisdiction": "US",
+          "presence": "passed",
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2032-04-30",
+            "portrait": "(image)"
+          }
+        }
+      ],
+      "result": "no-request"
+    },
+    {
+      "name": "photo ID from a jurisdiction that isn't accepted",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "driving-licence",
+          "jurisdiction": "US-TX",
+          "presence": "passed",
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2032-04-30",
+            "portrait": "(image)"
+          }
+        }
+      ],
+      "result": "no-request"
+    },
+    {
+      "name": "photo ID without a number",
+      "manifest": "individual-licence",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "passport",
+          "jurisdiction": "US",
+          "presence": "passed",
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": null,
+            "issue_date": "2022-05-01",
+            "expiry_date": "2032-04-30",
+            "portrait": "(image)"
+          }
+        }
+      ],
+      "result": "no-request"
+    },
+    {
+      "name": "unknown status",
+      "manifest": "individual",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "unknown",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        }
+      ],
+      "result": "status-unavailable"
+    },
+    {
+      "name": "name too long",
+      "manifest": "individual",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "direction-changing character in a name",
+      "manifest": "individual",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat \u202eelpmaxE",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    }
+  ],
+  "remaining": [
+    {
+      "name": "licence accepted, nothing left",
+      "manifest": "individual-licence",
+      "page": "licence",
+      "result": null,
+      "methods": [
+        "enrollment"
+      ]
+    },
+    {
+      "name": "no licence, only the identity credential",
+      "manifest": "individual-licence",
+      "page": null,
+      "result": {
+        "credentials": [
+          "identity"
+        ],
+        "sets": [
+          {
+            "options": [
+              [
+                "identity"
+              ]
+            ]
+          }
+        ]
+      },
+      "methods": [
+        "presentation"
+      ]
+    },
+    {
+      "name": "licence accepted, the authorization is still needed",
+      "manifest": "journalist-licence",
+      "page": "licence",
+      "result": {
+        "credentials": [
+          "newsroom",
+          "press"
+        ],
+        "sets": [
+          {
+            "options": [
+              [
+                "newsroom"
+              ]
+            ]
+          },
+          {
+            "options": [
+              [
+                "press"
+              ]
+            ],
+            "required": false
+          }
+        ]
+      },
+      "methods": [
+        "presentation"
+      ]
+    },
+    {
+      "name": "no licence, the newsroom checked it",
+      "manifest": "journalist-licence",
+      "page": null,
+      "result": {
+        "credentials": [
+          "newsroom-verified",
+          "press"
+        ],
+        "sets": [
+          {
+            "options": [
+              [
+                "newsroom-verified"
+              ]
+            ]
+          },
+          {
+            "options": [
+              [
+                "press"
+              ]
+            ],
+            "required": false
+          }
+        ]
+      },
+      "methods": [
+        "presentation"
+      ]
+    },
+    {
+      "name": "photo ID accepted, nothing left",
+      "manifest": "individual-licence",
+      "page": "photo-id",
+      "result": null,
+      "methods": [
+        "enrollment"
+      ]
+    },
+    {
+      "name": "photo ID accepted, the authorization is still needed",
+      "manifest": "journalist-licence",
+      "page": "photo-id",
+      "result": {
+        "credentials": [
+          "newsroom",
+          "press"
+        ],
+        "sets": [
+          {
+            "options": [
+              [
+                "newsroom"
+              ]
+            ]
+          },
+          {
+            "options": [
+              [
+                "press"
+              ]
+            ],
+            "required": false
+          }
+        ]
+      },
+      "methods": [
+        "presentation"
+      ]
+    },
+    {
+      "name": "no licence in the offer",
+      "manifest": "individual",
+      "page": null,
+      "result": {
+        "credentials": [
+          "identity"
+        ],
+        "sets": null
+      },
+      "methods": [
+        "presentation"
+      ]
+    }
+  ]
+}

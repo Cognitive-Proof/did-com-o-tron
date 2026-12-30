@@ -62,10 +62,12 @@ requires both `proof` and `principal-proof`. Both carry the signed capability.
 
 | Message | Body | Attachments |
 |---|---|---|
-| request | profile, identifier, key, proofing, renews? | csr |
-| challenge | ca_did, nonce, method, alg, sent_to for email-code, presentation for presentation | — |
-| response | nonce, code for email-code, presentation_thid for presentation | — |
+| request | profile, identifier, key, proofing, renews?, offer?, did? only with offer | csr |
+| challenge | ca_did, nonce, method, alg, sent_to for email-code, presentation for presentation, offer exactly when requested, page exactly when a document (a licence or a government photo ID) was accepted on the CA's page. With an offer, presentation includes request_sha256 and may be combined with sent_to | — |
+| response | nonce, code when the challenge has sent_to, presentation_thid for presentation | — |
 | status | state, fingerprint | — |
+| preview (only with an offer) | nonce, offer, certificate, agreement, presentation_thid for presentation | agreement |
+| approval (only with an offer) | nonce, preview_sha256 | — |
 | issue | serial, not_after, assurance? | chain |
 | ack (applicant accepts issue on request thread) | serial | — |
 | ack (CA confirms publication on revoke thread) | serial | — |
@@ -73,7 +75,10 @@ requires both `proof` and `principal-proof`. Both carry the signed capability.
 | decline | reason? | — |
 
 For presentation require [presentation binding](cawg-cert-enroll-1.0.md#presentation-binding).
-The pending record is local CA state. Never send it as an extra body field.
+`page` in the challenge is an array with the one query id. The pending record is local CA state. Never send it as an extra body field.
+With an offer apply the [offer](cawg-cert-enroll-1.0.md#offers) and [evidence](cawg-cert-enroll-1.0.md#evidence) rules too.
+The [schemas](../../schemas/revision-3.schema.json) `$defs/offer`, `$defs/preview` and `$defs/approval` define those bodies.
+A peer that doesn't support offers rejects the unlisted field. Never retry the same request without it.
 
 ## Transitions
 
@@ -85,6 +90,7 @@ timeout. Local cancellation before commit stops processing and reports failure t
 | Operation | Allowed sequence |
 |---|---|
 | Enrollment or renewal | request → challenge → response → optional pending status → issue → ack. A retryable code error returns to waiting for response. Pending confirmation blocks issue. Either party may decline before issue. |
+| The same, with an offer | request → challenge → response → optional pending status → preview → approval → issue → ack. A new preview cancels the last one and returns to waiting for approval. Without a valid approval there is no issue. An expired preview ends the operation unless a new one was sent first. |
 | Direct or delegated | request → consent → sign-request → signature → signed ack. A missing ack leaves file inclusion unknown. |
 | Identify or cosign | request → consent → signed ack |
 | Local VC grant | request → grant → local acceptance → granted ack |
@@ -116,7 +122,8 @@ timeout. Local cancellation before commit stops processing and reports failure t
 
 ## Interoperability checks
 
-Run the [exchange vectors](revision-3-vectors/README.md) alongside the checks below.
+Run the [exchange vectors](revision-3-vectors/README.md) alongside the checks below. The vectors
+don't cover offers, previews, approvals or DID principals yet.
 
 Use the [signed notification fixture](revision-3-fixture.json) at its supplied
 clock with the indicated authenticated peers and stored grant. Peer identifiers
@@ -142,6 +149,38 @@ Run each mutation independently against a fresh receiver unless stated otherwise
 | created_time 60 seconds ahead, then 61 | Accept, then reject |
 | Reply expires after the opening message | Reject |
 | Challenge without ca-proof, or with one by another DID | Refuse, send no code or presentation |
+| Request with an offer, challenge without it or with another digest | Wallet refuses offer-changed, sends no evidence |
+| Request with an offer the CA lacks | Refuse unsupported-offer. No certificate on mailbox control instead |
+| Nested presentation request differs from request_sha256 | Wallet refuses to present |
+| Document accepted on the page, request with another offer | Refuse offer-changed |
+| Invitation of a page check used twice, or after 30 minutes | Refuse enrollment-not-found |
+| Licence response made for another origin or nonce | The page refuses it, no invitation |
+| Document valid, but the presence check fails or wasn't done | No invitation |
+| Uploaded image, copy or screen instead of a government photo ID held live | No invitation |
+| Employee, student or press card as a photo ID, or an accepted type from a jurisdiction the offer doesn't list | No invitation |
+| Expired government photo ID | No invitation |
+| Identity credential valid, but the request didn't start from the page | Refuse enrollment-not-found |
+| Identity credential valid, but the person doesn't match its photo | Refuse proofing-failed, no preview |
+| Identity credential without a photo | No request. A CA that receives one refuses proofing-failed |
+| Person refuses facial comparison | Offer a check by an agent |
+| Document accepted, but the fingerprint isn't confirmed on the page | Refuse not-confirmed, no preview |
+| Document and authorization with different birth dates, or names that differ beyond case and spacing | Refuse proofing-failed |
+| Nested request asks for a document | Wallet refuses to present |
+| Two credentials bound to different holder keys, same name | Refuse proofing-failed |
+| Employment credential alone, or one offered as an authorization | Refuse proofing-failed |
+| Credential revoked between response and approval | No issue |
+| Preview without ca-proof, or by another CA | Refuse, no approval |
+| Approval of a replaced preview, or by a key other than the CSR key | Reject, no issue |
+| Offer, but issue without an approval | Applicant rejects the certificate |
+| Leaf has a subject, SAN, EKU, policy or validity that differs from the preview | Applicant rejects chain-mismatch, sends no ack |
+| Exact replay of the approval after issue | Same serial, no second certificate |
+| Certificate names a DID that doesn't list the key | Refuse did-mismatch before issue |
+| CSR key certified before, for the same person or another | Refuse key-reused |
+| Grant or consent by did:key, certificate without an email, matching leaf key | Accept |
+| The same with a DID that another key controls | Refuse did-mismatch |
+| DID principal, but the certificate has an email | Refuse email-mismatch |
+| DID document drops the key after the grant | Refuse new use. Earlier files keep their evidence |
+| DID can't be resolved at use | Refuse did-unavailable |
 | Real CA's challenge passed on over another connection | Refuse, the statement names other DIDs |
 | Email names another key fingerprint than the wallet shows | Person does not confirm, no code sent |
 | Presentation audience differs from ca_did | Refuse to present |

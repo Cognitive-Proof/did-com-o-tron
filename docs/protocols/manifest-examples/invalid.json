@@ -1,0 +1,965 @@
+{
+  "description": "Apply each change to a fresh copy of the base manifest. [path, value] sets or appends, [path] removes. Expect the code.",
+  "cases": [
+    {
+      "name": "unknown member",
+      "base": "individual",
+      "code": "schema",
+      "changes": [
+        [
+          "script",
+          "run()"
+        ]
+      ]
+    },
+    {
+      "name": "no practice statement",
+      "base": "individual",
+      "code": "schema",
+      "changes": [
+        [
+          "practice_statement"
+        ]
+      ]
+    },
+    {
+      "name": "lifetime over a year",
+      "base": "individual",
+      "code": "schema",
+      "changes": [
+        [
+          "certificate/max_days",
+          400
+        ]
+      ]
+    },
+    {
+      "name": "evidence older than the policy allows",
+      "base": "individual",
+      "code": "schema",
+      "changes": [
+        [
+          "evidence/identity/max_age_days",
+          900
+        ]
+      ]
+    },
+    {
+      "name": "a bearer credential would do",
+      "base": "individual",
+      "code": "schema",
+      "changes": [
+        [
+          "query/credentials/0/require_cryptographic_holder_binding",
+          false
+        ]
+      ]
+    },
+    {
+      "name": "licence format without a licence query",
+      "base": "individual",
+      "code": "schema",
+      "changes": [
+        [
+          "query/credentials/0/format",
+          "mso_mdoc"
+        ]
+      ]
+    },
+    {
+      "name": "organization with credentials",
+      "base": "individual",
+      "code": "schema",
+      "changes": [
+        [
+          "certificate/type",
+          "organization"
+        ]
+      ]
+    },
+    {
+      "name": "another site's address",
+      "base": "individual",
+      "code": "host",
+      "changes": [
+        [
+          "id",
+          "https://other.example/offers/individual"
+        ]
+      ]
+    },
+    {
+      "name": "ends before it starts",
+      "base": "individual",
+      "code": "window",
+      "changes": [
+        [
+          "valid_until",
+          "2026-11-01T00:00:00Z"
+        ]
+      ]
+    },
+    {
+      "name": "credential without an evidence entry",
+      "base": "journalist",
+      "code": "evidence",
+      "changes": [
+        [
+          "evidence/press"
+        ]
+      ]
+    },
+    {
+      "name": "set names an unknown credential",
+      "base": "journalist",
+      "code": "evidence",
+      "changes": [
+        [
+          "query/credential_sets/1/options/0/0",
+          "passport"
+        ]
+      ]
+    },
+    {
+      "name": "field uses a claim nobody asks for",
+      "base": "individual",
+      "code": "unqueried",
+      "changes": [
+        [
+          "fields/0/sources/0/path/1",
+          "legalName"
+        ]
+      ]
+    },
+    {
+      "name": "authorization can say anything",
+      "base": "journalist",
+      "code": "authorizes",
+      "changes": [
+        [
+          "query/credentials/1/claims/3/values"
+        ]
+      ]
+    },
+    {
+      "name": "employment alone would be enough",
+      "base": "journalist",
+      "code": "no-identity",
+      "changes": [
+        [
+          "query/credential_sets/0/options",
+          [
+            [
+              "newsroom"
+            ],
+            [
+              "identity",
+              "newsroom-verified"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "no newsroom approval needed",
+      "base": "journalist",
+      "code": "no-authorization",
+      "changes": [
+        [
+          "query/credential_sets/0/options",
+          [
+            [
+              "identity"
+            ],
+            [
+              "identity",
+              "newsroom"
+            ],
+            [
+              "newsroom-verified"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "no reason to accept the issuer",
+      "base": "individual",
+      "code": "issuer",
+      "changes": [
+        [
+          "evidence/identity/issuers/0/basis"
+        ]
+      ]
+    },
+    {
+      "name": "newsroom without a verified organization",
+      "base": "journalist",
+      "code": "issuer",
+      "changes": [
+        [
+          "evidence/newsroom/issuers/0/organization"
+        ]
+      ]
+    },
+    {
+      "name": "no limit on age",
+      "base": "individual",
+      "code": "age",
+      "changes": [
+        [
+          "evidence/identity/max_age_days"
+        ]
+      ]
+    },
+    {
+      "name": "job title for an individual",
+      "base": "individual",
+      "code": "field",
+      "changes": [
+        [
+          "fields/0/type",
+          "title"
+        ]
+      ]
+    },
+    {
+      "name": "no organization identifier",
+      "base": "journalist",
+      "code": "field",
+      "changes": [
+        [
+          "fields/2"
+        ]
+      ]
+    },
+    {
+      "name": "pseudonym beside a real name",
+      "base": "individual",
+      "code": "field",
+      "changes": [
+        [
+          "fields/1",
+          {
+            "type": "pseudonym",
+            "sources": [
+              {
+                "credential": "identity",
+                "path": [
+                  "credentialSubject",
+                  "name"
+                ]
+              }
+            ]
+          }
+        ],
+        [
+          "fields/2",
+          {
+            "type": "surname",
+            "sources": [
+              {
+                "credential": "identity",
+                "path": [
+                  "credentialSubject",
+                  "name"
+                ]
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "name": "name from a credential that doesn't prove it",
+      "base": "journalist",
+      "code": "source",
+      "changes": [
+        [
+          "fields/0/sources/0/credential",
+          "newsroom"
+        ]
+      ]
+    },
+    {
+      "name": "job title from a press card",
+      "base": "journalist",
+      "code": "source",
+      "changes": [
+        [
+          "fields/3/sources/0",
+          {
+            "credential": "press",
+            "path": [
+              "credentialSubject",
+              "cardNumber"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "name": "name missing in one combination",
+      "base": "journalist",
+      "code": "unfilled",
+      "changes": [
+        [
+          "fields/0/sources/1"
+        ]
+      ]
+    },
+    {
+      "name": "longer than a certificate allows",
+      "base": "individual",
+      "code": "length",
+      "changes": [
+        [
+          "fields/0/max_length",
+          65
+        ]
+      ]
+    },
+    {
+      "name": "email use without an email",
+      "base": "individual",
+      "code": "eku",
+      "changes": [
+        [
+          "certificate/eku/0",
+          "1.3.6.1.5.5.7.3.4"
+        ]
+      ]
+    },
+    {
+      "name": "nowhere to present the licence",
+      "base": "individual-licence",
+      "code": "page",
+      "changes": [
+        [
+          "page"
+        ]
+      ]
+    },
+    {
+      "name": "page on another site",
+      "base": "individual-licence",
+      "code": "page",
+      "changes": [
+        [
+          "page",
+          "https://other.example/enroll"
+        ]
+      ]
+    },
+    {
+      "name": "identity credential without a page",
+      "base": "individual",
+      "code": "page",
+      "changes": [
+        [
+          "page"
+        ]
+      ]
+    },
+    {
+      "name": "page that nothing needs",
+      "base": "journalist",
+      "code": "page",
+      "changes": [
+        [
+          "query/credentials",
+          [
+            {
+              "id": "newsroom-verified",
+              "format": "ldp_vc",
+              "meta": {
+                "type_values": [
+                  [
+                    "https://www.w3.org/2018/credentials#VerifiableCredential",
+                    "https://ca.example/types#VerifiedCertificateAuthorization"
+                  ]
+                ]
+              },
+              "claims": [
+                {
+                  "path": [
+                    "credentialSubject",
+                    "name"
+                  ]
+                },
+                {
+                  "path": [
+                    "credentialSubject",
+                    "jobTitle"
+                  ]
+                },
+                {
+                  "path": [
+                    "credentialSubject",
+                    "authorizes"
+                  ],
+                  "values": [
+                    "sponsor-validated"
+                  ]
+                },
+                {
+                  "path": [
+                    "credentialSubject",
+                    "verifiedAt"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "press",
+              "format": "ldp_vc",
+              "meta": {
+                "type_values": [
+                  [
+                    "https://www.w3.org/2018/credentials#VerifiableCredential",
+                    "https://ca.example/types#PressCard"
+                  ]
+                ]
+              },
+              "claims": [
+                {
+                  "path": [
+                    "credentialSubject",
+                    "cardNumber"
+                  ]
+                }
+              ]
+            }
+          ]
+        ],
+        [
+          "query/credential_sets/0/options",
+          [
+            [
+              "newsroom-verified"
+            ]
+          ]
+        ],
+        [
+          "evidence/identity"
+        ],
+        [
+          "evidence/newsroom"
+        ],
+        [
+          "match"
+        ],
+        [
+          "fields/0/sources/0"
+        ],
+        [
+          "fields/3/sources/0"
+        ],
+        [
+          "presence"
+        ]
+      ]
+    },
+    {
+      "name": "asks for the address",
+      "base": "individual-licence",
+      "code": "document",
+      "changes": [
+        [
+          "query/credentials/0/claims/4",
+          {
+            "path": [
+              "org.iso.18013.5.1",
+              "resident_address"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "name": "no portrait to compare with",
+      "base": "individual-licence",
+      "code": "document",
+      "changes": [
+        [
+          "query/credentials/0/claims/3"
+        ]
+      ]
+    },
+    {
+      "name": "keeps the portrait",
+      "base": "individual-licence",
+      "code": "presence",
+      "changes": [
+        [
+          "query/credentials/0/claims/3/intent_to_retain",
+          true
+        ]
+      ]
+    },
+    {
+      "name": "no presence check",
+      "base": "individual-licence",
+      "code": "presence",
+      "changes": [
+        [
+          "presence"
+        ]
+      ]
+    },
+    {
+      "name": "facial comparison without an alternative",
+      "base": "individual-licence",
+      "code": "presence",
+      "changes": [
+        [
+          "presence",
+          [
+            "face"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "identity credential without a presence check",
+      "base": "individual",
+      "code": "presence",
+      "changes": [
+        [
+          "presence"
+        ]
+      ]
+    },
+    {
+      "name": "presence check that nothing needs",
+      "base": "journalist",
+      "code": "presence",
+      "changes": [
+        [
+          "query/credentials",
+          [
+            {
+              "id": "newsroom-verified",
+              "format": "ldp_vc",
+              "meta": {
+                "type_values": [
+                  [
+                    "https://www.w3.org/2018/credentials#VerifiableCredential",
+                    "https://ca.example/types#VerifiedCertificateAuthorization"
+                  ]
+                ]
+              },
+              "claims": [
+                {
+                  "path": [
+                    "credentialSubject",
+                    "name"
+                  ]
+                },
+                {
+                  "path": [
+                    "credentialSubject",
+                    "jobTitle"
+                  ]
+                },
+                {
+                  "path": [
+                    "credentialSubject",
+                    "authorizes"
+                  ],
+                  "values": [
+                    "sponsor-validated"
+                  ]
+                },
+                {
+                  "path": [
+                    "credentialSubject",
+                    "verifiedAt"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "press",
+              "format": "ldp_vc",
+              "meta": {
+                "type_values": [
+                  [
+                    "https://www.w3.org/2018/credentials#VerifiableCredential",
+                    "https://ca.example/types#PressCard"
+                  ]
+                ]
+              },
+              "claims": [
+                {
+                  "path": [
+                    "credentialSubject",
+                    "cardNumber"
+                  ]
+                }
+              ]
+            }
+          ]
+        ],
+        [
+          "query/credential_sets/0/options",
+          [
+            [
+              "newsroom-verified"
+            ]
+          ]
+        ],
+        [
+          "evidence/identity"
+        ],
+        [
+          "evidence/newsroom"
+        ],
+        [
+          "match"
+        ],
+        [
+          "fields/0/sources/0"
+        ],
+        [
+          "fields/3/sources/0"
+        ],
+        [
+          "page"
+        ]
+      ]
+    },
+    {
+      "name": "identity credential without a photo",
+      "base": "individual",
+      "code": "presence",
+      "changes": [
+        [
+          "evidence/identity/portrait"
+        ]
+      ]
+    },
+    {
+      "name": "photo that nobody asks for",
+      "base": "individual",
+      "code": "unqueried",
+      "changes": [
+        [
+          "evidence/identity/portrait/1",
+          "photo"
+        ]
+      ]
+    },
+    {
+      "name": "photo as a public field",
+      "base": "individual",
+      "code": "source",
+      "changes": [
+        [
+          "fields/0/sources/0/path/1",
+          "portrait"
+        ]
+      ]
+    },
+    {
+      "name": "photo from an authorization",
+      "base": "journalist",
+      "code": "presence",
+      "changes": [
+        [
+          "evidence/newsroom/portrait",
+          [
+            "credentialSubject",
+            "name"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "doesn't ask when the licence expires",
+      "base": "individual-licence",
+      "code": "document",
+      "changes": [
+        [
+          "query/credentials/0/claims/2"
+        ]
+      ]
+    },
+    {
+      "name": "licence from an issuer DID",
+      "base": "individual-licence",
+      "code": "issuer",
+      "changes": [
+        [
+          "evidence/licence/issuers/0",
+          {
+            "id": "did:web:dmv.example",
+            "basis": "government",
+            "source": "https://ca.example/licences"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "credential issuer named by jurisdiction",
+      "base": "individual-licence",
+      "code": "issuer",
+      "changes": [
+        [
+          "evidence/identity/issuers/0",
+          {
+            "jurisdiction": "US-CA",
+            "basis": "audited",
+            "source": "https://ca.example/issuers"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "licence and authorization never tied together",
+      "base": "journalist-licence",
+      "code": "link",
+      "changes": [
+        [
+          "links"
+        ]
+      ]
+    },
+    {
+      "name": "link from a credential that isn't a licence",
+      "base": "journalist-licence",
+      "code": "link",
+      "changes": [
+        [
+          "links/0/document",
+          "newsroom-verified"
+        ]
+      ]
+    },
+    {
+      "name": "birth date of the licence isn't requested",
+      "base": "journalist-licence",
+      "code": "unqueried",
+      "changes": [
+        [
+          "query/credentials/0/claims/2"
+        ]
+      ]
+    },
+    {
+      "name": "press card beside an unlinked licence",
+      "base": "individual-licence",
+      "code": "link",
+      "changes": [
+        [
+          "query/credentials/3",
+          {
+            "id": "press",
+            "format": "ldp_vc",
+            "meta": {
+              "type_values": [
+                [
+                  "https://www.w3.org/2018/credentials#VerifiableCredential",
+                  "https://ca.example/types#PressCard"
+                ]
+              ]
+            },
+            "claims": [
+              {
+                "path": [
+                  "credentialSubject",
+                  "cardNumber"
+                ]
+              }
+            ]
+          }
+        ],
+        [
+          "evidence/press",
+          {
+            "kind": "supplementary",
+            "issuers": [
+              {
+                "id": "did:web:press.example"
+              }
+            ]
+          }
+        ],
+        [
+          "query/credential_sets/1",
+          {
+            "options": [
+              [
+                "press"
+              ]
+            ],
+            "required": false
+          }
+        ]
+      ]
+    },
+    {
+      "name": "employee card as a photo ID",
+      "base": "individual-licence",
+      "code": "schema",
+      "changes": [
+        [
+          "query/credentials/2/meta/document_types",
+          [
+            "passport",
+            "employee-card"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "photo ID without the accepted types",
+      "base": "individual-licence",
+      "code": "schema",
+      "changes": [
+        [
+          "query/credentials/2/meta/document_types"
+        ]
+      ]
+    },
+    {
+      "name": "photo ID with the address",
+      "base": "individual-licence",
+      "code": "document",
+      "changes": [
+        [
+          "query/credentials/2/claims/7",
+          {
+            "path": [
+              "address"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "name": "number of the photo ID isn't recorded",
+      "base": "individual-licence",
+      "code": "document",
+      "changes": [
+        [
+          "query/credentials/2/claims/3"
+        ]
+      ]
+    },
+    {
+      "name": "photo ID without an expiry",
+      "base": "individual-licence",
+      "code": "document",
+      "changes": [
+        [
+          "query/credentials/2/claims/5"
+        ]
+      ]
+    },
+    {
+      "name": "no portrait on the photo ID",
+      "base": "individual-licence",
+      "code": "document",
+      "changes": [
+        [
+          "query/credentials/2/claims/6"
+        ]
+      ]
+    },
+    {
+      "name": "photo ID used as supplementary evidence",
+      "base": "individual-licence",
+      "code": "document",
+      "changes": [
+        [
+          "evidence/photo-id/kind",
+          "supplementary"
+        ]
+      ]
+    },
+    {
+      "name": "keeps the portrait of the photo ID",
+      "base": "individual-licence",
+      "code": "presence",
+      "changes": [
+        [
+          "query/credentials/2/claims/6/intent_to_retain",
+          true
+        ]
+      ]
+    },
+    {
+      "name": "photo ID from a private issuer",
+      "base": "individual-licence",
+      "code": "issuer",
+      "changes": [
+        [
+          "evidence/photo-id/issuers/0/basis",
+          "audited"
+        ]
+      ]
+    },
+    {
+      "name": "number of the photo ID as a public field",
+      "base": "individual-licence",
+      "code": "source",
+      "changes": [
+        [
+          "fields/0/sources/1",
+          {
+            "credential": "photo-id",
+            "path": [
+              "document_number"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "name": "needs a licence and a photo ID",
+      "base": "individual-licence",
+      "code": "document",
+      "changes": [
+        [
+          "query/credential_sets/0/options/0",
+          [
+            "licence",
+            "photo-id"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "photo ID and authorization never tied together",
+      "base": "journalist-licence",
+      "code": "link",
+      "changes": [
+        [
+          "links/1"
+        ]
+      ]
+    },
+    {
+      "name": "birth date of the photo ID isn't requested",
+      "base": "journalist-licence",
+      "code": "unqueried",
+      "changes": [
+        [
+          "query/credentials/4/claims/2"
+        ]
+      ]
+    },
+    {
+      "name": "press OID for everybody",
+      "base": "journalist",
+      "code": "derived",
+      "changes": [
+        [
+          "certificate/policies/0",
+          "2.25.1002"
+        ]
+      ]
+    }
+  ]
+}
