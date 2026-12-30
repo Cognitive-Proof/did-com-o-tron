@@ -1,0 +1,373 @@
+{
+  "manifest": "https://cawg.io/protocols/cawg-cert-enroll/manifest/1.0",
+  "id": "https://ca.example/offers/journalist",
+  "version": "1",
+  "ca": "did:web:ca.example",
+  "test": true,
+  "valid_from": "2026-12-01T00:00:00Z",
+  "valid_until": "2027-06-01T00:00:00Z",
+  "title": "Newsroom journalist",
+  "summary": "Shows your name, your newsroom and your job title in everything you sign.",
+  "practice_statement": "https://ca.example/cps",
+  "certificate": {
+    "type": "sponsor",
+    "eku": [
+      "1.3.6.1.5.5.7.3.36"
+    ],
+    "policies": [
+      "2.25.1001"
+    ],
+    "max_days": 365,
+    "email": "never",
+    "did": "optional"
+  },
+  "proofing": "credentials",
+  "page": "https://ca.example/enroll/journalist",
+  "presence": [
+    "face",
+    "agent"
+  ],
+  "query": {
+    "credentials": [
+      {
+        "id": "identity",
+        "format": "ldp_vc",
+        "meta": {
+          "type_values": [
+            [
+              "https://www.w3.org/2018/credentials#VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ]
+          ]
+        },
+        "claims": [
+          {
+            "path": [
+              "credentialSubject",
+              "name"
+            ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "birthDate"
+            ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "verifiedAt"
+            ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "portrait"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "newsroom",
+        "format": "ldp_vc",
+        "meta": {
+          "type_values": [
+            [
+              "https://www.w3.org/2018/credentials#VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ]
+          ]
+        },
+        "claims": [
+          {
+            "path": [
+              "credentialSubject",
+              "name"
+            ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "birthDate"
+            ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "jobTitle"
+            ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "authorizes"
+            ],
+            "values": [
+              "sponsor-validated"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "newsroom-verified",
+        "format": "ldp_vc",
+        "meta": {
+          "type_values": [
+            [
+              "https://www.w3.org/2018/credentials#VerifiableCredential",
+              "https://ca.example/types#VerifiedCertificateAuthorization"
+            ]
+          ]
+        },
+        "claims": [
+          {
+            "path": [
+              "credentialSubject",
+              "name"
+            ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "jobTitle"
+            ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "authorizes"
+            ],
+            "values": [
+              "sponsor-validated"
+            ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "verifiedAt"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "press",
+        "format": "ldp_vc",
+        "meta": {
+          "type_values": [
+            [
+              "https://www.w3.org/2018/credentials#VerifiableCredential",
+              "https://ca.example/types#PressCard"
+            ]
+          ]
+        },
+        "claims": [
+          {
+            "path": [
+              "credentialSubject",
+              "cardNumber"
+            ]
+          }
+        ]
+      }
+    ],
+    "credential_sets": [
+      {
+        "options": [
+          [
+            "identity",
+            "newsroom"
+          ],
+          [
+            "newsroom-verified"
+          ]
+        ]
+      },
+      {
+        "options": [
+          [
+            "press"
+          ]
+        ],
+        "required": false
+      }
+    ]
+  },
+  "evidence": {
+    "identity": {
+      "kind": "identity",
+      "issuers": [
+        {
+          "id": "did:web:id.example",
+          "basis": "audited",
+          "source": "https://ca.example/issuers#id"
+        }
+      ],
+      "verified_at": [
+        "credentialSubject",
+        "verifiedAt"
+      ],
+      "max_age_days": 366,
+      "portrait": [
+        "credentialSubject",
+        "portrait"
+      ]
+    },
+    "newsroom": {
+      "kind": "authorization",
+      "authorizes": [
+        "credentialSubject",
+        "authorizes"
+      ],
+      "issuers": [
+        {
+          "id": "did:web:news.example",
+          "organization": {
+            "name": "Example News Ltd",
+            "identifier": "NTRGB-12345678"
+          }
+        }
+      ],
+      "recheck_days": 1
+    },
+    "newsroom-verified": {
+      "kind": "authorization",
+      "authorizes": [
+        "credentialSubject",
+        "authorizes"
+      ],
+      "validates_person": true,
+      "verified_at": [
+        "credentialSubject",
+        "verifiedAt"
+      ],
+      "max_age_days": 366,
+      "issuers": [
+        {
+          "id": "did:web:news.example",
+          "organization": {
+            "name": "Example News Ltd",
+            "identifier": "NTRGB-12345678"
+          }
+        }
+      ],
+      "recheck_days": 1
+    },
+    "press": {
+      "kind": "supplementary",
+      "issuers": [
+        {
+          "id": "did:web:press.example"
+        }
+      ]
+    }
+  },
+  "same_person": "holder-key",
+  "match": [
+    [
+      {
+        "credential": "identity",
+        "path": [
+          "credentialSubject",
+          "name"
+        ]
+      },
+      {
+        "credential": "newsroom",
+        "path": [
+          "credentialSubject",
+          "name"
+        ]
+      }
+    ],
+    [
+      {
+        "credential": "identity",
+        "path": [
+          "credentialSubject",
+          "birthDate"
+        ]
+      },
+      {
+        "credential": "newsroom",
+        "path": [
+          "credentialSubject",
+          "birthDate"
+        ]
+      }
+    ]
+  ],
+  "fields": [
+    {
+      "type": "commonName",
+      "sources": [
+        {
+          "credential": "identity",
+          "path": [
+            "credentialSubject",
+            "name"
+          ]
+        },
+        {
+          "credential": "newsroom-verified",
+          "path": [
+            "credentialSubject",
+            "name"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "organizationName",
+      "sources": [
+        {
+          "organization": "name"
+        }
+      ]
+    },
+    {
+      "type": "organizationIdentifier",
+      "sources": [
+        {
+          "organization": "identifier"
+        }
+      ]
+    },
+    {
+      "type": "title",
+      "sources": [
+        {
+          "credential": "newsroom",
+          "path": [
+            "credentialSubject",
+            "jobTitle"
+          ]
+        },
+        {
+          "credential": "newsroom-verified",
+          "path": [
+            "credentialSubject",
+            "jobTitle"
+          ]
+        }
+      ],
+      "optional": true
+    }
+  ],
+  "derived": [
+    {
+      "policy": "2.25.1002",
+      "credential": "press",
+      "meaning": "Held a press card accepted by this CA when the certificate was issued",
+      "url": "https://ca.example/policies/press"
+    }
+  ],
+  "agreement": {
+    "version": "2026-12",
+    "url": "https://ca.example/agreement",
+    "sha256": "ArYaitIrtys9fON3LiriQn0iD5T2b_7EbYil3suPDHM"
+  },
+  "records": {
+    "summary": "We keep the checked details and your approval, not the credentials themselves, for as long as our practice statement says.",
+    "url": "https://ca.example/privacy"
+  }
+}

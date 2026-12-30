@@ -128,8 +128,8 @@ binding, each once), `role` equal to the requested roles, no other `signer_paylo
 `x5chain`. The requester never asks the wallet to sign anything else.
 
 The signer's certificate is a CAWG `participant` (or, for flow 2, `agent`) certificate from the
-enrollment protocol: Ed25519 key, `digitalSignature`, `documentSigning` EKU, and an `rfc822Name` SAN
-for participants. Its key MUST equal the `signer_key` (`did:key`) bound in the Sign-off `consent`.
+enrollment protocol: Ed25519 key, `digitalSignature`, `documentSigning` EKU, and for participants an `rfc822Name` SAN,
+a DID as a `uniformResourceIdentifier` SAN, both or neither. Its key MUST equal the `signer_key` (`did:key`) bound in the Sign-off `consent`.
 
 Before building and again before committing, enforce the [shared status rules](cawg-didcomm-common-1.0.md#status-decisions)
 for every relied-on credential and non-root certificate. For delegation require the
@@ -229,7 +229,8 @@ A validator reading the manifest (did-com-o-tron's Verify page, `Engine::inspect
    one of them is a hard binding.
 4. The chain is checked against the CAWG trust list. c2pa-rs reports
    `cawg.identity.well-formed` and, when trusted, `cawg.x509.credential.trusted`; did-com-o-tron
-   also runs its own chain check and shows the leaf's email SANs.
+   also runs its own chain check and shows the leaf's email SANs. For a leaf without one, show the verified
+   subject and any DID in the SAN ([principal identifier](cawg-signoff-1.0.md#principal-identifier)).
 5. Only then are `cawg.consent` and `cawg.delegation` read, and only if this identity assertion
    references them (Sign-off, "Verifier: human → agent → consent").
 

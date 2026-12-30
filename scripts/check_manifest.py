@@ -1,0 +1,552 @@
+"""Check the enrollment manifest examples: schema, cross-member rules and evaluation.
+
+Rules and codes: docs/protocols/cawg-cert-enrollment-manifest-1.0.md
+"""
+
+import base64
+import hashlib
+import json
+import re
+import unicodedata
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+from itertools import product
+from pathlib import Path
+
+from jsonschema import Draft202012Validator as Validator
+
+NAMES = ("individual", "journalist", "individual-licence", "journalist-licence")
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLES = ROOT / "docs/protocols/manifest-examples"
+EMAIL_PROTECTION = "1.3.6.1.5.5.7.3.4"
+LICENCE = "mso_mdoc"
+PHOTO_ID = "photo-id"
+MDL = "org.iso.18013.5.1"
+MDL_CLAIMS = {
+    "given_name",
+    "family_name",
+    "birth_date",
+    "expiry_date",
+    "issuing_country",
+    "issuing_authority",
+    "portrait",
+}
+PHOTO_ID_RECORDED = {"issuing_authority", "document_number", "issue_date", "expiry_date", "portrait"}
+# By format: where the claims are, those that can be requested, those that must be.
+DOCUMENTS = {
+    LICENCE: ([MDL], MDL_CLAIMS, {"expiry_date", "portrait"}),
+    PHOTO_ID: ([], PHOTO_ID_RECORDED | {"given_name", "family_name", "birth_date"}, PHOTO_ID_RECORDED),
+}
+LINKED = ("given_name", "family_name", "birth_date")
+W3C_VC = "https://www.w3.org/2018/credentials#VerifiableCredential"
+PERSON = {"commonName", "givenName", "surname", "pseudonym"}
+ORGANIZATION = {"organizationName", "organizationIdentifier"}
+LIMITS = {
+    "commonName": 64,
+    "givenName": 128,
+    "surname": 128,
+    "pseudonym": 128,
+    "title": 64,
+    "organizationName": 64,
+    "organizationIdentifier": 128,
+}
+ALLOWED = {
+    "individual": PERSON,
+    "sponsor": PERSON | ORGANIZATION | {"title"},
+    "organization": ORGANIZATION | {"commonName"},
+}
+REQUIRED = {
+    "individual": {"commonName"},
+    "sponsor": {"commonName"} | ORGANIZATION,
+    "organization": {"commonName"} | ORGANIZATION,
+}
+
+
+class Refused(Exception):
+    pass
+
+
+def no_duplicates(pairs):
+    names = [k for k, _ in pairs]
+    if len(names) != len(set(names)):
+        raise ValueError("duplicate JSON name")
+    return dict(pairs)
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=no_duplicates)
+
+
+schema = read(ROOT / "schemas/cawg-cert-enrollment-manifest.schema.json")
+Validator.check_schema(schema)
+validator = Validator(schema)
+
+
+def digest(manifest):
+    # Equals JCS here: the member names are ASCII and the only numbers are integers.
+    text = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return base64.urlsafe_b64encode(hashlib.sha256(text.encode()).digest()).decode().rstrip("=")
+
+
+def instant(text):
+    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def queries(manifest):
+    return {q["id"]: q for q in manifest["query"]["credentials"]}
+
+
+def sets(manifest):
+    query = manifest["query"]
+    return query.get("credential_sets") or [{"options": [list(queries(manifest))]}]
+
+
+def combinations(manifest):
+    needed = [s["options"] for s in sets(manifest) if s.get("required", True)]
+    return [set().union(*choice) for choice in product(*needed)]
+
+
+def selections(manifest):
+    """Every set of credentials a person could present, with or without the optional ones."""
+    choices = [
+        s["options"] + ([] if s.get("required", True) else [[]]) for s in sets(manifest)
+    ]
+    return [set().union(*choice) for choice in product(*choices)]
+
+
+def documents(manifest):
+    """What is presented on the CA's page: licences and government photo IDs."""
+    return {i for i, q in queries(manifest).items() if q["format"] in DOCUMENTS}
+
+
+def document_claim(query, name):
+    return [*DOCUMENTS[query["format"]][0], name]
+
+
+def paths(source):
+    """The claims a credential source uses, in order."""
+    return source["paths"] if "paths" in source else [source["path"]]
+
+
+def remaining(manifest, accepted=None):
+    """The query that goes over DIDComm once the page has accepted a document, or None."""
+    query, on_page = manifest["query"], documents(manifest)
+    left = []
+    for s in sets(manifest):
+        if accepted and any(accepted in o for o in s["options"]):
+            options = [[i for i in o if i != accepted] for o in s["options"] if accepted in o]
+            options = [o for o in options if not on_page & set(o)]
+            if [] in options:
+                continue
+        else:
+            options = [o for o in s["options"] if not on_page & set(o)]
+        if options:
+            left.append({**s, "options": options})
+        elif s.get("required", True):
+            raise Refused("enrollment-not-found")
+    named = {i for s in left for o in s["options"] for i in o}
+    if not named:
+        return None
+    rest = {**query, "credentials": [q for q in query["credentials"] if q["id"] in named]}
+    if "credential_sets" in query:
+        rest["credential_sets"] = left
+    return rest
+
+
+def method(manifest, accepted, proofing):
+    rest = remaining(manifest, accepted)
+    if rest is None:
+        return "enrollment"
+    needed = any(s.get("required", True) for s in rest.get("credential_sets", [{}]))
+    return "presentation" if needed or "presentation" in proofing else "enrollment"
+
+
+def host_of(did):
+    return did.removeprefix("did:web:").split(":")[0].replace("%3A", ":").lower()
+
+
+def problems(m):
+    """The codes of every broken rule."""
+    if not validator.is_valid(m):
+        return {"schema"}
+    found = set()
+
+    def need(ok, code):
+        if not ok:
+            found.add(code)
+
+    need(m["id"].split("/")[2].lower() == host_of(m["ca"]), "host")
+    need(instant(m["valid_from"]) < instant(m["valid_until"]), "window")
+    kind = m["certificate"]["type"]
+    need(EMAIL_PROTECTION not in m["certificate"]["eku"], "eku")
+
+    types = [f["type"] for f in m["fields"]]
+    need(
+        len(types) == len(set(types))
+        and set(types) <= ALLOWED[kind]
+        and REQUIRED[kind] <= {f["type"] for f in m["fields"] if not f.get("optional")}
+        and not ("pseudonym" in types and {"givenName", "surname"} & set(types)),
+        "field",
+    )
+    for f in m["fields"]:
+        need(f.get("max_length", 0) <= LIMITS[f["type"]], "length")
+
+    if m["proofing"] == "ca-check":
+        need(all("record" in s for f in m["fields"] for s in f["sources"]), "source")
+        return found
+
+    query, evidence = queries(m), m["evidence"]
+    named = {i for s in sets(m) for option in s["options"] for i in option}
+    if not (
+        len(query) == len(m["query"]["credentials"])
+        and set(query) == set(evidence)
+        and named == set(query)
+    ):
+        return found | {"evidence"}
+
+    def queried(credential, path):
+        claims = query.get(credential, {"claims": []})["claims"]
+        return next((c for c in claims if c["path"] == path), None)
+
+    claims = [s for f in m["fields"] for s in f["sources"] if "credential" in s]
+    claims += [c for group in m.get("match", []) for c in group]
+    need(all(queried(c["credential"], p) for c in claims for p in paths(c)), "unqueried")
+
+    on_page = documents(m)
+    identity = {i for i, e in evidence.items() if e["kind"] == "identity"}
+    need(bool(identity) == ("page" in m), "page")
+    if "page" in m:
+        need(m["page"].split("/")[2].lower() == host_of(m["ca"]), "page")
+    need(bool(identity) == ("presence" in m), "presence")
+    need("agent" in m.get("presence", ["agent"]), "presence")
+    photos = {(i, *document_claim(query[i], "portrait")) for i in on_page}
+    for i, e in evidence.items():
+        need((i in identity - on_page) == ("portrait" in e), "presence")
+        if "portrait" in e:
+            need(queried(i, e["portrait"]), "unqueried")
+            photos.add((i, *e["portrait"]))
+    for f in m["fields"]:
+        for s in f["sources"]:
+            if "credential" in s:
+                need(not photos & {(s["credential"], *p) for p in paths(s)}, "source")
+                if s["credential"] in on_page:
+                    need(all(p[-1] in ("given_name", "family_name") for p in paths(s)), "source")
+    for i in on_page:
+        prefix, allowed, required = DOCUMENTS[query[i]["format"]]
+        claims = [c["path"] for c in query[i]["claims"]]
+        names = {p[-1] for p in claims}
+        need(
+            all(p == [*prefix, p[-1]] for p in claims)
+            and required <= names <= allowed
+            and not {"verified_at", "max_age_days", "recheck_days"} & set(evidence[i]),
+            "document",
+        )
+        need(evidence[i]["kind"] == "identity", "document")
+        portrait = queried(i, document_claim(query[i], "portrait"))
+        need(not portrait or portrait.get("intent_to_retain") is False, "presence")
+    for link in m.get("links", []):
+        if not (link["document"] in on_page and link["credential"] in set(query) - on_page):
+            found.add("link")
+            continue
+        for name in LINKED:
+            need(queried(link["document"], document_claim(query[link["document"]], name)), "unqueried")
+            need(queried(link["credential"], link[name]), "unqueried")
+    for chosen in selections(m):
+        need(len(chosen & on_page) <= 1, "document")
+        if chosen & on_page and chosen - on_page:
+            need(
+                any({k["document"], k["credential"]} <= chosen for k in m.get("links", [])),
+                "link",
+            )
+
+    proves_person = set()
+    for i, e in evidence.items():
+        is_identity, is_authorization = e["kind"] == "identity", e["kind"] == "authorization"
+        if is_identity or (is_authorization and e.get("validates_person")):
+            proves_person.add(i)
+        need(is_authorization or "validates_person" not in e, "issuer")
+        need(is_authorization == ("authorizes" in e), "authorizes")
+        if "authorizes" in e:
+            claim = queried(i, e["authorizes"])
+            need(claim, "unqueried")
+            need(claim and len(claim.get("values", [])) == 1, "authorizes")
+        if "verified_at" in e:
+            need(queried(i, e["verified_at"]), "unqueried")
+        for issuer in e["issuers"]:
+            need(is_identity == ("basis" in issuer and "source" in issuer), "issuer")
+            need(is_authorization == ("organization" in issuer), "issuer")
+            need((i in on_page) == ("jurisdiction" in issuer), "issuer")
+            need(i not in on_page or issuer.get("basis") == "government", "issuer")
+        dated = {"verified_at", "max_age_days"} & set(e)
+        must = e.get("validates_person") or any(x.get("basis") == "audited" for x in e["issuers"])
+        need(len(dated) == 2 or (not dated and not must), "age")
+
+    authorizations = {i for i, e in evidence.items() if e["kind"] == "authorization"}
+    for combo in combinations(m):
+        need(combo & proves_person, "no-identity")
+        if kind == "sponsor":
+            need(len(combo & authorizations) == 1, "no-authorization")
+
+    for f in m["fields"]:
+        for s in f["sources"]:
+            if f["type"] in ORGANIZATION:
+                expected = {"organizationName": "name", "organizationIdentifier": "identifier"}
+                need(s == {"organization": expected[f["type"]]}, "source")
+            elif "credential" in s:
+                need("paths" not in s or f["type"] == "commonName", "source")
+                need(s["credential"] in (authorizations if f["type"] == "title" else proves_person), "source")
+            else:
+                need(False, "source")
+        if not f.get("optional"):
+            for combo in combinations(m):
+                filled = any(
+                    s["credential"] in combo if "credential" in s else combo & authorizations
+                    for s in f["sources"]
+                )
+                need(filled, "unfilled")
+
+    for d in m.get("derived", []):
+        need(d["credential"] in query and d["policy"] not in m["certificate"]["policies"], "derived")
+    return found
+
+
+def value_at(credential, path):
+    for name in path:
+        if not isinstance(credential, dict) or name not in credential:
+            return None
+        credential = credential[name]
+    return credential
+
+
+def matches(query, evidence, held):
+    credential = held["credential"]
+    if query["format"] != held["format"]:
+        return False
+    if query["format"] in DOCUMENTS:
+        if held.get("document_type") not in query["meta"].get("document_types", [None]):
+            return False
+        issuer = held["jurisdiction"]
+    elif query["format"] == "dc+sd-jwt":
+        if credential.get("vct") not in query["meta"]["vct_values"]:
+            return False
+        issuer = credential.get("iss")
+    else:
+        types = {W3C_VC if t == "VerifiableCredential" else t for t in credential["type"]}
+        if not any(set(wanted) <= types for wanted in query["meta"]["type_values"]):
+            return False
+        issuer = credential["issuer"]
+    if issuer not in {i.get("id", i.get("jurisdiction")) for i in evidence["issuers"]}:
+        return False
+    for claim in query["claims"]:
+        value = value_at(credential, claim["path"])
+        if value is None:
+            return False
+        # JSON tells true from 1. Python doesn't.
+        if not any(type(v) is type(value) and v == value for v in claim.get("values", [value])):
+            return False
+    return True
+
+
+def select(m, held):
+    """Wallet: the credentials to present, by query id."""
+    found = {}
+    for i, query in queries(m).items():
+        found[i] = next((h for h in held if matches(query, m["evidence"][i], h)), None)
+    chosen = {}
+    for s in sets(m):
+        option = next((o for o in s["options"] if all(found[i] for i in o)), None)
+        if option:
+            chosen.update({i: found[i] for i in option})
+        elif s.get("required", True):
+            raise Refused("no-request")
+    return {i: chosen[i] for i in queries(m) if i in chosen}
+
+
+def normal(value, limit=None):
+    if not isinstance(value, str):
+        raise Refused("proofing-failed")
+    value = re.sub(r"\s+", " ", unicodedata.normalize("NFC", value)).strip()
+    if (
+        not value
+        or any(unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co", "Cn") for c in value)
+        or (limit and len(value) > limit)
+    ):
+        raise Refused("proofing-failed")
+    return value
+
+
+def evaluate(m, presented, now):
+    """CA, and the wallet beforehand: what these credentials give."""
+
+    def check(ok, code="proofing-failed"):
+        if not ok:
+            raise Refused(code)
+
+    query, evidence = queries(m), m["evidence"]
+    for s in sets(m):
+        if s.get("required", True):
+            check(any(all(i in presented for i in o) for o in s["options"]))
+    check(presented and all(matches(query[i], evidence[i], h) for i, h in presented.items()))
+
+    ends = [now + timedelta(days=m["certificate"]["max_days"])]
+    for i, h in presented.items():
+        if h["format"] != PHOTO_ID:  # A physical document has no status to look up.
+            check(h["status"] != "unknown", "status-unavailable")
+            check(h["status"] == "active")
+        if h["format"] in DOCUMENTS:
+            # A licence's signed data can expire within weeks. The document itself sets the end.
+            if h["format"] == LICENCE:
+                check(h.get("validUntil") and now < instant(h["validUntil"]))
+            expiry = value_at(h["credential"], document_claim(query[i], "expiry_date"))
+            ends.append(instant(expiry + "T00:00:00Z"))
+            check(now < ends[-1])
+        elif h.get("validUntil"):
+            ends.append(instant(h["validUntil"]))
+            check(now < ends[-1])
+        else:
+            check(evidence[i]["kind"] != "authorization")
+        if "verified_at" in evidence[i]:
+            verified = instant(value_at(h["credential"], evidence[i]["verified_at"]))
+            check(timedelta(0) <= now - verified <= timedelta(days=evidence[i]["max_age_days"]))
+    for i, h in presented.items():
+        check(evidence[i]["kind"] != "identity" or h.get("presence") == "passed")
+    others = {i for i, h in presented.items() if h["format"] not in DOCUMENTS}
+    check(len({presented[i]["holder"] for i in others}) <= 1)
+
+    def at(i, path):
+        return normal(value_at(presented[i]["credential"], path))
+
+    def claim(c):
+        return " ".join(at(c["credential"], p) for p in paths(c))
+
+    linked = False
+    for link in m.get("links", []):
+        document, other = link["document"], link["credential"]
+        if document in presented and other in presented:
+            for name in LINKED:
+                ours = at(document, document_claim(query[document], name))
+                check(ours.casefold() == at(other, link[name]).casefold())
+            linked = True
+    check(linked or not others or len(others) == len(presented))
+
+    for group in m.get("match", []):
+        check(len({claim(c) for c in group if c["credential"] in presented}) <= 1)
+
+    organization = {}
+    for i, h in presented.items():
+        for issuer in evidence[i]["issuers"]:
+            if issuer.get("id") == h["credential"].get("issuer", h["credential"].get("iss")):
+                organization = issuer.get("organization", organization)
+
+    fields, public = [], set()
+    for f in m["fields"]:
+        limit, values = f.get("max_length", LIMITS[f["type"]]), set()
+        for s in f["sources"]:
+            if "organization" in s and organization:
+                values.add(normal(organization[s["organization"]], limit))
+            elif s.get("credential") in presented:
+                values.add(normal(claim(s), limit))
+                public.update((s["credential"], *p) for p in paths(s))
+        check(len(values) == 1 or (not values and f.get("optional")))
+        fields += [{"type": f["type"], "value": v} for v in values]
+
+    policies = list(m["certificate"]["policies"])
+    policies += [d["policy"] for d in m.get("derived", []) if d["credential"] in presented]
+    return {
+        "credentials": list(presented),
+        "fields": fields,
+        "policies": policies,
+        "not_after": min(ends).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "private": [
+            f"{i}: {'.'.join(c['path'])}"
+            for i in presented
+            for c in query[i]["claims"]
+            if (i, *c["path"]) not in public
+        ],
+    }
+
+
+def change(target, path, *value):
+    *parents, last = path.split("/")
+    for p in parents:
+        target = target[int(p) if isinstance(target, list) else p]
+    if isinstance(target, list):
+        last = int(last)
+        if value and last == len(target):
+            target.append(value[0])
+            return
+    if value:
+        target[last] = value[0]
+    else:
+        del target[last]
+
+
+def main():
+    manifests = {n: read(EXAMPLES / f"{n}.json") for n in NAMES}
+    for name, m in manifests.items():
+        assert not problems(m), (name, problems(m))
+        print("PASS valid", name, digest(m))
+
+    invalid = read(EXAMPLES / "invalid.json")["cases"]
+    for case in invalid:
+        m = deepcopy(manifests[case["base"]])
+        for edit in case["changes"]:
+            change(m, *edit)
+        assert case["code"] in problems(m), (case["name"], problems(m))
+    print("PASS invalid manifests", len(invalid))
+
+    cases = read(EXAMPLES / "evaluate.json")
+    now = instant(cases["now"])
+    for case in cases["cases"]:
+        m = manifests[case["manifest"]]
+        try:
+            result = evaluate(m, select(m, case["held"]), now)
+        except Refused as refused:
+            result = str(refused)
+        assert result == case["result"], (case["name"], result)
+    print("PASS evaluation", len(cases["cases"]))
+
+    for case in cases["remaining"]:
+        m = manifests[case["manifest"]]
+        rest = remaining(m, case["page"])
+        result = rest and {
+            "credentials": [q["id"] for q in rest["credentials"]],
+            "sets": rest.get("credential_sets"),
+        }
+        assert result == case["result"], (case["name"], result)
+        assert [method(m, case["page"], [])] == case["methods"], case["name"]
+    print("PASS remaining query", len(cases["remaining"]))
+
+    # The offer needs a document and the page accepted none.
+    m = deepcopy(manifests["individual-licence"])
+    m["query"]["credential_sets"][0]["options"] = [["licence"], ["photo-id"]]
+    try:
+        remaining(m)
+    except Refused as refused:
+        assert str(refused) == "enrollment-not-found"
+    else:
+        raise AssertionError("went on without the document")
+    print("PASS missing document")
+
+    # A CA can't take the wallet's word for it: the same checks, on what was actually sent.
+    journalist = manifests["journalist"]
+    held = cases["cases"][1]["held"]
+    for sent in ({"identity": held[0]}, {"identity": held[0], "newsroom": held[0]}, {}):
+        try:
+            evaluate(journalist, sent, now)
+        except Refused as refused:
+            assert str(refused) == "proofing-failed"
+        else:
+            raise AssertionError("accepted an incomplete presentation")
+    print("PASS incomplete presentations")
+
+    # Only the press card is left: the person decides whether anything goes over DIDComm.
+    m = deepcopy(manifests["journalist-licence"])
+    m["query"]["credential_sets"][0]["options"] = [["licence"]]
+    assert method(m, "licence", ["enrollment"]) == "enrollment"
+    assert method(m, "licence", ["enrollment", "presentation"]) == "presentation"
+    print("PASS optional credentials after a document")
+
+
+if __name__ == "__main__":
+    main()

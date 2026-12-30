@@ -269,7 +269,7 @@ Any sign-in with a card makes the link, so a person who used the service's web p
 that, the login provider isn't needed for a `grant` or a `revoke`. A new wallet, or a card with a new key, is linked once in
 the same way, and the grants of both are listed together.
 
-This is for cards. With a certificate no link is needed: its verified email address already identifies the person.
+This is for cards. With a certificate no link is needed: its verified email address, or without one its key, already identifies the person.
 
 ### Public evidence
 

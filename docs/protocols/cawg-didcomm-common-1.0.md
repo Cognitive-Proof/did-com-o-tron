@@ -5,6 +5,7 @@
 | Document | Scope |
 |---|---|
 | [Certificate Enrollment](cawg-cert-enroll-1.0.md) | Issue, renew and revoke participant and agent certificates |
+| [Certificate Enrollment Manifest](cawg-cert-enrollment-manifest-1.0.md) | Describe an offer: evidence, public fields and terms |
 | [Sign-off and X.509 Delegation](cawg-signoff-1.0.md) | Approve an asset, accept a grant and authorize consent |
 | [Identity Assertion Assembly and Verification](cawg-identity-assertion-1.0.md) | Build and verify the X.509 manifest |
 | [ZCAP Delegation](cawg-zcap-delegation-1.0.md) | Authorize an ICA service using the Sign-off message family |
@@ -81,9 +82,10 @@ when computing `attachments_sha256`. Include every other attachment's complete `
 
 | Message | Required and excluded IDs | Authorized keys in order |
 |---|---|---|
-| Enrollment challenge | `ca-proof` | CA's authorized DID method |
+| Enrollment challenge, preview | `ca-proof` | CA's authorized DID method |
 | Enrollment response | `proof` | CSR key |
 | Renewal response | `proof`, `prior-proof` | New CSR key, old leaf key |
+| Enrollment approval, also for a renewal | `proof` | CSR key |
 | Enrollment revoke | `proof` | From the applicant: the certificate's key. From the CA: an `assertionMethod` key of the [stored `ca_did`](cawg-cert-enroll-1.0.md#revoke-signed-either-party) |
 | Sign-off request, including ZCAP and agent acceptance | `requester-proof` | Requester's authorized DID method |
 | Sign-off consent, grant (VC), acceptance | `proof` | Wallet signer, principal or accepting agent respectively |
@@ -111,7 +113,7 @@ its parent. A step may have a shorter limit of its own, which ends only that ste
 | Opening message | Longest lifetime | Shorter limits inside it |
 |---|---|---|
 | Sign-off `request` | 24 hours, or 7 days for `delegate` and `accept` | `sign-request`: 5 minutes by default |
-| Enrollment `request` | 24 hours, or 7 days when `enrollment` is offered | `challenge`: 15 minutes, 10 for `email-code`. It limits receipt of the `response` only |
+| Enrollment `request` | 24 hours, or 7 days when `enrollment` is offered | `challenge`: 15 minutes, 10 for `email-code`. It limits receipt of the `response` only. `preview`: 24 hours, for receipt of the `approval` |
 | `revoke`, `withdraw`, `notice` | 24 hours | none |
 
 Refuse an opening message with a longer lifetime. Waiting for a person, for example to confirm a
@@ -225,12 +227,13 @@ For ZCAP, `link_url` MUST be on the verified host.
 
 ## CA proof
 
-Every Enrollment `challenge` MUST carry `ca-proof`, for every method including `renewal`. It has the form of a
+Every Enrollment `challenge` MUST carry `ca-proof`, for every method including `renewal`. So MUST every `preview`, checked against
+the `ca_did` of the challenge on that thread, since its body has none. It has the form of a
 [requester proof](#requester-proof), with `body.ca_did` in place of `body.requester_did`, and
 `attachments_sha256` covers every attachment but `ca-proof` itself. The wallet makes the same four checks
 and shows the host in the same way. On a missing proof or a failed check it MUST refuse with
 `e.p.msg.cawg-cert-enroll.ca-unverified`. Until the proof verifies, the wallet MUST NOT ask for a
-code, present a credential or send a `response`.
+code, present a credential or send a `response`, and until a preview's proof verifies it MUST NOT send an `approval`.
 
 The statement names both connection DIDs, so a fake CA cannot pass on a real CA's challenge.
 It can still sign with a domain of its own. See
