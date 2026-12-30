@@ -32,7 +32,7 @@ Pin the policy at commit [`0cedf05`](https://github.com/decentralized-identity/c
 | [#13](https://github.com/decentralized-identity/cawg-certificate-policy/pull/13) Levels of assurance | LOA1 for a mailbox only (a draft not posted yet adds a DID as the alternative, one of the two per certificate), LOA2 for verified identity, email optional at LOA2 | Profiles, SAN and Sign-off |
 | [#20](https://github.com/decentralized-identity/cawg-certificate-policy/pull/20) DID in the certificate | A certificate can name the subscriber's DID at their request | Sign-off without an email |
 | [#21](https://github.com/decentralized-identity/cawg-certificate-policy/pull/21) Presence check for an mDL | The person is compared with the licence's portrait, live | Any case with a mobile driver's licence |
-| Professional names (a draft not posted yet) | A certificate can show a stage name or pen name that the CA has verified, in `pseudonym`, while it keeps the legal name private | Creators known by another name |
+| [#22](https://github.com/decentralized-identity/cawg-certificate-policy/pull/22) Professional names | A certificate can show a stage name or pen name that the CA has verified, in `pseudonym`, while it keeps the legal name private | Creators known by another name |
 
 If a pull request changes or is rejected, revisit every row and section that cites it.
 

@@ -284,7 +284,7 @@ reuses evidence has the method `renewal`.
 ## Professional names
 
 A stage name or pen name rarely appears on an ID. An offer for one says so with `professional_name`, and the certificate then shows that name **instead of** the legal name, which only the CA knows
-*(proposed, in a policy change that isn't filed yet)*. It replaces no other check: the person's identity is verified exactly as for a certificate with their legal name.
+*(proposed, [#22](https://github.com/decentralized-identity/cawg-certificate-policy/pull/22))*. It replaces no other check: the person's identity is verified exactly as for a certificate with their legal name.
 
 ```jsonc
 "page": "https://ca.example/enroll/professional-name",
