@@ -106,7 +106,7 @@ before each use of a grant. Once the document no longer lists the key, the grant
 | any other DID | none. Resolve it now. If that fails or the key isn't listed, report the DID as unverified. The certificate and its key are still verified |
 
 So a wallet SHOULD ask for a DID that can change to be [named in the certificate](cawg-cert-enroll-1.0.md#a-did-in-the-certificate),
-or use the `did:key`. The policy doesn't allow a DID in the certificate yet: [#20](https://github.com/decentralized-identity/cawg-certificate-policy/pull/20) proposes it.
+or use the `did:key`. The policy doesn't allow a DID in the certificate yet: [#13](https://github.com/decentralized-identity/cawg-certificate-policy/pull/13) proposes it at LOA1 and [#20](https://github.com/decentralized-identity/cawg-certificate-policy/pull/20) at LOA2.
 
 A DID shows control of a key. It doesn't prove a name, or a right to the domain in a `did:web`: show the certificate's
 verified name beside it. It doesn't hide links between files either, because each carries the same certificate. For separate pseudonyms
