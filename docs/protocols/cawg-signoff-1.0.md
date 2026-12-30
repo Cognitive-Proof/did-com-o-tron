@@ -112,6 +112,9 @@ A DID shows control of a key. It doesn't prove a name, or a right to the domain 
 verified name beside it. It doesn't hide links between files either, because each carries the same certificate. For separate pseudonyms
 use a separate certificate, key and DID for each.
 
+A certificate can show a [professional name](cawg-cert-enroll-1.0.md#professional-name) in `pseudonym` instead of a legal name. Wherever the requester, the wallet or a verifier
+shows that name to a person, it MUST say that it is a professional name, and MUST NOT present it as a legal one. As with any name, it is never matched.
+
 ## Message flows
 
 ```

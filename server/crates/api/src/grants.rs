@@ -78,6 +78,9 @@ pub struct Grant {
     /// Who granted it: `mailto:…` or a DID, from the principal's certificate.
     pub principal: String,
     pub principal_name: Option<String>,
+    /// Set when that is a professional name, not a legal one.
+    #[serde(default)]
+    pub principal_pseudonym: Option<String>,
     /// The principal's did:key (their certificate's key).
     pub principal_key: String,
     /// The principal's CAWG certificate chain (base64 DER, leaf first), as
@@ -720,6 +723,7 @@ impl GrantExchange {
             credential: vc,
             principal,
             principal_name: leaf.common_name,
+            principal_pseudonym: leaf.pseudonym,
             principal_key: body.signer_key,
             principal_x5c: chain.iter().map(|c| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, c)).collect(),
             scope: self.delegation.scope.clone(),

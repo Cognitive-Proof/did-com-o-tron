@@ -137,6 +137,9 @@ pub fn render(report: &Report) -> String {
     }
     for id in &report.identities {
         line(format!("\nIdentity {}: {} ({})", id.label, id.signer.as_deref().unwrap_or("?"), id.sig_type));
+        if let Some(name) = &id.pseudonym {
+            line(format!("  professional name, not a legal name: {name}"));
+        }
         line(format!("  {}: {}  roles: {}  covers: {}", if id.dids.is_empty() { "emails" } else { "DIDs" }, [id.emails.as_slice(), &id.dids].concat().join(", "), id.roles.join(", "), id.referenced.join(", ")));
         line(row(id.status != "invalid", "cawg.identity.status", &id.status));
         line(row(id.chain_ok, "cawg.identity.x509_chain", id.chain_error.as_deref().unwrap_or("chains to the CAWG root")));

@@ -9,6 +9,8 @@ use x509_parser::{extensions::GeneralName, prelude::*};
 
 /// OID of the Ed25519 public-key algorithm.
 const ED25519_OID: &str = "1.3.101.112";
+/// OID of the `pseudonym` subject attribute.
+const PSEUDONYM_OID: &str = "2.5.4.65";
 
 /// What we learn from a verified identity signer's leaf certificate.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +21,20 @@ pub struct LeafCert {
     /// DIDs among the uniformResourceIdentifier subject alternative names.
     pub dids: Vec<String>,
     pub common_name: Option<String>,
+    /// A professional name, such as a stage name, that the certificate shows
+    /// instead of a legal name.
+    pub pseudonym: Option<String>,
+}
+
+impl LeafCert {
+    /// The name to show for its holder, which says so when it isn't a legal name.
+    pub fn shown_name(&self) -> Option<String> {
+        match (&self.pseudonym, &self.common_name) {
+            (Some(p), Some(cn)) if p != cn => Some(format!("{cn}, {p} (professional name)")),
+            (Some(p), _) => Some(format!("{p} (professional name)")),
+            (None, cn) => cn.clone(),
+        }
+    }
 }
 
 /// Splits a PEM certificate chain into DER certificates, leaf first.
@@ -122,7 +138,7 @@ pub fn verify_chain(chain: &[Vec<u8>], root_pem: &str) -> Result<LeafCert> {
     leaf_cert(leaf)
 }
 
-/// Reads the key, emails, DIDs and common name from a leaf certificate, without
+/// Reads the key, emails, DIDs and names from a leaf certificate, without
 /// verifying its chain.
 pub fn leaf_info(der: &[u8]) -> Result<LeafCert> {
     let (_, cert) = X509Certificate::from_der(der).map_err(|e| anyhow!("certificate: {e}"))?;
@@ -144,7 +160,9 @@ fn leaf_cert(cert: &X509Certificate) -> Result<LeafCert> {
         }
     }
     let common_name = cert.subject().iter_common_name().next().and_then(|cn| cn.as_str().ok()).map(str::to_string);
-    Ok(LeafCert { ed25519_key, emails, dids, common_name })
+    let mut attributes = cert.subject().iter_attributes();
+    let pseudonym = attributes.find(|a| a.attr_type().to_id_string() == PSEUDONYM_OID).and_then(|a| a.as_str().ok()).map(str::to_string);
+    Ok(LeafCert { ed25519_key, emails, dids, common_name, pseudonym })
 }
 
 #[cfg(test)]

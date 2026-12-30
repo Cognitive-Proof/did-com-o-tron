@@ -142,7 +142,7 @@ pub fn verify(inspection: &Inspection, cawg_root_pem: &str, status: Option<Statu
         Ok(leaf) => {
             let key_ok = keys::did_key(&leaf.ed25519_key) == issuer;
             match (key_ok, principal::supported(&principal, &leaf)) {
-                (true, Ok(())) => (true, format!("{} ({principal}) holds {issuer}: CAWG certificate verified", leaf.common_name.as_deref().unwrap_or("the principal"))),
+                (true, Ok(())) => (true, format!("{} ({principal}) holds {issuer}: CAWG certificate verified", leaf.shown_name().as_deref().unwrap_or("the principal"))),
                 (false, _) => (false, "the certificate's key is not the delegation's issuer".to_string()),
                 (_, Err((_, e))) => (false, e),
             }

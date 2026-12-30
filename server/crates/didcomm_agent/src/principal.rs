@@ -83,7 +83,7 @@ mod tests {
 
     fn leaf(emails: &[&str], dids: &[&str]) -> LeafCert {
         let all = |list: &[&str]| list.iter().map(|s| s.to_string()).collect();
-        LeafCert { ed25519_key: [7; 32], emails: all(emails), dids: all(dids), common_name: Some("Zoë Specimen".into()) }
+        LeafCert { ed25519_key: [7; 32], emails: all(emails), dids: all(dids), common_name: Some("Zoë Specimen".into()), pseudonym: None }
     }
 
     #[test]

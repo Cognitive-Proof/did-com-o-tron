@@ -152,12 +152,17 @@ fn did_key(key: &SigningKey) -> String {
 /// A wallet with a certificate by `ca` for a person: with a verified name, and
 /// the DIDs it names.
 fn wallet_of(ca: &Ca, n: u8, serial: u64, dids: &[&str]) -> SignoffWallet {
-    let mut params = dated(CertificateParams::default());
-    params.distinguished_name = name(&[
+    let legal = [
         (DnType::CommonName, "Zoë Specimen"),
         (DnType::CustomDnType(vec![2, 5, 4, 42]), "Zoë"),
         (DnType::CustomDnType(vec![2, 5, 4, 4]), "Specimen"),
-    ]);
+    ];
+    wallet_named(ca, n, serial, dids, &legal)
+}
+
+fn wallet_named(ca: &Ca, n: u8, serial: u64, dids: &[&str], subject: &[(DnType, &str)]) -> SignoffWallet {
+    let mut params = dated(CertificateParams::default());
+    params.distinguished_name = name(subject);
     params.serial_number = Some(serial.into());
     params.subject_alt_names = dids.iter().map(|did| SanType::URI((*did).try_into().unwrap())).collect();
     params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
@@ -289,6 +294,7 @@ async fn people_without_an_email_sign_off_and_consent() {
         assert_eq!(view["inspection"]["identities"][0]["status"], "trusted", "{view}");
         let signer = &view["signoff"]["signer"];
         assert_eq!((&signer["common_name"], &signer["emails"]), (&json!("Zoë Specimen"), &json!([])));
+        assert_eq!((&signer["pseudonym"], &view["inspection"]["identities"][0]["pseudonym"]), (&json!(null), &json!(null)));
         assert_eq!(view["consent"]["subject"], subject);
         assert_eq!(view["consent"]["valid"], true, "{}", view["consent"]);
         assert!(view["consent"]["agreement_text"].as_str().unwrap().contains(subject));
@@ -356,6 +362,31 @@ async fn a_did_is_checked_before_each_use_of_a_grant() {
     assert!(status == 403 && refused.to_string().contains("did-mismatch"), "{refused}");
     let report = server.send_file("/api/verify", server.signed(&session).await).await;
     assert_eq!(report["valid"], true, "{report}");
+}
+
+#[tokio::test]
+async fn a_professional_name_is_labelled_wherever_it_is_shown() {
+    let server = start().await;
+    let stage = [(DnType::CommonName, "Stella Sample"), (DnType::CustomDnType(vec![2, 5, 4, 65]), "Stella Sample")];
+    let wallet = wallet_named(&world().issuing, 7, 107, &[], &stage);
+    let session = server.upload().await;
+    assert!(matches!(server.sign_off(&session, &wallet, None).await.unwrap(), Outcome::Signed(_)));
+    let view = server.session(&session).await;
+    for shown in [&view["signoff"]["signer"], &view["inspection"]["identities"][0]] {
+        assert_eq!(shown["pseudonym"], "Stella Sample", "{view}");
+    }
+    let report = server.send_file("/api/verify", server.signed(&session).await).await;
+    assert_eq!(report["identities"][0]["pseudonym"], "Stella Sample", "{report}");
+
+    // And as the principal of a grant
+    let (grant_id, _, _ws) = server.grant(&wallet).await.unwrap();
+    let grants: Value = server.http.get(format!("{}/api/grants", server.origin)).send().await.unwrap().json().await.unwrap();
+    assert!(grants["grants"].to_string().contains(r#""principal_pseudonym":"Stella Sample""#), "{grants}");
+    let session = server.upload().await;
+    let (status, signed) = server.sign_under(&session, &grant_id, None).await;
+    assert_eq!(status, 200, "{signed}");
+    let report = server.send_file("/api/verify", server.signed(&session).await).await;
+    assert!(report["delegation"].to_string().contains("Stella Sample (professional name)"), "{report}");
 }
 
 #[tokio::test]

@@ -119,6 +119,8 @@ pub struct SignoffStatus {
 #[derive(Debug, Clone, Serialize)]
 pub struct SignerView {
     pub common_name: Option<String>,
+    /// A professional name, not a legal one.
+    pub pseudonym: Option<String>,
     pub emails: Vec<String>,
     /// DIDs that the certificate names.
     pub dids: Vec<String>,
@@ -448,7 +450,7 @@ impl Exchange {
                 Some(cosigned)
             }
         };
-        Ok(Consented { chain, signer: SignerView { common_name: leaf.common_name, emails: leaf.emails, dids: leaf.dids, did_key: body.signer_key }, cosigned })
+        Ok(Consented { chain, signer: SignerView { common_name: leaf.common_name, pseudonym: leaf.pseudonym, emails: leaf.emails, dids: leaf.dids, did_key: body.signer_key }, cosigned })
     }
 }
 

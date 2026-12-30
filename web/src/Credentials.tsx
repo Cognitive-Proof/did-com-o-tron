@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { IdentitySummary, Inspection, Manifest } from "./api";
+import { Name } from "./Name";
 
 export function DropZone({
   onFile,
@@ -137,7 +138,7 @@ function Identity({ identity: id }: { identity: IdentitySummary }) {
       <dl>
         <dt>Signed by</dt>
         <dd>
-          {id.signer ?? "—"}
+          <Name name={id.signer} pseudonym={id.pseudonym} />
           {id.emails.length > 0 && (
             <span className="muted"> &lt;{id.emails.join(", ")}&gt;</span>
           )}
