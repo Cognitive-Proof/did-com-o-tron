@@ -15,7 +15,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator as Validator
 
-NAMES = ("individual", "journalist", "individual-licence", "journalist-licence")
+NAMES = ("individual", "journalist", "individual-licence", "journalist-licence", "professional-name")
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "docs/protocols/manifest-examples"
 EMAIL_PROTECTION = "1.3.6.1.5.5.7.3.4"
@@ -40,6 +40,7 @@ DOCUMENTS = {
 LINKED = ("given_name", "family_name", "birth_date")
 W3C_VC = "https://www.w3.org/2018/credentials#VerifiableCredential"
 PERSON = {"commonName", "givenName", "surname", "pseudonym"}
+PROFESSIONAL = {"professional_name": True}
 ORGANIZATION = {"organizationName", "organizationIdentifier"}
 LIMITS = {
     "commonName": 64,
@@ -191,6 +192,12 @@ def problems(m):
     for f in m["fields"]:
         need(f.get("max_length", 0) <= LIMITS[f["type"]], "length")
 
+    professional = m.get("professional_name", {})
+    need(bool(professional) == ("pseudonym" in types), "professional-name")
+    need(("enterprise-ra" in professional.get("methods", [])) == ("claims" in professional), "professional-name")
+    if "claims" in professional:
+        need(kind == "sponsor" and m["proofing"] == "credentials", "professional-name")
+
     if m["proofing"] == "ca-check":
         need(all("record" in s for f in m["fields"] for s in f["sources"]), "source")
         return found
@@ -210,11 +217,12 @@ def problems(m):
 
     claims = [s for f in m["fields"] for s in f["sources"] if "credential" in s]
     claims += [c for group in m.get("match", []) for c in group]
+    claims += professional.get("claims", [])
     need(all(queried(c["credential"], p) for c in claims for p in paths(c)), "unqueried")
 
     on_page = documents(m)
     identity = {i for i, e in evidence.items() if e["kind"] == "identity"}
-    need(bool(identity) == ("page" in m), "page")
+    need(bool(identity or professional) == ("page" in m), "page")
     if "page" in m:
         need(m["page"].split("/")[2].lower() == host_of(m["ca"]), "page")
     need(bool(identity) == ("presence" in m), "presence")
@@ -282,12 +290,20 @@ def problems(m):
         need(len(dated) == 2 or (not dated and not must), "age")
 
     authorizations = {i for i, e in evidence.items() if e["kind"] == "authorization"}
+    if "claims" in professional:
+        holders = {c["credential"] for c in professional["claims"]}
+        need(holders <= authorizations, "professional-name")
+        if professional["methods"] == ["enterprise-ra"]:
+            need(all(holders & combo for combo in combinations(m)), "professional-name")
     for combo in combinations(m):
         need(combo & proves_person, "no-identity")
         if kind == "sponsor":
             need(len(combo & authorizations) == 1, "no-authorization")
 
     for f in m["fields"]:
+        if professional and f["type"] in ("commonName", "pseudonym"):
+            need(f["sources"] == [PROFESSIONAL] and not f.get("optional"), "professional-name")
+            continue
         for s in f["sources"]:
             if f["type"] in ORGANIZATION:
                 expected = {"organizationName": "name", "organizationIdentifier": "identifier"}
@@ -375,8 +391,11 @@ def normal(value, limit=None):
     return value
 
 
-def evaluate(m, presented, now):
-    """CA, and the wallet beforehand: what these credentials give."""
+def evaluate(m, presented, now, named=None):
+    """CA, and the wallet beforehand: what these credentials give.
+
+    `named` is what the CA found out about a professional name.
+    """
 
     def check(ok, code="proofing-failed"):
         if not ok:
@@ -432,6 +451,13 @@ def evaluate(m, presented, now):
     for group in m.get("match", []):
         check(len({claim(c) for c in group if c["credential"] in presented}) <= 1)
 
+    if "professional_name" in m:
+        check(named and named["publicly_known"] and named["method"] in m["professional_name"]["methods"])
+        records = m["professional_name"].get("claims", [])
+        records = [c for c in records if c["credential"] in presented]
+        check(records or named["method"] != "enterprise-ra")
+        check(all(claim(c) == normal(named["name"]) for c in records))
+
     organization = {}
     for i, h in presented.items():
         for issuer in evidence[i]["issuers"]:
@@ -439,10 +465,14 @@ def evaluate(m, presented, now):
                 organization = issuer.get("organization", organization)
 
     fields, public = [], set()
+    if "professional_name" in m:
+        public.update((c["credential"], *c["path"]) for c in records)
     for f in m["fields"]:
         limit, values = f.get("max_length", LIMITS[f["type"]]), set()
         for s in f["sources"]:
-            if "organization" in s and organization:
+            if s == PROFESSIONAL:
+                values.add(normal(named["name"], limit))
+            elif "organization" in s and organization:
                 values.add(normal(organization[s["organization"]], limit))
             elif s.get("credential") in presented:
                 values.add(normal(claim(s), limit))
@@ -500,7 +530,7 @@ def main():
     for case in cases["cases"]:
         m = manifests[case["manifest"]]
         try:
-            result = evaluate(m, select(m, case["held"]), now)
+            result = evaluate(m, select(m, case["held"]), now, case.get("professional_name"))
         except Refused as refused:
             result = str(refused)
         assert result == case["result"], (case["name"], result)
@@ -546,6 +576,39 @@ def main():
     assert method(m, "licence", ["enrollment"]) == "enrollment"
     assert method(m, "licence", ["enrollment", "presentation"]) == "presentation"
     print("PASS optional credentials after a document")
+
+    # A newsroom's records can link the name, if its authorization has it.
+    m = deepcopy(journalist)
+    path = ["credentialSubject", "professionalName"]
+    m["professional_name"] = {
+        "methods": ["enterprise-ra"],
+        "source": "https://ca.example/cps#professional-names",
+        "claims": [{"credential": c, "path": path} for c in ("newsroom", "newsroom-verified")],
+    }
+    for q in m["query"]["credentials"]:
+        if q["id"].startswith("newsroom"):
+            q["claims"].append({"path": path})
+    m["fields"] = [f for f in m["fields"] if f["type"] not in PERSON]
+    m["fields"] += [{"type": t, "sources": [PROFESSIONAL]} for t in ("commonName", "pseudonym")]
+    assert not problems(m), problems(m)
+    one_way = deepcopy(m)
+    one_way["professional_name"]["claims"].pop()
+    assert problems(one_way) == {"professional-name"}
+    held = deepcopy(held)
+    for h in held:
+        if "jobTitle" in h["credential"]["credentialSubject"]:
+            h["credential"]["credentialSubject"]["professionalName"] = "Stella Sample"
+    named = {"name": "Stella Sample", "publicly_known": True, "method": "enterprise-ra"}
+    result = evaluate(m, select(m, held), now, named)
+    assert {"type": "pseudonym", "value": "Stella Sample"} in result["fields"]
+    assert "identity: credentialSubject.name" in result["private"]
+    try:
+        evaluate(m, select(m, held), now, {**named, "name": "Stella Other"})
+    except Refused as refused:
+        assert str(refused) == "proofing-failed"
+    else:
+        raise AssertionError("the name isn't the authorization's")
+    print("PASS professional name from an authorization")
 
 
 if __name__ == "__main__":

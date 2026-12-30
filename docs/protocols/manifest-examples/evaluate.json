@@ -1863,6 +1863,173 @@
         }
       ],
       "result": "proofing-failed"
+    },
+    {
+      "name": "professional name instead of the name on the ID",
+      "manifest": "professional-name",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "passport",
+          "jurisdiction": "US",
+          "presence": "passed",
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2032-04-30",
+            "portrait": "(image)"
+          }
+        }
+      ],
+      "professional_name": {
+        "name": "Stella Sample",
+        "publicly_known": true,
+        "method": "account"
+      },
+      "result": {
+        "credentials": [
+          "photo-id"
+        ],
+        "fields": [
+          {
+            "type": "commonName",
+            "value": "Stella Sample"
+          },
+          {
+            "type": "pseudonym",
+            "value": "Stella Sample"
+          }
+        ],
+        "policies": [
+          "2.25.1000"
+        ],
+        "not_after": "2027-12-15T12:00:00Z",
+        "private": [
+          "photo-id: given_name",
+          "photo-id: family_name",
+          "photo-id: birth_date",
+          "photo-id: issuing_authority",
+          "photo-id: document_number",
+          "photo-id: issue_date",
+          "photo-id: expiry_date",
+          "photo-id: portrait"
+        ]
+      }
+    },
+    {
+      "name": "professional name nobody has heard of",
+      "manifest": "professional-name",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "passport",
+          "jurisdiction": "US",
+          "presence": "passed",
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2032-04-30",
+            "portrait": "(image)"
+          }
+        }
+      ],
+      "professional_name": {
+        "name": "Stella Sample",
+        "publicly_known": false,
+        "method": "account"
+      },
+      "result": "proofing-failed"
+    },
+    {
+      "name": "professional name linked by a method the offer doesn't have",
+      "manifest": "professional-name",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "passport",
+          "jurisdiction": "US",
+          "presence": "passed",
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2032-04-30",
+            "portrait": "(image)"
+          }
+        }
+      ],
+      "professional_name": {
+        "name": "Stella Sample",
+        "publicly_known": true,
+        "method": "enterprise-ra"
+      },
+      "result": "proofing-failed"
+    },
+    {
+      "name": "direction-changing character in a professional name",
+      "manifest": "professional-name",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "passport",
+          "jurisdiction": "US",
+          "presence": "passed",
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2032-04-30",
+            "portrait": "(image)"
+          }
+        }
+      ],
+      "professional_name": {
+        "name": "Stella \u202eelpmaS",
+        "publicly_known": true,
+        "method": "account"
+      },
+      "result": "proofing-failed"
+    },
+    {
+      "name": "professional name without a presence check",
+      "manifest": "professional-name",
+      "held": [
+        {
+          "format": "photo-id",
+          "document_type": "passport",
+          "jurisdiction": "US",
+          "credential": {
+            "given_name": "PAT",
+            "family_name": "EXAMPLE",
+            "birth_date": "1990-04-01",
+            "issuing_authority": "Example Passport Office",
+            "document_number": "X0000001",
+            "issue_date": "2022-05-01",
+            "expiry_date": "2032-04-30",
+            "portrait": "(image)"
+          }
+        }
+      ],
+      "professional_name": {
+        "name": "Stella Sample",
+        "publicly_known": true,
+        "method": "account"
+      },
+      "result": "proofing-failed"
     }
   ],
   "remaining": [
