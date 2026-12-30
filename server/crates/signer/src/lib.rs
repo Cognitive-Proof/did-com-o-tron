@@ -117,6 +117,8 @@ pub struct IdentitySummary {
     pub issuer: Option<String>,
     /// From our own chain check (rfc822Name SANs of the leaf).
     pub emails: Vec<String>,
+    /// The DIDs that the leaf names, likewise.
+    pub dids: Vec<String>,
     pub roles: Vec<String>,
     pub referenced: Vec<String>,
     /// c2pa-rs result: `trusted`, `valid` (well-formed, untrusted signer) or `invalid`.
@@ -294,9 +296,9 @@ impl Engine {
             let signature = &detailed["manifests"][active]["assertion_store"][label]["signature"];
             let chain = json_bytes(signature).and_then(|cose| sig_structure::cose_x5chain(&cose));
             let checked = chain.and_then(|c| x509::verify_chain(&c, &self.cawg_root));
-            let (emails, chain_ok, chain_error, ed25519_key) = match checked {
-                Ok(leaf) => (leaf.emails, true, None, Some(leaf.ed25519_key)),
-                Err(e) => (vec![], false, Some(format!("{e:#}")), None),
+            let (emails, dids, chain_ok, chain_error, ed25519_key) = match checked {
+                Ok(leaf) => (leaf.emails, leaf.dids, true, None, Some(leaf.ed25519_key)),
+                Err(e) => (vec![], vec![], false, Some(format!("{e:#}")), None),
             };
 
             out.push(IdentitySummary {
@@ -305,6 +307,7 @@ impl Engine {
                 signer: data["signature_info"]["common_name"].as_str().map(str::to_string),
                 issuer: data["signature_info"]["issuer"].as_str().map(str::to_string),
                 emails,
+                dids,
                 roles: strings(&payload["role"]),
                 referenced: payload["referenced_assertions"]
                     .as_array()

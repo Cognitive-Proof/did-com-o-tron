@@ -16,6 +16,8 @@ pub struct LeafCert {
     pub ed25519_key: [u8; 32],
     /// rfc822Name subject alternative names.
     pub emails: Vec<String>,
+    /// DIDs among the uniformResourceIdentifier subject alternative names.
+    pub dids: Vec<String>,
     pub common_name: Option<String>,
 }
 
@@ -56,23 +58,33 @@ fn listed(cert: &X509Certificate, issuer: &X509Certificate, der: &[u8], now: ASN
     Ok(revoked)
 }
 
-fn check_status(cert: &X509Certificate, issuer: &X509Certificate) -> Result<()> {
+/// The CRLs there are: a file for each issuer, in `CAWG_CRL_PATH`. One that
+/// can't be read is missed only by certificates of its issuer.
+fn crls() -> Vec<Vec<u8>> {
     use std::{env, path::PathBuf};
-    let dir = env::var_os("PKI_DIR").map(PathBuf::from).unwrap_or_else(crate::Pki::default_dir);
-    let path = env::var_os("CAWG_CRL_PATH").map(PathBuf::from).unwrap_or_else(|| dir.join("cawg-root.crl"));
-    let der = std::fs::read(path).context(StatusUnavailable)?;
-    if listed(cert, issuer, &der, ASN1Time::now()).context(StatusUnavailable)? {
-        bail!("certificate revoked");
+    let paths = match env::var_os("CAWG_CRL_PATH").filter(|v| !v.is_empty()) {
+        Some(paths) => env::split_paths(&paths).collect(),
+        None => vec![env::var_os("PKI_DIR").map(PathBuf::from).unwrap_or_else(crate::Pki::default_dir).join("cawg-root.crl")],
+    };
+    paths.iter().filter_map(|path| std::fs::read(path).ok()).collect()
+}
+
+/// Whether a CRL by `issuer` lists `cert`. An error if none by it is good.
+fn revoked(cert: &X509Certificate, issuer: &X509Certificate, crls: &[Vec<u8>], now: ASN1Time) -> Result<bool> {
+    let results: Vec<bool> = crls.iter().filter_map(|der| listed(cert, issuer, der, now).ok()).collect();
+    if results.is_empty() {
+        return Err(anyhow!("no current CRL by {}", issuer.subject()).context(StatusUnavailable));
     }
-    Ok(())
+    Ok(results.contains(&true))
 }
 
 /// Verifies `chain` (DER, leaf first) up to `root_pem`:
 /// - each certificate is signed by the next, and the last by the root;
+/// - each certificate but the root is on no CRL of its issuer, which has one;
 /// - every certificate, root included, is within its validity period;
 /// - the leaf is not a CA and has an Ed25519 key.
 ///
-/// Returns the leaf's key, emails and common name.
+/// Returns the leaf's key, emails, DIDs and common name.
 pub fn verify_chain(chain: &[Vec<u8>], root_pem: &str) -> Result<LeafCert> {
     if chain.is_empty() {
         bail!("empty certificate chain");
@@ -92,8 +104,11 @@ pub fn verify_chain(chain: &[Vec<u8>], root_pem: &str) -> Result<LeafCert> {
             .verify_signature(Some(pair[1].public_key()))
             .map_err(|_| anyhow!("certificate chain does not verify to the trusted root"))?;
     }
+    let crls = crls();
     for pair in parsed.windows(2) {
-        check_status(&pair[0], &pair[1])?;
+        if revoked(&pair[0], &pair[1], &crls, ASN1Time::now())? {
+            bail!("certificate revoked: {}", pair[0].subject());
+        }
     }
     for cert in &parsed {
         if !cert.validity().is_valid() {
@@ -107,7 +122,7 @@ pub fn verify_chain(chain: &[Vec<u8>], root_pem: &str) -> Result<LeafCert> {
     leaf_cert(leaf)
 }
 
-/// Reads the key, emails and common name from a leaf certificate, without
+/// Reads the key, emails, DIDs and common name from a leaf certificate, without
 /// verifying its chain.
 pub fn leaf_info(der: &[u8]) -> Result<LeafCert> {
     let (_, cert) = X509Certificate::from_der(der).map_err(|e| anyhow!("certificate: {e}"))?;
@@ -120,23 +135,16 @@ fn leaf_cert(cert: &X509Certificate) -> Result<LeafCert> {
         bail!("identity signer certificate is not Ed25519");
     }
     let ed25519_key: [u8; 32] = spki.subject_public_key.data.as_ref().try_into().context("Ed25519 key length")?;
-    let emails = cert
-        .subject_alternative_name()
-        .ok()
-        .flatten()
-        .map(|san| {
-            san.value
-                .general_names
-                .iter()
-                .filter_map(|n| match n {
-                    GeneralName::RFC822Name(e) => Some(e.to_string()),
-                    _ => None,
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let (mut emails, mut dids) = (vec![], vec![]);
+    for name in cert.subject_alternative_name().ok().flatten().iter().flat_map(|san| &san.value.general_names) {
+        match name {
+            GeneralName::RFC822Name(email) => emails.push(email.to_string()),
+            GeneralName::URI(uri) if uri.starts_with("did:") => dids.push(uri.to_string()),
+            _ => {}
+        }
+    }
     let common_name = cert.subject().iter_common_name().next().and_then(|cn| cn.as_str().ok()).map(str::to_string);
-    Ok(LeafCert { ed25519_key, emails, common_name })
+    Ok(LeafCert { ed25519_key, emails, dids, common_name })
 }
 
 #[cfg(test)]
@@ -161,7 +169,13 @@ mod crl_tests {
         assert!(listed(&cert, &issuer, &[], time(0)).is_err());
         assert!(listed(&cert, &issuer, &active, time(3590)).is_err());
         assert!(listed(&cert, &issuer, &active, time(-11)).is_err());
+        // Among others: any list by the issuer that says so revokes it
+        let check = |crls: &[&[u8]]| revoked(&cert, &issuer, &crls.iter().map(|c| c.to_vec()).collect::<Vec<_>>(), time(0));
+        assert!(!check(&[b"other", &active]).unwrap());
+        assert!(check(&[&active, &decode("revoked_crl")]).unwrap());
+        assert!(check(&[b"other"]).unwrap_err().is::<StatusUnavailable>());
         *active.last_mut().unwrap() ^= 1;
         assert!(listed(&cert, &issuer, &active, time(0)).is_err());
+        assert!(check(&[&active]).unwrap_err().is::<StatusUnavailable>());
     }
 }

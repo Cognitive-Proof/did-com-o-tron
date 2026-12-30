@@ -141,6 +141,7 @@ function Identity({ identity: id }: { identity: IdentitySummary }) {
           {id.emails.length > 0 && (
             <span className="muted"> &lt;{id.emails.join(", ")}&gt;</span>
           )}
+          {id.dids.some((did) => did !== id.signer) && <span className="muted"> &lt;{id.dids.filter((did) => did !== id.signer).join(", ")}&gt;</span>}
         </dd>
         <dt>Issuer</dt>
         <dd>{id.issuer ?? "—"}</dd>

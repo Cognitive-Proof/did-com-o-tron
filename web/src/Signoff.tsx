@@ -144,7 +144,7 @@ export function Signoff({ session, grants, onSigned }: { session: SessionView; g
               <ConsentFields
                 key={delegated.id}
                 onChange={setConsent}
-                fixedEmail={delegated.principal.replace(/^mailto:/, "")}
+                fixedSubject={delegated.principal.replace(/^mailto:/, "")}
                 label="Also give consent on their behalf (the agent cosigns, within the grant's uses)"
               />
             </>
@@ -247,6 +247,14 @@ function Status({ connection, signoff }: { connection: ConnectionInfo | null; si
           <dd>
             {signoff.signer.common_name ?? "—"}
             {signoff.signer.emails.length > 0 && <span className="muted"> &lt;{signoff.signer.emails.join(", ")}&gt;</span>}
+            {signoff.signer.dids
+              .filter((did) => did !== signoff.signer!.common_name)
+              .map((did) => (
+                <span key={did} className="muted">
+                  {" "}
+                  &lt;{did}&gt;
+                </span>
+              ))}
           </dd>
           <dt>Signer key</dt>
           <dd>

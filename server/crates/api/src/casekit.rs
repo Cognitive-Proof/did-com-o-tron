@@ -199,7 +199,7 @@ impl Kit {
             public.insert("territory".into(), json!("GB"));
             let form = ConsentForm {
                 template: "editorial-release".into(),
-                subject_email: "participant@example.com".into(),
+                subject: "participant@example.com".into(),
                 public,
                 private: Map::new(),
                 valid_until: None,

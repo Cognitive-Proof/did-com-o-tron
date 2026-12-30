@@ -37,6 +37,7 @@ body {
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
+  overflow-wrap: anywhere; /* DIDs are long */
 }
 
 main {

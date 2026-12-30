@@ -12,7 +12,7 @@
 //! for delegated consent. [`verify`] checks the chain instead:
 //! 1. the principal: their CAWG certificate (carried in `cawg.delegation`)
 //!    chains to the CAWG root, its key is the delegation's issuer and its
-//!    email is the delegation's principal;
+//!    email, or without one a DID, is the delegation's principal;
 //! 2. the delegation: profile, proof set (principal, then agent), window;
 //! 3. the agent: the identity assertion covering `cawg.delegation` is signed
 //!    by the delegation's subject key; the asset's use is in scope; the
@@ -27,7 +27,7 @@
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use cawg_consent_test::{did_of_vm, verify_proofs};
 use didcomm_agent::{
-    keys,
+    keys, principal,
     signoff::{problem, Scope, DELEGATION_CONTEXTS, DELEGATION_TYPE, MAX_DELEGATION_DAYS},
 };
 use serde::Serialize;
@@ -35,7 +35,7 @@ use serde_json::{json, Value};
 use signer::Inspection;
 
 use crate::{
-    consent::{OutcomeView, CONSENT_LABEL},
+    consent::{is_participant, OutcomeView, CONSENT_LABEL},
     grants::{Grant, Refused, DELEGATION_LABEL},
 };
 
@@ -49,8 +49,9 @@ pub fn evidence(delegation: &Value) -> Value {
 /// Before signing: may the agent give this consent under `grant`?
 pub fn check_consent(credential: &Value, grant: &Grant) -> Result<(), Refused> {
     let subject = credential["credentialSubject"]["id"].as_str().unwrap_or_default();
-    if !subject.eq_ignore_ascii_case(&grant.principal) {
-        return Err((problem::EMAIL_MISMATCH, format!("consent under this grant must be for {}, not {subject}", grant.principal)));
+    if !principal::same(subject, &grant.principal) {
+        let code = if grant.principal.starts_with("did:") { problem::DID_MISMATCH } else { problem::EMAIL_MISMATCH };
+        return Err((code, format!("consent under this grant must be for {}, not {subject}", grant.principal)));
     }
     let uses = consent_uses(credential);
     if uses.is_empty() {
@@ -135,16 +136,15 @@ pub fn verify(inspection: &Inspection, cawg_root_pem: &str, status: Option<Statu
         if proofs_ok { "signed by the principal and countersigned by the agent".into() } else { format!("expected valid proofs by {issuer} then {agent}, got {}", signers.join(", ")) },
     );
 
-    // The principal: CAWG certificate → issuer key and principal email.
+    // The principal: CAWG certificate → issuer key and principal identifier.
     let chain: Result<Vec<Vec<u8>>, _> = assertion["principal_x5c"].as_array().into_iter().flatten().map(|c| STANDARD.decode(c.as_str().unwrap_or_default())).collect();
     let principal_check = match chain.map_err(anyhow::Error::from).and_then(|c| signer::x509::verify_chain(&c, cawg_root_pem)) {
         Ok(leaf) => {
             let key_ok = keys::did_key(&leaf.ed25519_key) == issuer;
-            let email_ok = principal.strip_prefix("mailto:").is_some_and(|e| leaf.emails.iter().any(|m| m.eq_ignore_ascii_case(e)));
-            match (key_ok, email_ok) {
-                (true, true) => (true, format!("{} ({principal}) holds {issuer}: CAWG certificate verified", leaf.common_name.as_deref().unwrap_or("the principal"))),
+            match (key_ok, principal::supported(&principal, &leaf)) {
+                (true, Ok(())) => (true, format!("{} ({principal}) holds {issuer}: CAWG certificate verified", leaf.common_name.as_deref().unwrap_or("the principal"))),
                 (false, _) => (false, "the certificate's key is not the delegation's issuer".to_string()),
-                (_, false) => (false, format!("the certificate is for {}, not {principal}", leaf.emails.join(", "))),
+                (_, Err((_, e))) => (false, e),
             }
         }
         Err(e) => (false, format!("principal certificate: {e:#}")),
@@ -203,7 +203,7 @@ pub fn verify(inspection: &Inspection, cawg_root_pem: &str, status: Option<Statu
         let evidence_ok = c["evidence"].as_array().into_iter().flatten().any(|e| e["type"] == EVIDENCE_TYPE && e["delegationCredential"] == *vc);
         ok("delegation_evidence", evidence_ok, if evidence_ok { "the consent's evidence is this delegation".into() } else { "the consent does not carry this delegation as evidence".into() });
         let subject = s(&c["credentialSubject"]["id"]);
-        let subject_ok = subject.eq_ignore_ascii_case(&principal);
+        let subject_ok = principal::same(&subject, &principal);
         ok("subject_is_principal", subject_ok, format!("consent for {subject}, delegation from {principal}"));
         let agent_proof = verify_proofs(c).unwrap_or_default().iter().any(|p| p.valid && did_of_vm(&p.verification_method) == agent);
         ok("agent_proof", agent_proof, if agent_proof { "the participant proof is the agent's".into() } else { format!("no valid participant proof by the agent {agent}") });
@@ -235,8 +235,7 @@ pub fn merge_consent_outcomes(outcomes: Vec<OutcomeView>, chain: &DelegationView
     outcomes
         .into_iter()
         .map(|o| {
-            let participant = o.code.ends_with(".participant_mismatch") || o.code.ends_with(".participant_proof_missing");
-            if participant && !o.pass && chain.consent_ok {
+            if is_participant(&o) && !o.pass && chain.consent_ok {
                 OutcomeView { pass: true, explanation: format!("superseded: the principal consented through the delegated agent (cawg.delegation.consent.*); {}", o.explanation), ..o }
             } else {
                 o

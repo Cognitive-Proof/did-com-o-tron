@@ -80,7 +80,7 @@ pub fn verify(engine: &Engine, consent_root: &Path, format: &str, asset: &[u8], 
         let inputs = Inputs { agreement, ..Default::default() };
         let report = verify_asset(consent_root, format, asset, &inputs)?;
         for c in &report.credentials {
-            let mut outcomes = ConsentView::verified_credential(c);
+            let mut outcomes = crate::consent::merge_did_web(ConsentView::verified_credential(c), &inspection, &c.id);
             if let Some(chain) = &delegation {
                 outcomes = delegated::merge_consent_outcomes(outcomes, chain);
             }
@@ -137,7 +137,7 @@ pub fn render(report: &Report) -> String {
     }
     for id in &report.identities {
         line(format!("\nIdentity {}: {} ({})", id.label, id.signer.as_deref().unwrap_or("?"), id.sig_type));
-        line(format!("  emails: {}  roles: {}  covers: {}", id.emails.join(", "), id.roles.join(", "), id.referenced.join(", ")));
+        line(format!("  {}: {}  roles: {}  covers: {}", if id.dids.is_empty() { "emails" } else { "DIDs" }, [id.emails.as_slice(), &id.dids].concat().join(", "), id.roles.join(", "), id.referenced.join(", ")));
         line(row(id.status != "invalid", "cawg.identity.status", &id.status));
         line(row(id.chain_ok, "cawg.identity.x509_chain", id.chain_error.as_deref().unwrap_or("chains to the CAWG root")));
     }

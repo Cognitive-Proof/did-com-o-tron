@@ -354,7 +354,7 @@ export function SignUnderGrant({
       <ConsentFields
         key={grant.id}
         onChange={setConsent}
-        fixedEmail={grant.principal.replace(/^mailto:/, "")}
+        fixedSubject={grant.principal.replace(/^mailto:/, "")}
         label="Also give consent on their behalf (did-com-o-tron's agent cosigns, within the grant's uses)"
       />
       <div className="actions">
