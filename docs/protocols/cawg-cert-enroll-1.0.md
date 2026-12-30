@@ -8,8 +8,8 @@ for an official namespace.)
 
 **Draft revision 3.** See [common conventions and migration](cawg-didcomm-common-1.0.md). Examples omit some required envelope fields and proofs.
 
-**Implementation:** the example implementation covers `enrollment`, `email-code`, `did-web` and renewal. Nothing implements
-[offers](#offers), previews, approvals or certificates without an email yet. The format of an offer is the
+**Implementation:** the example implementation covers `enrollment`, `email-code`, `did`, `did-web` and renewal. For testing it also has one
+[offer](#offers), with its preview and approval: a verified person, whose photo ID and presence check are simulated. The format of an offer is the
 [enrollment manifest](cawg-cert-enrollment-manifest-1.0.md), a first draft.
 
 ## Purpose
@@ -50,7 +50,7 @@ wallet can check the CA before connecting:
   "serviceEndpoint": {
     "roots": ["b64url(SHA-256 of root DER)"],     // same encoding as Sign-off accepted_roots
     "profiles": ["participant", "agent"],
-    "proofing": ["enrollment", "email-code", "did-web"],
+    "proofing": ["enrollment", "email-code", "did", "did-web"],
     "protocol": "https://cawg.io/protocols/cawg-cert-enroll/1.0",
     "crl": "https://certs.cognitive-proof.com/crl",
     "policies": { "<policy OID>": "<proofing method>" },  // the OIDs below, and what each means
@@ -66,7 +66,8 @@ ignored except for its public key.
 
 | Profile | For | Subject / SAN | EKU | Lifetime | Proofing |
 |---|---|---|---|---|---|
-| `participant`, without an offer | A person signing as themself (Sign-off `direct`, `delegate`) or a person acting as a remote agent (flow 3) | `CN` = email, SAN `rfc822Name` = verified email | `emailProtection`, `documentSigning` (1.3.6.1.5.5.7.3.36) | ≤ 365 days | `enrollment`, `presentation`; `email-code` only at a lower assurance (below) |
+| `participant` with an email, without an offer | A person signing as themself (Sign-off `direct`, `delegate`) or a person acting as a remote agent (flow 3) | `CN` = email, SAN `rfc822Name` = verified email | `emailProtection`, `documentSigning` (1.3.6.1.5.5.7.3.36) | ≤ 365 days | `enrollment`, `presentation`; `email-code` only at a lower assurance (below) |
+| `participant` with a DID, without an offer | The same, for a person who wants no email in the certificate | `CN` = the DID, left out if it is longer than 64 characters. SAN `uniformResourceIdentifier` = the DID. Nothing else | `documentSigning` | ≤ 365 days | `did`, at the same lower assurance |
 | `participant`, with an [offer](#offers) | A person or organization whose identity the CA has verified | Subject = the verified attributes in the approved preview. SAN = the email and DID, each only if the applicant asked for it. With neither, a `directoryName` equal to the subject | `documentSigning`, plus `emailProtection` only with an email | ≤ 365 days, and never past the evidence it depends on | the methods the offer names |
 | `agent` | A service's own agent key (Sign-off flow 2) | `CN` = service name, SAN `uniformResourceIdentifier` = the service's origin | `documentSigning` | ≤ 365 days | `did-web` |
 
@@ -79,12 +80,16 @@ there with a P-256 certificate.
 
 Assurance: a CA that issues at more than one level MUST mark the level with a
 `certificatePolicies` OID in the leaf, so a validator can tell a full identity check from mailbox
-control alone. The test CA has one level (its web enrollment) and, if it accepts `email-code`,
-MUST issue those under a different policy OID.
+control alone. The test CA has one level (its web enrollment) and, if it accepts `email-code` or `did`,
+MUST issue those under different policy OIDs.
+
+At the lowest level a certificate names exactly one identifier, an email or a DID, and shows only that the applicant controlled it.
+It says nothing about who the person is.
 
 The names LOA1 and LOA2 belong to the [CAWG Certificate Policy](https://github.com/decentralized-identity/cawg-certificate-policy), as proposed in [#13](https://github.com/decentralized-identity/cawg-certificate-policy/pull/13).
-A CA MUST NOT use them, or the policy's OIDs, for a certificate that doesn't meet the policy. The test CA's web
-enrollment hasn't been shown to.
+There LOA1 is that lowest level. #13 so far has only the email. A draft that adds the DID hasn't been posted yet.
+A CA MUST NOT use the names, or the policy's OIDs, for a certificate that doesn't meet the policy. The test CA's web
+enrollment hasn't been shown to. A test CA MAY show its own levels under OIDs of its own, if it labels them as tests.
 
 ### Relation to the CAWG Certificate Policy
 
@@ -114,6 +119,7 @@ which it prefers.
 | `enrollment` | The person already finished the CA's own identity proofing (cert-site's `/enroll`: mailbox link, payment with address check, ID check, enrollment code). The CA then shows a single-use invitation bound to that enrollment. | `pthid` = that invitation, plus key confirmation on the enrollment page |
 | `email-code` | Mailbox control only: a [code](#email-challenge-limits) sent to the requested email. | `response.body.code` |
 | `presentation` | A verifiable presentation of one or more credentials the CA trusts (issuers and types it names). Without an offer, the subject is the requested email. With one, see [evidence](#evidence). | A nested Present Proof 3.0 exchange (`pthid` = this thread) |
+| `did` | (`participant`, without an offer) Control of the DID only: it [lists the CSR key](#checking-a-did) | The DID in `request.body.identifier` |
 | `did-web` | (`agent`) The service's `did:web` document, fetched over HTTPS from the origin in the requested SAN, lists the CSR key as an `assertionMethod`. | The applicant's `did:web` in `request.body.identifier` |
 
 ## Offers
@@ -133,8 +139,8 @@ public, the policy OIDs, the lifetime, the subscriber agreement and how long the
 - Neither side may fall back. A CA that can't verify what the offer needs refuses. It MUST NOT issue on mailbox
   control or under another offer instead. A wallet starts a new `request` to try something else.
 
-For a `participant`, these need an offer: an `identifier` that isn't an email, a `did` in the request, more than one credential, and any
-subject field other than the email.
+For a `participant`, these need an offer: a certificate that names neither an email nor a DID, a `did` in the request, more than one credential, and any
+subject field other than the email or the DID.
 
 ### Documents on the CA's page
 
@@ -257,14 +263,14 @@ the CA's nonce, the thread and the connection DIDs.
   "pthid": "<oob invitation id>",
   "body": {
     "profile": "participant",               // "participant" | "agent"
-    "identifier": "mailto:b@example.com",   // participant: the email, or `key` for none; agent: the service's did:web
+    "identifier": "mailto:b@example.com",   // participant: the email, or a DID; agent: the service's did:web
     "key": "did:key:z6Mk…",                 // MUST equal the CSR's public key
     "proofing": ["enrollment"],             // the methods the applicant can do, most preferred first
     "renews": "<serial of the certificate being renewed>",  // optional, see Renewal
     "offer": {                              // optional, see Offers
       "id": "https://certs.cognitive-proof.com/offers/journalist", "version": "1", "sha256": "b64url(…)"
     },
-    "did": "did:web:b.example"              // optional, only with an offer: the DID to name in the certificate
+    "did": "did:web:b.example"              // optional, only with an offer: a DID to name beside the verified identity
   },
   "attachments": [
     { "id": "csr", "media_type": "application/pkcs10", "data": { "base64": "<DER CSR>" } }
@@ -283,18 +289,24 @@ A `participant` request asks for one of these:
   with an offer. The offer says how the check is made. It can combine `email-code` with `presentation`: the challenge has
   `method: "presentation"` and `sent_to`, the response has both `code` and `presentation_thid`, and the
   [code rules](#ca-authentication) and [limits](#email-challenge-limits) apply.
-- **No email:** `identifier` is `body.key` itself. It needs an offer. The CA MUST NOT put an email in the certificate.
-  An address it learns while proofing stays private.
+- **A DID instead of an email, without an offer:** `identifier` is the DID, `did:key` or another method, and `proofing` includes `did`.
+  The certificate names that DID and nothing else. For a `did:key` that is `body.key` itself.
+- **Neither, with an offer:** `identifier` is `body.key`. The certificate has the verified identity, and a DID only if `did` asks for it.
+
+In the last two the CA MUST NOT put an email in the certificate. An address it learns while proofing stays private.
 
 #### A DID in the certificate
 
-With an offer the applicant MAY ask for a `did`. The wallet MUST first tell the person that the DID will be public in
+The DID is the `identifier` with the `did` method, or `did` with an offer. The wallet MUST first tell the person that it will be public in
 everything they sign with the certificate, and links those files to its other uses.
+
+##### Checking a DID
 
 The CA MUST resolve the DID, require `body.key` under `assertionMethod` in its document, and repeat this right before `issue`.
 Compare key bytes. For a `did:key`, the DID MUST be `body.key`. Refuse a key that isn't listed (`…did-mismatch`), and
 a method the CA doesn't support or a failed resolution (`…did-unavailable`). Refuse the connection's `did:peer`.
-The leaf then has the exact DID, without path, query or fragment, as a `uniformResourceIdentifier` SAN.
+A CA MAY limit the methods and the length it accepts. It refuses a DID with a path, query or fragment, or a longer one, with `…unsupported-profile`.
+The leaf then has the exact DID as a `uniformResourceIdentifier` SAN. A DID is never shortened.
 It shows that the DID listed the key at issuance. It proves nothing about who the person is or a right to a domain name.
 
 ### `challenge` (*signed*)
@@ -416,6 +428,7 @@ CA checks:
      `response` with the same nonce. After 5 wrong codes on one challenge the CA ends that exchange with
      `e.p.msg.cawg-cert-enroll.proofing-failed`.
    - `presentation`: enforce [presentation binding](#presentation-binding) and, with an offer, [evidence](#evidence).
+   - `did`: the DID [lists](#checking-a-did) `request.body.key`. The CA resolves it now, whatever an earlier check found.
    - `did-web`: the `did:web` resolves over HTTPS at the origin that goes in the SAN, and its
      `assertionMethod` includes `request.body.key`.
 3. Renewal: see below.
@@ -668,8 +681,11 @@ profile and identity, and the evidence is still within its age limit, the CA MAY
 proofing (the `challenge` then has `method: "renewal"`), keep the old certificate's policy OID and issue with the same
 identity. Otherwise require a fresh enrollment without renewal privileges.
 
-- When `identifier` is the key, it differs from the old one because the key does. The identity is then that of the certificate
-  in `renews`. A new `did:key` in the certificate MUST be the new key. Any other DID MUST already list the new key.
+- With an offer, an `identifier` that is the key differs from the old one because the key does. The identity is then that of the certificate
+  in `renews`. A new `did:key` in the certificate MUST be the new key.
+- A certificate that names only a `did:key` can't be renewed: a new key is another DID, so another identity (`…renewal-refused`). The person enrolls
+  again, and [Sign-off](cawg-signoff-1.0.md#principal-identifier) then knows them by the new DID.
+- Any other DID MUST already list the new key. The CA [checks](#checking-a-did) it again at every renewal: `method: "renewal"` never skips that.
 - Renewing a certificate that was issued under an offer needs an offer, with a new preview and approval. Anything that can end, such as an affiliation,
   an authorization or an accreditation, needs fresh proof.
 - Count the age from the original check, never from an earlier renewal. Each CA sets its limit: the test CA one year from enrollment, as
@@ -736,8 +752,8 @@ UI flow, not a protocol change.
 - **Forged document:** a photo ID carries no signature. Examination over a camera misses good forgeries that an agent with the card in hand could find.
 - **Invitation theft (`enrollment`, documents):** the invitation is single-use and short-lived, shown only in
   the enrolled person's browser session, and the person confirms the key fingerprint on that page.
-- **Weak proofing:** `email-code` proves only mailbox control. A CA that offers it marks such
-  certificates with their own policy OID, and requesters that need more can refuse them.
+- **Weak proofing:** `email-code` proves only mailbox control, and `did` only that a DID lists the key. Anyone can make a `did:key`. A CA that offers them marks such
+  certificates with their own policy OIDs, and requesters that need more can refuse them.
 - **Fake CA:** the `ca-proof` shows which domain asks, and the fingerprint in the email shows whose key the code is for.
   Both rely on the person comparing them, so `email-code` stays the weaker method.
 - **Wrong CA:** the applicant checks the chain against roots it already trusts, not against what the

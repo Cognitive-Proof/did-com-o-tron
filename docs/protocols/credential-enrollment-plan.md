@@ -29,7 +29,7 @@ Pin the policy at commit [`0cedf05`](https://github.com/decentralized-identity/c
 | [#19](https://github.com/decentralized-identity/cawg-certificate-policy/pull/19) Ongoing affiliation | Sponsor validation lasts only while the affiliation does. Revocation when it ends | Sponsor lifecycle |
 | [#11](https://github.com/decentralized-identity/cawg-certificate-policy/pull/11) People and organizations only | No certificates for software or services | `agent` profile |
 | [#12](https://github.com/decentralized-identity/cawg-certificate-policy/pull/12) Lifecycle numbers | 366-day certificates, evidence reuse of 366 days for individuals and 825 for organizations, longer retention | Renewal and retention |
-| [#13](https://github.com/decentralized-identity/cawg-certificate-policy/pull/13) Levels of assurance | LOA1 for a mailbox only, LOA2 for verified identity, email optional at LOA2 | Profiles, SAN and Sign-off |
+| [#13](https://github.com/decentralized-identity/cawg-certificate-policy/pull/13) Levels of assurance | LOA1 for a mailbox only (a draft not posted yet adds a DID as the alternative, one of the two per certificate), LOA2 for verified identity, email optional at LOA2 | Profiles, SAN and Sign-off |
 | [#20](https://github.com/decentralized-identity/cawg-certificate-policy/pull/20) DID in the certificate | A certificate can name the subscriber's DID at their request | Sign-off without an email |
 | [#21](https://github.com/decentralized-identity/cawg-certificate-policy/pull/21) Presence check for an mDL | The person is compared with the licence's portrait, live | Any case with a mobile driver's licence |
 
