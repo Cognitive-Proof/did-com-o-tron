@@ -960,6 +960,173 @@
           "2.25.1002"
         ]
       ]
+    },
+    {
+      "name": "professional name without saying how it is checked",
+      "base": "professional-name",
+      "code": "professional-name",
+      "changes": [
+        [
+          "professional_name"
+        ]
+      ]
+    },
+    {
+      "name": "professional name that no field shows",
+      "base": "individual",
+      "code": "professional-name",
+      "changes": [
+        [
+          "professional_name",
+          {
+            "methods": [
+              "account"
+            ],
+            "source": "https://ca.example/cps"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "the applicant's word for it",
+      "base": "professional-name",
+      "code": "schema",
+      "changes": [
+        [
+          "professional_name/methods",
+          [
+            "self-declared"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "no method at all",
+      "base": "professional-name",
+      "code": "schema",
+      "changes": [
+        [
+          "professional_name/methods",
+          []
+        ]
+      ]
+    },
+    {
+      "name": "legal name beside a professional name",
+      "base": "professional-name",
+      "code": "professional-name",
+      "changes": [
+        [
+          "fields/0/sources",
+          [
+            {
+              "credential": "photo-id",
+              "paths": [
+                [
+                  "given_name"
+                ],
+                [
+                  "family_name"
+                ]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "pseudonym taken from an ID",
+      "base": "professional-name",
+      "code": "professional-name",
+      "changes": [
+        [
+          "fields/1/sources",
+          [
+            {
+              "credential": "photo-id",
+              "path": [
+                "given_name"
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "optional professional name",
+      "base": "professional-name",
+      "code": "professional-name",
+      "changes": [
+        [
+          "fields/1/optional",
+          true
+        ]
+      ]
+    },
+    {
+      "name": "professional name as a surname",
+      "base": "professional-name",
+      "code": "source",
+      "changes": [
+        [
+          "fields/2",
+          {
+            "type": "surname",
+            "sources": [
+              {
+                "professional_name": true
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "name": "an organization's records for an individual",
+      "base": "professional-name",
+      "code": "professional-name",
+      "changes": [
+        [
+          "professional_name/methods",
+          [
+            "enterprise-ra"
+          ]
+        ],
+        [
+          "professional_name/claims",
+          [
+            {
+              "credential": "photo-id",
+              "path": [
+                "given_name"
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "enterprise RA records without a claim",
+      "base": "professional-name",
+      "code": "professional-name",
+      "changes": [
+        [
+          "professional_name/methods",
+          [
+            "enterprise-ra"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "professional name without a page",
+      "base": "professional-name",
+      "code": "page",
+      "changes": [
+        [
+          "page"
+        ]
+      ]
     }
   ]
 }

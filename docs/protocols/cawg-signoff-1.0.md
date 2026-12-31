@@ -40,8 +40,9 @@ W3C card holders choose public or pseudonymous for each grant.
 **Implementation:** nothing implements all of revision 3 yet. did-com-o-tron implements `direct`, `delegated` and the credential form
 of `delegate` with agent acceptance, the status authority and the certificate status checks, against a CRL. It has no `withdraw`,
 and keeps its [receipts](revision-3.md#recovery) in memory, as it does its connections: after a restart, wallets need new
-invitations. did-com-o-tron doesn't implement the ZCAP
-form over DIDComm, or a DID as the [principal identifier](#principal-identifier): it accepts only `mailto:`. The Utopia Delegation Service (`utopia-delegate`) takes ZCAPs on its web page only.
+invitations. As the [principal identifier](#principal-identifier) it accepts `mailto:`, `did:key`, and a `did:web` that the certificate
+names. It refuses any other DID, so that whoever reads the file later can check the identifier without resolving anything.
+did-com-o-tron doesn't implement the ZCAP form over DIDComm. The Utopia Delegation Service (`utopia-delegate`) takes ZCAPs on its web page only.
 
 Why a dedicated protocol: the wallet can present the proposed sign-off (thumbnail, terms,
 assertions), carry the bytes the wallet must sign, cosign consent credentials, and grant and revoke
@@ -105,11 +106,14 @@ before each use of a grant. Once the document no longer lists the key, the grant
 | any other DID | none. Resolve it now. If that fails or the key isn't listed, report the DID as unverified. The certificate and its key are still verified |
 
 So a wallet SHOULD ask for a DID that can change to be [named in the certificate](cawg-cert-enroll-1.0.md#a-did-in-the-certificate),
-or use the `did:key`. The policy doesn't allow a DID in the certificate yet: [#20](https://github.com/decentralized-identity/cawg-certificate-policy/pull/20) proposes it.
+or use the `did:key`. The policy doesn't allow a DID in the certificate yet: [#13](https://github.com/decentralized-identity/cawg-certificate-policy/pull/13) proposes it at LOA1 and [#20](https://github.com/decentralized-identity/cawg-certificate-policy/pull/20) at LOA2.
 
 A DID shows control of a key. It doesn't prove a name, or a right to the domain in a `did:web`: show the certificate's
 verified name beside it. It doesn't hide links between files either, because each carries the same certificate. For separate pseudonyms
 use a separate certificate, key and DID for each.
+
+A certificate can show a [professional name](cawg-cert-enroll-1.0.md#professional-name) in `pseudonym` instead of a legal name. Wherever the requester, the wallet or a verifier
+shows that name to a person, it MUST say that it is a professional name, and MUST NOT present it as a legal one. As with any name, it is never matched.
 
 ## Message flows
 
@@ -331,7 +335,7 @@ Requester checks:
    at receipt and immediately before signing or committing. Refuse revoked certificates
    with `…untrusted-cert` and unknown status with `…status-unavailable`. Apply the same
    active-status requirement to card answers. The reference signer's single-issuer test
-   profile reads a complete direct DER CRL at each chain check. Require an
+   profile reads a complete direct DER CRL of each issuer in the chain at each chain check. Require an
    authorized signature, matching issuer, thisUpdate no more than 24 hours old
    (reject at 24 hours) and nextUpdate strictly in the future. Missing, stale,
    malformed or unsupported evidence blocks use. See [configuration](../../README.md).

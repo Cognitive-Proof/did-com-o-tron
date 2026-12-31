@@ -1,7 +1,7 @@
 //! Consent credentials (consent-a-tron's model) for flow 1.
 //!
 //! did-com-o-tron issues the credential: the subject is the person
-//! (`mailto:` their certificate's email), it is bound to the C2PA hard
+//! (the email in their certificate as `mailto:`, or their DID), it is bound to the C2PA hard
 //! binding the signed asset will carry, the public terms come from a
 //! template, and the private agreement is only a salted digest. It adds
 //! the issuer proof with its service key (as a did:key, which is also the
@@ -77,8 +77,10 @@ pub fn load_templates(dir: &Path) -> Result<Vec<Template>> {
 #[derive(Debug, Clone, Deserialize)]
 pub struct ConsentForm {
     pub template: String,
-    /// The person giving consent; must be the email in their certificate.
-    pub subject_email: String,
+    /// The person giving consent, by what is in their certificate: their
+    /// email, or without one a DID.
+    #[serde(alias = "subject_email")]
+    pub subject: String,
     #[serde(default)]
     pub public: Map<String, Value>,
     #[serde(default)]
@@ -98,6 +100,27 @@ pub struct Issued {
     pub agreement_text: String,
 }
 
+/// The credential's subject for an email or a DID, and how to write it in the
+/// agreement.
+fn subject_of(entered: &str) -> Result<(String, String)> {
+    let entered = entered.trim();
+    if entered.starts_with("did:") {
+        let known = match entered.starts_with("did:key:") {
+            true => didcomm_agent::keys::did_key_ed25519(entered).is_ok(),
+            false => entered.starts_with("did:web:"),
+        };
+        if !known || entered.len() > 2048 || entered.contains(|c: char| c.is_whitespace() || c.is_control() || "/?#<>\"".contains(c)) {
+            bail!("enter a did:key or did:web of the person giving consent, without a path or fragment");
+        }
+        return Ok((entered.into(), entered.into()));
+    }
+    let email = entered.to_lowercase();
+    if email.len() > 254 || email.split('@').count() != 2 || email.starts_with('@') || email.ends_with('@') || email.contains(char::is_whitespace) {
+        bail!("enter the email or DID of the person giving consent");
+    }
+    Ok((format!("mailto:{email}"), email))
+}
+
 /// Builds and signs (issuer proof) a consent credential for `asset`.
 /// `evidence`, if given, is added as the credential's `evidence` before
 /// the issuer signs (consent under a delegation: the delegation).
@@ -111,10 +134,7 @@ pub fn issue(
     evidence: Option<Value>,
 ) -> Result<Issued> {
     let t = templates.iter().find(|t| t.id == form.template).ok_or_else(|| anyhow!("unknown consent template `{}`", form.template))?;
-    let email = form.subject_email.trim().to_lowercase();
-    if email.len() > 254 || email.split('@').count() != 2 || email.starts_with('@') || email.ends_with('@') || email.contains(char::is_whitespace) {
-        bail!("enter the email of the person giving consent");
-    }
+    let (subject, participant) = subject_of(&form.subject)?;
     let valid_from = now();
     let valid_until = match form.valid_until.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         None => None,
@@ -139,15 +159,14 @@ pub fn issue(
         };
         text = text.replace(&format!("{{{{{k}}}}}"), &v);
     }
-    text = text.replace("{{participant}}", &email).replace("{{producer}}", producer);
+    text = text.replace("{{participant}}", &participant).replace("{{producer}}", producer);
 
     let mut salt = [0u8; 32];
     rand_core::OsRng.fill_bytes(&mut salt);
-    let agreement = json!({ "template": t.id, "terms": private, "text": text, "producer": producer, "participant": email });
+    let agreement = json!({ "template": t.id, "terms": private, "text": text, "producer": producer, "participant": participant });
     let ext = signer::SUPPORTED_FORMATS.iter().find(|(m, _)| *m == format).map(|(_, e)| *e).ok_or_else(|| anyhow!("unsupported format"))?;
     let asset_hash = hard_binding_sha256(asset, ext)?;
     let issuer_did = didcomm_agent::keys::did_key(&issuer.verifying_key().to_bytes());
-    let subject = format!("mailto:{email}");
     let industry = match (&t.credential_type, &t.schema_id) {
         (Some(credential_type), Some(schema_id)) => {
             Some(Industry { credential_type, schema_id, governance_framework: GOVERNANCE_FRAMEWORK, trust_registry: TRUST_REGISTRY })
@@ -238,11 +257,9 @@ pub fn summary(issued: &Issued) -> String {
 
 /// Checks the credential the wallet returned in `consent`: unchanged except
 /// for one added proof, which verifies and was made by `signer_key` (the
-/// certificate's key); every proof is valid; and the subject is the
-/// certificate's email (consent-a-tron's rule for direct consent).
-/// `cert_emails: None` skips the email rule: consent under a delegation is
-/// for the principal, not the agent whose certificate signs.
-pub fn check_cosigned(issued: &Value, returned: &Value, signer_key: &str, cert_emails: Option<&[String]>) -> Result<Value, (&'static str, String)> {
+/// certificate's key); and every proof is valid. Who the subject may be is
+/// for the caller to check.
+pub fn check_cosigned(issued: &Value, returned: &Value, signer_key: &str) -> Result<Value, (&'static str, String)> {
     use cawg_consent_test::{did_of_vm, unsecured, verify_proofs};
     use didcomm_agent::signoff::problem;
     let tampered = |e: &str| (problem::CONSENT_TAMPERED, e.to_string());
@@ -263,12 +280,42 @@ pub fn check_cosigned(issued: &Value, returned: &Value, signer_key: &str, cert_e
     if did_of_vm(added) != signer_key {
         return Err((problem::KEY_BINDING, format!("the participant proof is by {added}, not {signer_key}")));
     }
-    let Some(cert_emails) = cert_emails else { return Ok(returned.clone()) };
-    let subject = returned["credentialSubject"]["id"].as_str().unwrap_or_default();
-    match subject.strip_prefix("mailto:") {
-        Some(email) if cert_emails.iter().any(|e| e.eq_ignore_ascii_case(email)) => Ok(returned.clone()),
-        _ => Err((problem::EMAIL_MISMATCH, format!("the consent names {subject}, but the certificate is for {}", cert_emails.join(", ")))),
+    Ok(returned.clone())
+}
+
+/// consent-a-tron knows an email or a did:key as the participant, but no
+/// did:web. This finds a did:web participant of the credential `id` in a
+/// signed asset: the certificate of an identity assertion that covers the
+/// consent names that DID, and its key made a proof on the credential. Then
+/// consent-a-tron's participant outcomes are marked superseded.
+pub fn merge_did_web(outcomes: Vec<OutcomeView>, inspection: &signer::Inspection, id: &str) -> Vec<OutcomeView> {
+    let store = inspection.manifest_store.as_ref();
+    let assertions = store.and_then(|s| s["manifests"][s["active_manifest"].as_str()?]["assertions"].as_array());
+    let credentials = assertions.into_iter().flatten().filter(|a| a["label"] == CONSENT_LABEL).flat_map(|a| a["data"]["credentials"].as_array()).flatten();
+    let ours: Vec<&Value> = credentials.filter(|c| c["id"] == id).collect();
+    let signed_by_subject = |c: &&Value| {
+        let subject = c["credentialSubject"]["id"].as_str().unwrap_or_default();
+        inspection.identities.iter().any(|i| {
+            let names_it = subject.starts_with("did:web:") && i.emails.is_empty() && i.dids.iter().any(|d| d == subject);
+            let covers = i.chain_ok && i.status != "invalid" && i.referenced.iter().any(|r| r == CONSENT_LABEL);
+            let key = i.ed25519_key.map(|k| didcomm_agent::keys::did_key(&k));
+            let proofs = cawg_consent_test::verify_proofs(c).unwrap_or_default();
+            names_it && covers && proofs.iter().any(|p| p.valid && Some(cawg_consent_test::did_of_vm(&p.verification_method)) == key.as_deref())
+        })
+    };
+    if ours.is_empty() || !ours.iter().all(signed_by_subject) {
+        return outcomes;
     }
+    let supersede = |o: OutcomeView| match is_participant(&o) && !o.pass {
+        true => OutcomeView { pass: true, explanation: format!("superseded: the participant signed, with the certificate that names their DID; {}", o.explanation), ..o },
+        false => o,
+    };
+    outcomes.into_iter().map(supersede).collect()
+}
+
+/// Whether an outcome is about the participant having signed.
+pub fn is_participant(o: &OutcomeView) -> bool {
+    o.code.ends_with(".participant_mismatch") || o.code.ends_with(".participant_proof_missing")
 }
 
 /// What the UI shows about a session's consent credential.

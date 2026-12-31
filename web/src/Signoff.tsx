@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ConsentFields } from "./Consent";
+import { Name, nameText } from "./Name";
 import {
   AgentEventView,
   GrantList,
@@ -118,7 +119,7 @@ export function Signoff({ session, grants, onSigned }: { session: SessionView; g
                 <select value={delegated.id} onChange={(e) => setGrantId(e.target.value)}>
                   {remoteGrants.map(({ grant: g }) => (
                     <option key={g.id} value={g.id}>
-                      {g.principal_name ?? g.principal} — {g.scope.production} (until {g.valid_until.slice(0, 10)})
+                      {nameText({ name: g.principal_name, pseudonym: g.principal_pseudonym }, g.principal)} — {g.scope.production} (until {g.valid_until.slice(0, 10)})
                     </option>
                   ))}
                 </select>
@@ -144,7 +145,7 @@ export function Signoff({ session, grants, onSigned }: { session: SessionView; g
               <ConsentFields
                 key={delegated.id}
                 onChange={setConsent}
-                fixedEmail={delegated.principal.replace(/^mailto:/, "")}
+                fixedSubject={delegated.principal.replace(/^mailto:/, "")}
                 label="Also give consent on their behalf (the agent cosigns, within the grant's uses)"
               />
             </>
@@ -245,8 +246,16 @@ function Status({ connection, signoff }: { connection: ConnectionInfo | null; si
         <>
           <dt>Signer</dt>
           <dd>
-            {signoff.signer.common_name ?? "—"}
+            <Name name={signoff.signer.common_name} pseudonym={signoff.signer.pseudonym} />
             {signoff.signer.emails.length > 0 && <span className="muted"> &lt;{signoff.signer.emails.join(", ")}&gt;</span>}
+            {signoff.signer.dids
+              .filter((did) => did !== signoff.signer!.common_name)
+              .map((did) => (
+                <span key={did} className="muted">
+                  {" "}
+                  &lt;{did}&gt;
+                </span>
+              ))}
           </dd>
           <dt>Signer key</dt>
           <dd>

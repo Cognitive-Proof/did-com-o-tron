@@ -479,7 +479,7 @@ async fn request_signoff(
     let grant = match options.under_grant() {
         None => None,
         Some(req) => {
-            let (grant, _) = grants::authorize(&state, &req).map_err(refused)?;
+            let (grant, _) = grants::authorize(&state, &req).await.map_err(refused)?;
             if state.grants.is_ours(&grant) {
                 return Err(ApiError::bad_request("this grant is for did-com-o-tron's own agent: use sign-under-grant (flow 2)"));
             }
@@ -668,7 +668,7 @@ async fn sign_under_grant(
     };
     let agent_keys = state.grants.agent.as_ref().ok_or_else(|| ApiError::bad_request("flow 2 is off: no agent certificate"))?;
     let refused = |(code, e): grants::Refused| ApiError::new(StatusCode::FORBIDDEN, format!("{code}: {e}"));
-    let (grant, status_check) = grants::authorize(&state, &req).map_err(refused)?;
+    let (grant, status_check) = grants::authorize(&state, &req).await.map_err(refused)?;
     if !state.grants.is_ours(&grant) {
         return Err(refused((
             didcomm_agent::signoff::problem::DELEGATION_INVALID,

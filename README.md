@@ -37,10 +37,10 @@ returns the `signature`. did-com-o-tron verifies it against the certificate, val
 and sends an `ack`. The page follows each step live.
 
 **Milestone 5** adds consent to flow 1. The request can carry a consent credential in
-consent-a-tron's model: one of its templates (in `templates/`), the person's email, and the public
+consent-a-tron's model: one of its templates (in `templates/`), the person's email or DID, and the public
 and private terms. did-com-o-tron issues it with its own proof. The credential is bound to the hash
 the signed image's C2PA hard binding will have, and the private terms appear only as a salted
-digest. The wallet checks the issuer proof, that the subject is its certificate's email, and the
+digest. The wallet checks the issuer proof, that the subject is its certificate's email or DID, and the
 digest against the agreement it was sent, then cosigns. did-com-o-tron checks that only the
 participant proof was added, by the certificate's key, puts the credential in a `cawg.consent`
 assertion that the identity assertion references, and runs consent-a-tron's `verify_asset` on the
@@ -58,7 +58,7 @@ create an invitation. The person's wallet gets a `delegate` request and answers 
 `grant`: a `CawgDelegationCredential` it issues from its `did:key` to did-com-o-tron's agent
 certificate key, with a revocation entry in did-com-o-tron's status list, naming the DID that signs
 that list (`did:web:<host>:status`, a key of its own, at `/status/did.json`). did-com-o-tron checks the
-credential is exactly what it asked for, the key binding and the certificate email, adds the
+credential is exactly what it asked for, the key binding and the certificate's email or DID, adds the
 agent's proof and returns it in `ack`. After that, **Sign under a delegation** signs an upload with
 no one in the loop: did-com-o-tron checks the grant's window, its status bit and that the
 production and uses are in scope, then signs the identity assertion with its agent certificate,
@@ -181,7 +181,8 @@ SSE statuses arrive in order), plus a decline, a `consent` signed by a key that 
 certificate's, and a certificate from outside the CAWG root. The consent tests check the signed
 asset with consent-a-tron's `verify_asset` (schema, both proofs, binding to the hard-binding hash,
 participant = identity signer), and that did-com-o-tron refuses consent with tampered terms or for
-an email that isn't the certificate's, and bad consent forms. The delegation tests grant once and
+an email that isn't the certificate's, and bad consent forms. `tests/principals.rs` does the same for
+people known by a DID, with certificates from an issuing CA under the root. The delegation tests grant once and
 sign three images under it (each Trusted, signed by the agent certificate, carrying
 `cawg.delegation`, with both proofs valid and a live `notice` per image), and check that requests
 for another production or an extra use are refused, that revoking from the page or from the wallet
@@ -219,12 +220,13 @@ longer works with this server, which speaks revision 3 only; the maintained Cred
 |---|---|---|
 | `PORT` | `8080` | |
 | `PUBLIC_ORIGIN` | `http://localhost:$PORT` | Origin wallets reach the server at. Sets the `did:web` DID, the DIDComm endpoints (`/didcomm`, `/didcomm/ws`) and invitation links. Use `https://did-tron.cognitive-proof.com` for the test deployment. |
-| `CAWG_CRL_PATH` | `$PKI_DIR/cawg-root.crl` | Complete issuer-signed DER CRL for the single-issuer CAWG test profile. Replace atomically before nextUpdate or 24 hours, whichever comes first. Missing or invalid evidence blocks certificate use. |
+| `CAWG_CRL_PATH` | `$PKI_DIR/cawg-root.crl` | Complete issuer-signed DER CRLs, separated by `:`. Each CA in a chain needs its own: with an issuing CA under the root, both the root's and the issuing CA's. Replace each atomically before nextUpdate or 24 hours, whichever comes first. Missing or invalid evidence blocks certificate use. |
 | `PKI_DIR` | `pki` | Test PKI from `scripts/make-pki.sh`. Individual files can be overridden with `PKI_<NAME>` (e.g. `PKI_CLAIM_SIGNER_KEY`). |
 | `WEB_DIST` | `web/dist` | Built UI |
 | `TSA_URL` | unset | Optional RFC 3161 time-stamp authority for the claim signature |
 | `SESSION_TTL_SECS` | `3600` | Uploads are kept in memory only |
 | `CONSENT_ROOT` | `.` | Directory with `templates/` and `schemas/` for consent. Consent verification also reads `pki/` there unless `PKI_*` variables are set. |
+| `OWT_HOSTS` | unset | For local tests: reads a person's `did:web` from this machine, as `host=http://localhost:port`, separated by commas. Other `did:web` documents are read over https, from public addresses only. |
 | `DATA_DIR` | `data` | Grants, the delegation status list and the signing log (`grants.json`). Git-ignored. |
 | `STUB_WALLET` | on | Set to `0` to turn off the test wallet. It is also off when `participant.*` is missing from the PKI. |
 

@@ -73,6 +73,10 @@ pub mod problem {
     pub const UNTRUSTED_CERT: &str = "e.p.msg.cawg-signoff.untrusted-cert";
     pub const KEY_BINDING: &str = "e.p.msg.cawg-signoff.key-binding";
     pub const EMAIL_MISMATCH: &str = "e.p.msg.cawg-signoff.email-mismatch";
+    /// The principal's DID isn't bound to the certificate's key.
+    pub const DID_MISMATCH: &str = "e.p.msg.cawg-signoff.did-mismatch";
+    /// The principal's DID can't be resolved.
+    pub const DID_UNAVAILABLE: &str = "e.p.msg.cawg-signoff.did-unavailable";
     pub const CONSENT_TAMPERED: &str = "e.p.msg.cawg-signoff.consent-tampered";
     pub const PAYLOAD_MISMATCH: &str = "e.p.msg.cawg-signoff.payload-mismatch";
     pub const UNSUPPORTED_MODE: &str = "e.p.msg.cawg-signoff.unsupported-mode";
@@ -129,7 +133,8 @@ pub struct RequestBody {
 pub struct DelegationRequest {
     /// The agent's did:key (its CAWG certificate's key).
     pub agent: String,
-    /// `delegated` and `accept` only: whose grant (`mailto:`).
+    /// `delegated` and `accept` only: whose grant (their
+    /// [principal identifier](crate::principal)).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub principal: Option<String>,
     /// `delegate`: the scope granted. `delegated`: the use needed for this

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ConsentFields } from "./Consent";
+import { Name, nameText } from "./Name";
 import {
   ConsentForm,
   DelegationView,
@@ -199,7 +200,7 @@ function GrantRow({
   return (
     <div className="identity">
       <h4>
-        {grant.principal_name ?? grant.principal}{" "}
+        <Name name={grant.principal_name} pseudonym={grant.principal_pseudonym} fallback={grant.principal} />{" "}
         <span className={`badge ${active ? "trusted" : "invalid"}`}>{grantLabel(grant)}</span>
       </h4>
       {error && <p className="error">{error}</p>}
@@ -332,7 +333,7 @@ export function SignUnderGrant({
         <select value={grant.id} onChange={(e) => setGrantId(e.target.value)}>
           {active.map((g) => (
             <option key={g.id} value={g.id}>
-              {g.principal_name ?? g.principal} — {g.scope.production} (until {g.valid_until.slice(0, 10)})
+              {nameText({ name: g.principal_name, pseudonym: g.principal_pseudonym }, g.principal)} — {g.scope.production} (until {g.valid_until.slice(0, 10)})
             </option>
           ))}
         </select>
@@ -354,7 +355,7 @@ export function SignUnderGrant({
       <ConsentFields
         key={grant.id}
         onChange={setConsent}
-        fixedEmail={grant.principal.replace(/^mailto:/, "")}
+        fixedSubject={grant.principal.replace(/^mailto:/, "")}
         label="Also give consent on their behalf (did-com-o-tron's agent cosigns, within the grant's uses)"
       />
       <div className="actions">

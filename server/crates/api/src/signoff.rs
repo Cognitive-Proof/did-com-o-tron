@@ -32,7 +32,7 @@ use std::{
 use anyhow::{anyhow, bail, Context as _, Result};
 use didcomm_agent::{
     agent::{now, PROBLEM_REPORT},
-    keys, proof,
+    keys, principal, proof,
     signoff::{
         self, problem, AckBody, AssertionSummary, AssetInfo, ConsentBody, DelegationRequest, RequestBody, Scope, SignRequestBody, SignatureBody,
         X509Params,
@@ -119,7 +119,11 @@ pub struct SignoffStatus {
 #[derive(Debug, Clone, Serialize)]
 pub struct SignerView {
     pub common_name: Option<String>,
+    /// A professional name, not a legal one.
+    pub pseudonym: Option<String>,
     pub emails: Vec<String>,
+    /// DIDs that the certificate names.
+    pub dids: Vec<String>,
     pub did_key: String,
 }
 
@@ -183,7 +187,7 @@ impl Exchange {
         let under_grant = self.options.under_grant();
         let grant = match &under_grant {
             None => None,
-            Some(req) => Some(grants::authorize(&self.state, req).map_err(|(code, e)| anyhow!("{code}: {e}"))?.0),
+            Some(req) => Some(grants::authorize(&self.state, req).await.map_err(|(code, e)| anyhow!("{code}: {e}"))?.0),
         };
         let mut announced = vec![AssertionSummary {
             label: "c2pa.actions.v2".into(),
@@ -263,7 +267,7 @@ impl Exchange {
                     let (code, comment) = signoff::problem_of(msg);
                     bail!("the wallet reported a problem: {code}: {comment}");
                 }
-                signoff::CONSENT if signoff::thread_of(msg) == request_id => match self.check_consent(&inbound, &challenge, grant.as_ref()) {
+                signoff::CONSENT if signoff::thread_of(msg) == request_id => match self.check_consent(&inbound, &challenge, grant.as_ref()).await {
                     Ok(ok) => break ok,
                     Err((code, e)) => {
                         self.problem(&request_id, code, &e).await;
@@ -280,7 +284,7 @@ impl Exchange {
         let mut extra: Vec<(String, serde_json::Value)> = Vec::new();
         let mut signed_grant: Option<Grant> = None;
         if let Some(req) = &under_grant {
-            match grants::authorize(&self.state, req) {
+            match grants::authorize(&self.state, req).await {
                 Ok((grant, status_check)) => {
                     extra.push((grants::DELEGATION_LABEL.to_string(), grants::delegation_assertion(&grant, status_check, req)));
                     signed_grant = Some(grant);
@@ -362,7 +366,8 @@ impl Exchange {
             }
         };
         if let Some(report) = &report {
-            let mut view = ConsentView::verified(report);
+            let id = self.issued.as_ref().and_then(|i| i.credential["id"].as_str()).unwrap_or_default();
+            let mut view = consent::merge_did_web(ConsentView::verified(report), &inspection, id);
             if let Some(chain) = &chain_view {
                 view = delegated::merge_consent_outcomes(view, chain);
             }
@@ -417,7 +422,7 @@ impl Exchange {
     /// Checks a `consent`: challenge, key binding, certificate chain; with
     /// a grant (flow 3), that the signer is the delegated agent and the
     /// delegation it returns.
-    fn check_consent(&self, inbound: &Inbound, challenge: &str, grant: Option<&Grant>) -> std::result::Result<Consented, Refusal> {
+    async fn check_consent(&self, inbound: &Inbound, challenge: &str, grant: Option<&Grant>) -> std::result::Result<Consented, Refusal> {
         let msg = &inbound.message;
         let body: ConsentBody = signoff::body(msg).map_err(|e| (problem::KEY_BINDING, format!("{e:#}")))?;
         let mut expected = vec![signoff::ATTACH_X5C, proof::ATTACHMENT_ID];
@@ -435,11 +440,17 @@ impl Exchange {
             Some(issued) => {
                 let returned = signoff::json_data(msg, signoff::ATTACH_CONSENT)
                     .ok_or((problem::CONSENT_TAMPERED, "the consent credential was not returned".to_string()))?;
-                let emails = grant.is_none().then_some(leaf.emails.as_slice());
-                Some(consent::check_cosigned(&issued.credential, &returned, &body.signer_key, emails)?)
+                let cosigned = consent::check_cosigned(&issued.credential, &returned, &body.signer_key)?;
+                // Under a delegation the consent is for the principal, not
+                // for the agent whose certificate signs
+                if grant.is_none() {
+                    let subject = cosigned["credentialSubject"]["id"].as_str().unwrap_or_default();
+                    principal::check(subject, &leaf, self.state.agent.web()).await?;
+                }
+                Some(cosigned)
             }
         };
-        Ok(Consented { chain, signer: SignerView { common_name: leaf.common_name, emails: leaf.emails, did_key: body.signer_key }, cosigned })
+        Ok(Consented { chain, signer: SignerView { common_name: leaf.common_name, pseudonym: leaf.pseudonym, emails: leaf.emails, dids: leaf.dids, did_key: body.signer_key }, cosigned })
     }
 }
 

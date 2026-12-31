@@ -18,6 +18,7 @@
 //!
 //! Unlike a real wallet it doesn't resolve the requester's did:web or read
 //! status lists: it has no network but the WebSocket. Tests check those.
+//! Nor does it resolve a did:web principal: the requester does.
 
 use anyhow::{anyhow, bail, Result};
 use ed25519_dalek::{Signer as _, SigningKey};
@@ -29,7 +30,7 @@ use signer::sig_structure;
 use crate::{
     agent::{now, PROBLEM_REPORT, TRUST_PING_RESPONSE},
     client::WsSession,
-    keys,
+    keys, principal,
     proof,
     signoff::{self, problem, AcceptanceBody, AckBody, ConsentBody, GrantBody, NoticeBody, RequestBody, RevokeBody, SignRequestBody, SignatureBody},
 };
@@ -87,9 +88,9 @@ impl<F: FnMut(&str)> Observer for F {
 pub struct SignoffWallet {
     key: SigningKey,
     chain: Vec<Vec<u8>>,
-    /// rfc822Name SANs of the leaf certificate.
-    emails: Vec<String>,
-    /// Refuse consent whose subject isn't this wallet's certificate email
+    /// What the certificate says, if it can be read.
+    leaf: Option<signer::x509::LeafCert>,
+    /// Refuse consent whose subject isn't who this wallet's certificate is for
     /// (a real wallet always does; tests turn it off to probe the requester).
     pub check_consent_subject: bool,
     /// Test hook: changes the consent credential before cosigning, as a
@@ -105,8 +106,8 @@ impl SignoffWallet {
     /// `chain`: DER, leaf first; its leaf must certify `key`.
     pub fn new(key: SigningKey, chain: Vec<Vec<u8>>, root: Option<Vec<u8>>) -> Self {
         let did_key = keys::did_key(&key.verifying_key().to_bytes());
-        let emails = chain.first().and_then(|leaf| signer::x509::leaf_info(leaf).ok()).map(|l| l.emails).unwrap_or_default();
-        Self { key, chain, emails, check_consent_subject: true, tamper_consent: None, root, did_key }
+        let leaf = chain.first().and_then(|leaf| signer::x509::leaf_info(leaf).ok());
+        Self { key, chain, leaf, check_consent_subject: true, tamper_consent: None, root, did_key }
     }
 
     pub fn did_key(&self) -> &str {
@@ -337,9 +338,9 @@ impl SignoffWallet {
     /// request, with its proof.
     fn issue_delegation(&self, msg: &Message, view: &RequestView) -> Result<Value> {
         let delegation = view.body.delegation.as_ref().ok_or_else(|| anyhow!("no delegation"))?;
-        let email = self.emails.first().ok_or_else(|| anyhow!("this wallet's certificate has no email"))?;
+        let leaf = self.leaf.as_ref().ok_or_else(|| anyhow!("this wallet has no readable certificate"))?;
         let id = format!("urn:uuid:{}", uuid::Uuid::new_v4());
-        let mut credential = signoff::delegation_credential(&id, &self.did_key, &format!("mailto:{email}"), &msg.id, &view.body.challenge, delegation);
+        let mut credential = signoff::delegation_credential(&id, &self.did_key, &principal::of(leaf), &msg.id, &view.body.challenge, delegation);
         signoff::add_credential_proof(&mut credential, &self.key)?;
         Ok(credential)
     }
@@ -394,8 +395,9 @@ impl SignoffWallet {
         let subject = credential["credentialSubject"]["id"].as_str().unwrap_or_default();
         if let Some(principal) = body.delegation.as_ref().and_then(|d| d.principal.as_deref()) {
             // An agent consents for its principal, within the delegation.
-            if !subject.eq_ignore_ascii_case(principal) {
-                return Err((problem::EMAIL_MISMATCH, format!("the consent names {subject}, not the principal {principal}")));
+            if !principal::same(subject, principal) {
+                let code = if principal.starts_with("did:") { problem::DID_MISMATCH } else { problem::EMAIL_MISMATCH };
+                return Err((code, format!("the consent names {subject}, not the principal {principal}")));
             }
             let held = signoff::consent_evidence(credential).ok_or_else(|| tampered("the consent does not carry the delegation as evidence".into()))?;
             let uses = signoff::consent_uses(credential);
@@ -407,11 +409,9 @@ impl SignoffWallet {
             if uses.is_empty() || !uses.iter().all(|u| granted.contains(u)) {
                 return Err((problem::OUT_OF_SCOPE, format!("the consent allows {} but the delegation covers {}", uses.join(", "), granted.join(", "))));
             }
-        } else {
-            let mine = subject.strip_prefix("mailto:").is_some_and(|e| self.emails.iter().any(|m| m.eq_ignore_ascii_case(e)));
-            if self.check_consent_subject && !mine {
-                return Err((problem::EMAIL_MISMATCH, format!("the consent names {subject}, not this wallet's certificate ({})", self.emails.join(", "))));
-            }
+        } else if self.check_consent_subject {
+            let leaf = self.leaf.as_ref().ok_or_else(|| (problem::UNTRUSTED_CERT, "this wallet has no readable certificate".to_string()))?;
+            principal::supported(subject, leaf)?;
         }
         if !body.assertions.iter().any(|a| a.label == cawg_consent_test::CONSENT_LABEL) {
             return Err(tampered("consent is attached but `cawg.consent` is not announced".into()));
@@ -482,9 +482,7 @@ impl SignoffWallet {
             .and_then(|der| base64::Engine::decode(&base64::engine::general_purpose::STANDARD, der).ok())
             .and_then(|der| signer::x509::leaf_info(&der).ok())
             .ok_or_else(|| (problem::UNTRUSTED_CERT, "the principal's certificate is missing".to_string()))?;
-        if !principal.strip_prefix("mailto:").is_some_and(|e| leaf.emails.iter().any(|m| m.eq_ignore_ascii_case(e))) {
-            return Err((problem::EMAIL_MISMATCH, format!("the principal {principal} is not the certificate's email")));
-        }
+        principal::supported(principal, &leaf)?;
         let issuer = keys::did_key(&leaf.ed25519_key);
         // The principal chose the id; the request and challenge are of their own exchange
         let text = |v: &Value| v.as_str().unwrap_or_default().to_string();

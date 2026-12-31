@@ -15,8 +15,12 @@ export interface IdentitySummary {
   label: string;
   sig_type: string;
   signer: string | null;
+  /** A professional name, not a legal one. */
+  pseudonym: string | null;
   issuer: string | null;
   emails: string[];
+  /** DIDs that the certificate names. */
+  dids: string[];
   roles: string[];
   referenced: string[];
   status: "trusted" | "valid" | "invalid";
@@ -82,7 +86,8 @@ export interface ConsentTemplate {
 
 export interface ConsentForm {
   template: string;
-  subject_email: string;
+  /** An email or a DID, as in their certificate. */
+  subject: string;
   public: Record<string, string | string[]>;
   private: Record<string, string | string[]>;
   valid_until?: string;
@@ -97,7 +102,7 @@ export type SignoffState = "waiting" | "requested" | "consented" | "signing" | "
 export interface SignoffStatus {
   status: SignoffState;
   detail: string | null;
-  signer: { common_name: string | null; emails: string[]; did_key: string } | null;
+  signer: { common_name: string | null; pseudonym: string | null; emails: string[]; dids: string[]; did_key: string } | null;
 }
 
 export interface ConnectionInfo {
@@ -226,6 +231,8 @@ export interface Grant {
   credential: Record<string, unknown>;
   principal: string;
   principal_name: string | null;
+  /** Set when that is a professional name, not a legal one. */
+  principal_pseudonym: string | null;
   principal_key: string;
   scope: Scope;
   valid_from: string;

@@ -8,23 +8,23 @@ const defaults = (fields: TemplateField[]): Values =>
 
 /**
  * The consent part of a sign-off request: a consent-a-tron template, the
- * person's email (it must match their certificate), and the terms. Calls
+ * person's email or DID (as in their certificate), and the terms. Calls
  * `onChange` with the form, or null when consent is off.
  */
 export function ConsentFields({
   onChange,
-  fixedEmail,
+  fixedSubject,
   label = "Also ask for their consent (a CAWG consent assertion they cosign)",
 }: {
   onChange: (form: ConsentForm | null) => void;
   /** Consent under a delegation is always for the principal. */
-  fixedEmail?: string;
+  fixedSubject?: string;
   label?: string;
 }) {
   const [templates, setTemplates] = useState<ConsentTemplate[]>([]);
   const [enabled, setEnabled] = useState(false);
   const [templateId, setTemplateId] = useState("");
-  const [email, setEmail] = useState("");
+  const [subject, setSubject] = useState("");
   const [pub, setPub] = useState<Values>({});
   const [priv, setPriv] = useState<Values>({});
   const [validUntil, setValidUntil] = useState("");
@@ -50,12 +50,12 @@ export function ConsentFields({
   useEffect(() => {
     onChange(
       enabled && template
-        ? { template: template.id, subject_email: (fixedEmail ?? email).trim(), public: pub, private: priv, valid_until: validUntil || undefined }
+        ? { template: template.id, subject: (fixedSubject ?? subject).trim(), public: pub, private: priv, valid_until: validUntil || undefined }
         : null,
     );
     // onChange is the parent's state setter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, template, email, fixedEmail, pub, priv, validUntil]);
+  }, [enabled, template, subject, fixedSubject, pub, priv, validUntil]);
 
   if (templates.length === 0) return null;
   return (
@@ -77,13 +77,19 @@ export function ConsentFields({
             </select>
           </label>
           <p className="muted">{template.description}</p>
-          {fixedEmail === undefined ? (
+          {fixedSubject === undefined ? (
             <label className="field">
-              <span>Their email (must match the email in their certificate)</span>
-              <input type="email" value={email} placeholder="name@example.com" onChange={(e) => setEmail(e.target.value)} />
+              <span>Their email or DID, as in their certificate (it will be public in the file)</span>
+              <input
+                value={subject}
+                placeholder="name@example.com or did:…"
+                autoCapitalize="none"
+                spellCheck={false}
+                onChange={(e) => setSubject(e.target.value)}
+              />
             </label>
           ) : (
-            <p className="muted">Consent for {fixedEmail}, the person who granted the delegation.</p>
+            <p className="muted">Consent for {fixedSubject}, the person who granted the delegation.</p>
           )}
           {template.public.length > 0 && <h4>Public terms (in the credential)</h4>}
           {template.public.map((f) => (

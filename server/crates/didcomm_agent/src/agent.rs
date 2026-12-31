@@ -274,6 +274,7 @@ impl Agent {
             // For wallets that don't resolve did:peer:4
             peer_method: PeerMethod::Peer2,
             invitation_base_url: format!("{origin}/oob"),
+            hosts: owt_agent::Hosts::from_env(),
             ..AgentConfig::service(&format!("{origin}/didcomm"))
         };
         let web = WebDid {
@@ -289,6 +290,12 @@ impl Agent {
 
     pub fn web_did(&self) -> &ServiceDid {
         &self.service
+    }
+
+    /// Reads the DIDs that others name: from the public internet, or this
+    /// machine for what `OWT_HOSTS` maps there.
+    pub fn web(&self) -> &owt_agent::web::Web {
+        self.didcomm.web()
     }
 
     /// The endpoints wallets send to, for `<origin>/didcomm`.

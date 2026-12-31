@@ -187,6 +187,39 @@
         }
       }
     },
+    "professional_name": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "methods",
+        "source"
+      ],
+      "properties": {
+        "methods": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "confirmation",
+              "account",
+              "enterprise-ra"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "source": {
+          "$ref": "#/$defs/https"
+        },
+        "claims": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/claim"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
     "fields": {
       "type": "array",
       "minItems": 1,
@@ -250,6 +283,18 @@
                         "name",
                         "identifier"
                       ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "professional_name"
+                  ],
+                  "properties": {
+                    "professional_name": {
+                      "const": true
                     }
                   }
                 },

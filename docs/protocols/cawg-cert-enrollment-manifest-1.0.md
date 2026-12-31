@@ -91,8 +91,9 @@ Unknown members are an error everywhere except inside `query`, where DCQL says t
 | [`certificate`](#certificate) | What is issued |
 | `proofing` | `credentials`, for the query below, or `ca-check` for a check of the CA's own that the query can't describe (the `enrollment` method). See [proofing and method](#proofing-and-method) |
 | [`query`](#query-and-evidence), `evidence`, `same_person`, `match` | The credentials. Only with `credentials`, and the first three are then required |
-| `page`, `presence` | Where and how the CA checks that the person is [present](#presence). Required when the query has identity evidence |
+| `page`, `presence` | Where and how the CA checks that the person is [present](#presence). `presence` is required when the query has identity evidence. `page` is then too, and also with `professional_name` |
 | `links` | Ties a [document](#documents) to other credentials, see [linking](#linking-a-document-to-other-credentials) |
+| [`professional_name`](#professional-names) | How the CA checks a stage name or pen name. Required when there is a `pseudonym` field, and forbidden otherwise |
 | [`fields`](#fields) | The public subject attributes and where each comes from |
 | [`derived`](#derived-statements) | Policy OIDs added for a verified qualification |
 | `agreement` | The subscriber agreement: `version`, `url` and the unpadded base64url SHA-256 of its exact bytes. The `preview` MUST carry the same version, digest and bytes |
@@ -161,7 +162,7 @@ compares the person, live, with the photo in it *(proposed, [#16](https://github
 | `agent` | A trained person compares them, by live video or in person |
 
 - `agent` MUST always be listed. A person who can't or won't use facial comparison gets it without a worse outcome.
-- Both members are required when the query has evidence of the kind `identity`, and forbidden otherwise. A combination without identity evidence needs neither the page nor the check:
+- Both members are required when the query has evidence of the kind `identity`, and forbidden otherwise, except that `professional_name` needs a `page` as well. A combination without identity evidence needs no presence check:
   an organization that sets `validates_person` on its authorization has to know the person, or do such a check itself.
 - For a document the photo is `portrait`, with `intent_to_retain` set to `false`. In another credential, `evidence` names the claim in its `portrait` member.
   Its value is a `data:` URL with a JPEG or PNG image of at most 256 KB. Never fetch a photo from a link. A credential without a photo can't be used as identity evidence in this version.
@@ -280,6 +281,43 @@ Without a document the remaining query is the query itself, apart from step 2, a
 a check uses a person's ID, the rules for a [government photo ID](#government-photo-id) and for [presence](#presence) apply to it as well. A renewal that
 reuses evidence has the method `renewal`.
 
+## Professional names
+
+A stage name or pen name rarely appears on an ID. An offer for one says so with `professional_name`, and the certificate then shows that name **instead of** the legal name, which only the CA knows
+*(proposed, [#22](https://github.com/decentralized-identity/cawg-certificate-policy/pull/22))*. It replaces no other check: the person's identity is verified exactly as for a certificate with their legal name.
+
+```jsonc
+"page": "https://ca.example/enroll/professional-name",
+"professional_name": {
+  "methods": ["confirmation", "account"],
+  "source": "https://ca.example/cps#professional-names"
+},
+"fields": [
+  { "type": "commonName", "sources": [{ "professional_name": true }] },
+  { "type": "pseudonym", "sources": [{ "professional_name": true }] }
+]
+```
+
+| Member | Meaning |
+|---|---|
+| `methods` | How the CA can establish that the applicant is the person known by the name. At least one of those below |
+| `source` | A URL that explains the evidence and methods the CA accepts |
+| `claims` | Only with `enterprise-ra`, and then required: the `credential` and `path` of the claim with the name, for each authorization that can have it |
+
+| `methods` | The applicant is the person known by the name, because |
+|---|---|
+| `confirmation` | a publisher, collective management organization, name registry or similar organization that knows both names confirms it |
+| `account` | they control a website or account that the evidence of public use names as that person's |
+| `enterprise-ra` | the organization that authorizes the certificate has it in its records. Only for `sponsor` |
+
+- Whatever the method, the CA MUST also find public, independent evidence that the name is in use. The [check](cawg-cert-enroll-1.0.md#professional-name) has the rules, and the names a CA refuses.
+- The person gives the name on the offer's `page`, not in the `request`. The wallet sees it first in the preview.
+- `commonName` and `pseudonym` have the source `{ "professional_name": true }` and no other, so they are equal. Neither is `optional`. No other field can have that source.
+- The given and family name on a document, and any name in a credential, are then private.
+- If a credential in `claims` is presented, its value MUST equal the name, whichever method is used.
+- An offer is for a legal name or a professional one, never for a choice between them. A CA that does both publishes two.
+- With `ca-check` the fields have the source `record`. `professional_name` is still required, without `enterprise-ra`.
+
 ## Fields
 
 Each entry is one subject attribute, in certificate order: `type`, `sources`, and optionally `max_length` and `optional`.
@@ -289,6 +327,7 @@ Each entry is one subject attribute, in certificate order: `type`, `sources`, an
 | `{ "credential": …, "path": … }` | That claim. It MUST be in the query |
 | `{ "credential": …, "paths": [ …, … ] }` | Those claims in that order, joined by one space. Only for `commonName`: a document has the given and family name apart |
 | `{ "organization": "name" }` or `"identifier"` | From the entry of the issuer of the presented authorization |
+| `{ "professional_name": true }` | The [professional name](#professional-names) the CA verified. A wallet can't predict it and sees it first in the preview |
 | `{ "record": true }` | What the CA verified itself, with `ca-check` only. A wallet can't predict it and sees it first in the preview |
 
 With several sources, every one whose credential was presented MUST give the same value, or the CA refuses. If none gives a value, the field is left out when
@@ -303,11 +342,11 @@ it is `optional`, and otherwise the CA refuses.
 | `organizationName` | no | required | required | 64 |
 | `organizationIdentifier` | no | required | required | 128 |
 
-- `pseudonym` excludes `givenName` and `surname`.
+- `pseudonym` excludes `givenName` and `surname`, and needs [`professional_name`](#professional-names).
 - Everything else is refused, including addresses, ID numbers and an email in the subject. The policy allows some of
   them, but a certificate is published in every signed file. This table is stricter on purpose.
 - A title for an individual is refused for now: a regulated profession needs evidence rules of its own.
-- A name (`commonName`, `givenName`, `surname`, `pseudonym`) comes from identity evidence or an authorization with `validates_person`. For an
+- A legal name (`commonName`, `givenName`, `surname`) comes from identity evidence or an authorization with `validates_person`. Neither can fill a `pseudonym`. For an
   organization, `commonName` equals `organizationName`.
 - From a [document](#documents), only the given and family name can fill a field.
 - `title` comes from an authorization. Supplementary evidence never fills a field.
@@ -356,9 +395,10 @@ Both sides follow the same steps and MUST reach the same result.
 1. Check the manifest: schema, [rules](#rules-the-schema-cant-check), window, and that `ca` is a CA the person accepts.
 2. Find the credentials that match each query entry: format, type, accepted issuer, claims and `values`. Do this locally.
 3. In each set take the first option it can fill, unless the person picks another. Offer optional sets as a choice. The wallet doesn't hold
-   a [document](#documents), so it asks whether the person has one of the accepted kind. If a required set can't be filled, stop. Nothing is sent.
+   a [document](#documents), so it asks whether the person has one of the accepted kind. It doesn't know a professional name either. If a required set can't be filled, stop. Nothing is sent.
 4. Run the CA's steps 2 to 5 itself, and show the outcome: public fields, private claims, end date, agreement and records. For a document
-   it shows which values will be public and which stay private, without the values.
+   it shows which values will be public and which stay private, without the values. For a professional name it says that the legal name stays private,
+   and warns that an email, a DID or an organization in the certificate can still lead to it.
 
 **CA, after the presentation**
 
@@ -366,12 +406,12 @@ Both sides follow the same steps and MUST reach the same result.
 2. Check that the credentials fill every required set and that each matches its query and evidence entry.
 3. Check validity, status and age, and for identity evidence that the [presence](#presence) check passed. A CA does that
    one after the others, so that nobody shows their face for an enrollment that fails anyway. An authorization MUST have an expiry. Check the holder key, `links` and `match`.
-4. Work out the fields and the derived OIDs.
+4. If the offer has `professional_name`, [check the name](cawg-cert-enroll-1.0.md#professional-name), before the presence check. Then work out the fields and the derived OIDs.
 5. Set the end: the earliest of `max_days` from now and the expiry of every credential presented, for a document its `expiry_date`.
 
 The wallet compares the `preview` with its own result: the same fields, policies and EKUs, plus only an email or DID it asked for, and an end no
-later than its own. It MUST refuse a difference (`…preview-mismatch`), except for values from a `record` or a document, and an end date
-that a document brings forward. The person checks those.
+later than its own. It MUST refuse a difference (`…preview-mismatch`), except for values from a `record`, a document or a professional name, and an end date
+that a document brings forward. The person checks those. A professional name MUST still be the same in both fields, and meet the rules for [values](#values).
 
 | Situation | Result |
 |---|---|
@@ -400,7 +440,7 @@ The codes are those in [invalid.json](manifest-examples/invalid.json).
 | `host` | `id` is on the host of `ca` |
 | `window` | `valid_from` is before `valid_until` |
 | `evidence` | `evidence` has exactly the ids in the query. Ids are unique. If there are sets, they name every one of those ids and no other |
-| `unqueried` | Every path in `fields`, `match`, `links`, `verified_at`, `portrait` and `authorizes` is a claim in that credential's query |
+| `unqueried` | Every path in `fields`, `professional_name`, `match`, `links`, `verified_at`, `portrait` and `authorizes` is a claim in that credential's query |
 | `authorizes` | The `authorizes` claim has exactly one value in the query |
 | `no-identity` | Every combination has identity evidence, or an authorization with `validates_person` |
 | `no-authorization` | For `sponsor` with `credentials`, every combination has exactly one authorization |
@@ -409,10 +449,11 @@ The codes are those in [invalid.json](manifest-examples/invalid.json).
 | `field` | Only the types the table allows, none twice, all required ones present, `pseudonym` without `givenName` or `surname` |
 | `source` | Sources are of a kind that may fill that field, and from a document only the names |
 | `unfilled` | A field that isn't `optional` has a source in every combination |
-| `page` | `page` is there exactly when the query has identity evidence, and on the host of `ca` |
+| `page` | `page` is there exactly when the query has identity evidence or, with `credentials`, there is a `professional_name`. It is on the host of `ca` |
 | `document` | Every document has the claims and evidence members allowed for its format. No combination has two |
 | `link` | Links go from a document to another credential. Every selection, optional sets included, with a document and another credential has one |
 | `presence` | `presence` is there exactly when the query has identity evidence, and lists `agent`. Each identity credential names a `portrait`, no other evidence does, and no field uses it. A document's `portrait` claim has `intent_to_retain` set to `false` |
+| `professional-name` | `professional_name` is there exactly when there is a `pseudonym` field. That field and `commonName` then have it as their only source and aren't `optional`, and nothing else has it. `enterprise-ra` is only for a `sponsor` with `credentials`, and is listed exactly when there are `claims`, each in the query of an authorization. If it is the only method, every combination has one of those credentials |
 | `length` | `max_length` isn't above the table's limit |
 | `eku` | `emailProtection` isn't listed |
 | `derived` | Each names a credential in the query, and its OID isn't in `policies` |
@@ -425,7 +466,9 @@ The codes are those in [invalid.json](manifest-examples/invalid.json).
 - **The newsroom list is public.** An offer that accepts several organizations shows that they are customers of the CA. One offer per
   organization narrows that and doesn't remove it.
 - **Names on documents.** The certificate gets the name as the document writes it, including all capitals. A document whose name is longer than 64 characters can't be used for
-  `commonName`. A stage name needs a `pseudonym` from another source.
+  `commonName`.
+- **Checking a professional name takes judgement.** Two programs can agree on the fields but not on whether credits are genuine or a name imitates somebody. That is for the practice statement and
+  audit. A confirmation can also take longer than the browser session, and the person then has to come back.
 - **Faces.** Facial comparison is regulated, in some places strictly. A CA needs its own legal advice on consent, notice and deletion. The best checks can still be fooled.
 - **Credentials with a photo are rare.** An identity credential without one is refused here. The policy change would also allow a photo from other accepted evidence about the same person, which this version can't describe.
 - **Not everybody has a mobile licence.** An offer that accepts one SHOULD accept a government photo ID too.

@@ -35,7 +35,7 @@ use anyhow::{anyhow, bail, Context as _, Result};
 use cawg_consent_test::{did_of_vm, now, unsecured, verify_proofs};
 use didcomm_agent::{
     agent::{now as unix_now, PROBLEM_REPORT},
-    keys, proof,
+    keys, principal, proof,
     signoff::{
         self, problem, AcceptanceBody, AckBody, DelegationRequest, GrantBody, NoticeBody, RequestBody, RevokeBody, Scope, StatusEntry, X509Params, DAY,
     },
@@ -75,9 +75,12 @@ pub struct Grant {
     /// The delegation credential with both proofs (principal + agent). While
     /// pending, with the principal's only.
     pub credential: Value,
-    /// `mailto:…` from the principal's certificate.
+    /// Who granted it: `mailto:…` or a DID, from the principal's certificate.
     pub principal: String,
     pub principal_name: Option<String>,
+    /// Set when that is a professional name, not a legal one.
+    #[serde(default)]
+    pub principal_pseudonym: Option<String>,
     /// The principal's did:key (their certificate's key).
     pub principal_key: String,
     /// The principal's CAWG certificate chain (base64 DER, leaf first), as
@@ -484,7 +487,7 @@ impl GrantExchange {
                     let (code, comment) = signoff::problem_of(msg);
                     bail!("the wallet reported a problem: {code}: {comment}");
                 }
-                signoff::GRANT if signoff::thread_of(msg) == request_id => match self.check_grant(&inbound, &request_id, &challenge, deadline.unix) {
+                signoff::GRANT if signoff::thread_of(msg) == request_id => match self.check_grant(&inbound, &request_id, &challenge, deadline.unix).await {
                     Ok(grant) => break grant,
                     Err((code, e)) => {
                         report(&agent, &self.our_did, &request_id, code, &e, deadline.unix).await;
@@ -621,7 +624,7 @@ impl GrantExchange {
                     return Err((problem::DELEGATION_INVALID, format!("the agent's wallet reported a problem: {code}: {comment}")));
                 }
                 signoff::ACCEPTANCE if signoff::thread_of(msg) == request_id => {
-                    let credential = self.check_acceptance(&inbound, grant, &challenge, deadline.unix)?;
+                    let credential = self.check_acceptance(&inbound, grant, &challenge, deadline.unix).await?;
                     self.state.grants.activate(&grant.id, credential.clone()).map_err(|e| (problem::DELEGATION_REVOKED, format!("{e:#}")))?;
                     let ack = granted(&grant.id, &request_id, credential.clone(), deadline.unix).map_err(failed)?;
                     // If it is lost the agent sends its acceptance again, and gets it then
@@ -647,7 +650,7 @@ impl GrantExchange {
     /// Checks an `acceptance`: by the agent the person named, with the
     /// delegation unchanged but for its proof. Checks the person's
     /// certificate again too, right before the grant becomes active.
-    fn check_acceptance(&self, inbound: &Inbound, grant: &Grant, challenge: &str, expires: u64) -> std::result::Result<Value, Refused> {
+    async fn check_acceptance(&self, inbound: &Inbound, grant: &Grant, challenge: &str, expires: u64) -> std::result::Result<Value, Refused> {
         let invalid = |e: &str| (problem::DELEGATION_INVALID, e.to_string());
         let msg = &inbound.message;
         let body: AcceptanceBody = signoff::body(msg).map_err(|e| invalid(&format!("{e:#}")))?;
@@ -672,7 +675,7 @@ impl GrantExchange {
         if signers != [grant.principal_key.as_str(), grant.agent()] || !results.iter().all(|p| p.valid) {
             return Err(invalid("the delegation needs valid proofs by the principal, then the agent"));
         }
-        check_principal(&self.state, grant)?;
+        check_principal(&self.state, grant).await?;
         Ok(vc)
     }
 
@@ -684,7 +687,7 @@ impl GrantExchange {
     /// Checks a `grant`: key binding, and that the credential is exactly
     /// the delegation asked for, issued and signed by the principal. Adds
     /// the agent's proof.
-    fn check_grant(&self, inbound: &Inbound, request_id: &str, challenge: &str, expires: u64) -> std::result::Result<Grant, (&'static str, String)> {
+    async fn check_grant(&self, inbound: &Inbound, request_id: &str, challenge: &str, expires: u64) -> std::result::Result<Grant, (&'static str, String)> {
         let invalid = |e: &str| (problem::DELEGATION_INVALID, e.to_string());
         let body: GrantBody = signoff::body(&inbound.message).map_err(|e| invalid(&format!("{e:#}")))?;
         signoff::check_deadline(&inbound.message, expires)
@@ -697,10 +700,7 @@ impl GrantExchange {
             return Err(invalid("the credential needs a fresh urn:uuid id"));
         }
         let principal = vc["credentialSubject"]["principal"].as_str().unwrap_or_default().to_string();
-        let email_ok = principal.strip_prefix("mailto:").is_some_and(|e| leaf.emails.iter().any(|m| m.eq_ignore_ascii_case(e)));
-        if !email_ok {
-            return Err((problem::EMAIL_MISMATCH, format!("the principal {principal} is not the certificate's email ({})", leaf.emails.join(", "))));
-        }
+        principal::check(&principal, &leaf, self.state.agent.web()).await?;
         let expected = signoff::delegation_credential(&id, &body.signer_key, &principal, request_id, challenge, &self.delegation);
         if unsecured(&vc).map_err(|e| invalid(&e.to_string()))? != expected {
             return Err(invalid("the delegation credential is not what was requested (scope, window, agent, status or evidence differ)"));
@@ -723,6 +723,7 @@ impl GrantExchange {
             credential: vc,
             principal,
             principal_name: leaf.common_name,
+            principal_pseudonym: leaf.pseudonym,
             principal_key: body.signer_key,
             principal_x5c: chain.iter().map(|c| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, c)).collect(),
             scope: self.delegation.scope.clone(),
@@ -846,8 +847,9 @@ pub struct SignUnderGrant {
 pub type Refused = (&'static str, String);
 
 /// The checks before signing: window, status bit (live, from our list),
-/// scope. Returns the grant and the status check to record.
-pub fn authorize(state: &AppState, req: &SignUnderGrant) -> std::result::Result<(Grant, Value), Refused> {
+/// scope, both certificates and the principal's DID. Returns the grant and
+/// the status check to record.
+pub async fn authorize(state: &AppState, req: &SignUnderGrant) -> std::result::Result<(Grant, Value), Refused> {
     let grants = &state.grants;
     let origin_did = &state.agent.web_did().did;
     let grant = grants.get(&req.grant_id).ok_or((problem::DELEGATION_INVALID, "no such grant".to_string()))?;
@@ -873,7 +875,7 @@ pub fn authorize(state: &AppState, req: &SignUnderGrant) -> std::result::Result<
         ));
     }
     // Before every use: both certificates still stand
-    check_principal(state, &grant)?;
+    check_principal(state, &grant).await?;
     if let Some(agent) = grants.agent.as_ref().filter(|a| a.did_key == grant.agent()) {
         verify_bound_chain(state, &agent.chain, &agent.did_key)?;
     }
@@ -887,13 +889,14 @@ pub fn authorize(state: &AppState, req: &SignUnderGrant) -> std::result::Result<
     Ok((grant, status_check))
 }
 
-/// Checks the principal's certificate, as it came with the grant.
-fn check_principal(state: &AppState, grant: &Grant) -> std::result::Result<(), Refused> {
+/// Checks the principal's certificate, as it came with the grant, and that
+/// their DID still goes with it.
+async fn check_principal(state: &AppState, grant: &Grant) -> std::result::Result<(), Refused> {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     let chain: Vec<Vec<u8>> =
         grant.principal_x5c.iter().map(|der| STANDARD.decode(der)).collect::<Result<_, _>>().map_err(|e| (problem::UNTRUSTED_CERT, e.to_string()))?;
-    verify_bound_chain(state, &chain, &grant.principal_key)?;
-    Ok(())
+    let leaf = verify_bound_chain(state, &chain, &grant.principal_key)?;
+    principal::check(&grant.principal, &leaf, state.agent.web()).await
 }
 
 /// The `cawg.delegation` assertion.

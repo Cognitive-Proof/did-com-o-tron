@@ -6,7 +6,7 @@ Discussion draft · Proposed work across did-com-o-tron, ca-example-cawg and par
 
 Let a CA offer certificates for verified identity, affiliation and qualifications. The CA specifies which evidence qualifies and which verified values appear in the certificate. The wallet chooses an offer locally, obtains informed consent and verifies the result. A relying party can interpret the certificate without receiving the underlying credentials.
 
-The first demonstration should answer one question. Can a journalist prove identity and employment, satisfy a private accreditation check and sign an asset whose public identity shows only the approved attributes?
+The first demonstration should answer one question. Can a member of AUTRA, a performers' union, prove who they are and that the union authorizes their certificate, and then sign an asset whose public identity shows only their professional name and the union?
 
 ## Design boundaries
 
@@ -29,9 +29,10 @@ Pin the policy at commit [`0cedf05`](https://github.com/decentralized-identity/c
 | [#19](https://github.com/decentralized-identity/cawg-certificate-policy/pull/19) Ongoing affiliation | Sponsor validation lasts only while the affiliation does. Revocation when it ends | Sponsor lifecycle |
 | [#11](https://github.com/decentralized-identity/cawg-certificate-policy/pull/11) People and organizations only | No certificates for software or services | `agent` profile |
 | [#12](https://github.com/decentralized-identity/cawg-certificate-policy/pull/12) Lifecycle numbers | 366-day certificates, evidence reuse of 366 days for individuals and 825 for organizations, longer retention | Renewal and retention |
-| [#13](https://github.com/decentralized-identity/cawg-certificate-policy/pull/13) Levels of assurance | LOA1 for a mailbox only, LOA2 for verified identity, email optional at LOA2 | Profiles, SAN and Sign-off |
-| [#20](https://github.com/decentralized-identity/cawg-certificate-policy/pull/20) DID in the certificate | A certificate can name the subscriber's DID at their request | Sign-off without an email |
+| [#13](https://github.com/decentralized-identity/cawg-certificate-policy/pull/13) Levels of assurance | LOA1 for one mailbox or one DID, LOA2 for verified identity, email optional at LOA2 | Profiles, SAN and Sign-off |
+| [#20](https://github.com/decentralized-identity/cawg-certificate-policy/pull/20) DID in the certificate | A certificate with a verified identity (LOA2) can also name the subscriber's DID, at their request | Sign-off without an email |
 | [#21](https://github.com/decentralized-identity/cawg-certificate-policy/pull/21) Presence check for an mDL | The person is compared with the licence's portrait, live | Any case with a mobile driver's licence |
+| [#22](https://github.com/decentralized-identity/cawg-certificate-policy/pull/22) Professional names | A certificate can show a stage name or pen name that the CA has verified, in `pseudonym`, while it keeps the legal name private | Creators known by another name |
 
 If a pull request changes or is rejected, revisit every row and section that cites it.
 
@@ -41,8 +42,8 @@ Produce a requirements matrix with one row per field or verification rule. Recor
 
 | Validation profile | Proposed example | Constraints to exercise |
 |---|---|---|
-| Individual | Independent creator | Exclude organization fields. Test personal name and pseudonym separately. |
-| Sponsor | Newsroom journalist | Verify organization name and identifier, applicant authority, individual identity and an ongoing affiliation. Verify any organizational title separately. |
+| Individual | Independent creator | Exclude organization fields. Test personal name and pseudonym separately: they are [separate offers](cawg-cert-enrollment-manifest-1.0.md#professional-names). |
+| Sponsor | AUTRA member, later a newsroom journalist | Verify organization name and identifier, applicant authority, individual identity and an ongoing affiliation. Verify any organizational title separately. |
 | Organization | Publisher | Verify legal entity and applicant authority. Exclude personal names and title. Domain control alone is insufficient. |
 
 Compare [initial validation](https://github.com/decentralized-identity/cawg-certificate-policy/blob/main/docs/modules/ROOT/partials/policy/identification-and-authentication/initial-identity-validation.adoc) and [certificate fields](https://github.com/decentralized-identity/cawg-certificate-policy/blob/main/docs/modules/ROOT/partials/policy/certificate-crl-and-ocsp-profiles/certificate-profile-2.adoc) with the current [enrollment profiles](cawg-cert-enroll-1.0.md#profiles). Resolve required SAN types, email assumptions, EKUs, certificate policy OIDs, key algorithms and lifetime separately. Check whether a public SAN or persistent key defeats a proposed pseudonym.
@@ -95,7 +96,7 @@ The preview and approval add steps between `response` and `issue`. Their message
 
 - Accept any DID method that the parties support. Require the certificate's key to be listed under `assertionMethod` in the DID document. For `did:key`, the DID must be the one for the certificate's key.
 - For a DID whose document can change, such as `did:web`, check the binding when the consent or grant is signed and before each use of a grant. A later verifier relies on the certificate naming the DID. Otherwise it resolves the DID itself, and reports it as unverified if that fails.
-- Let the certificate name the DID in a URI SAN when the applicant asks for it, so a verifier can check the binding without resolving the DID. The CA resolves the DID and confirms the key before issuance. The policy does not allow this entry yet. [#20](https://github.com/decentralized-identity/cawg-certificate-policy/pull/20) proposes it. Until it merges, treat a DID in the SAN as a labelled deviation.
+- Let the certificate name the DID in a URI SAN when the applicant asks for it, so a verifier can check the binding without resolving the DID. The CA resolves the DID and confirms the key before issuance. The policy does not allow this entry yet. [#13](https://github.com/decentralized-identity/cawg-certificate-policy/pull/13) proposes it at LOA1 and [#20](https://github.com/decentralized-identity/cawg-certificate-policy/pull/20) at LOA2. Until they merge, treat a DID in the SAN as a labelled deviation.
 - Add the requested DID to the enrollment request and the preview in step 5. Show that it becomes public. The wallet checks that the issued leaf contains exactly the approved DID.
 - Never use the connection's pairwise `did:peer`, which must stay private.
 - A DID does not hide links between assets. The certificate and its key already connect everything they sign, and a `did:web` also reveals its domain. Use a separate certificate, key and DID for each pseudonym.
@@ -116,7 +117,7 @@ The example CA supports `enrollment`, `email-code`, `did-web` and renewal. It ha
 
 Then build the individual case with one synthetic identity credential that contains a photo, followed by the sponsor case. The synthetic issuer does not meet the [#16](https://github.com/decentralized-identity/cawg-certificate-policy/pull/16) issuer rules, so mark its certificates with a test policy OID. Reuse synthetic fixtures based on the [issuer](../credential-issuer-service.md) and [status service](../status-list-service.md) designs. Verify format support before depending on either service. The issuer makes status optional, but [#16](https://github.com/decentralized-identity/cawg-certificate-policy/pull/16) requires it, so issue every identity credential with a revocation entry. It signs credentials as `vc+jwt`, which DCQL can't request. Add one of the manifest's [formats](cawg-cert-enrollment-manifest-1.0.md#query-and-evidence), or use another issuer for the pilot.
 
-In the sponsor case the newsroom acts as enterprise RA. The CA validates the organization and its representative's authority, and confirms the newsroom's signing key through a reliable method of communication. The newsroom then issues each journalist a credential that expressly authorizes the certificate. An ordinary employment credential does not.
+In the sponsor case the organization acts as enterprise RA. The CA validates it and its representative's authority, and confirms its signing key through a reliable method of communication. The organization then issues each of its people a credential that expressly authorizes the certificate. An ordinary employment or membership credential does not. The first sponsor is [AUTRA](#autra-as-the-first-sponsor). The table shows the journalist case, which can follow.
 
 | Evidence for the newsroom example | Private verification | Proposed public result |
 |---|---|---|
@@ -126,7 +127,35 @@ In the sponsor case the newsroom acts as enterprise RA. The CA validates the org
 
 An accreditation check used only for eligibility does not communicate accreditation to a verifier. If a verifier must recognize that qualification, define a documented issuer-specific policy OID and explicit relying-party rules. Check whether the OID itself reveals sensitive information. Never infer accreditation from a job title.
 
+### AUTRA as the first sponsor
+
+**Partly done** (30 December 2026) — AUTRA and the CA do their parts, tested locally with a card from AUTRA and the CA's test wallet. Nothing is deployed, and Open Wallet's part is still to do.
+
+Give members of [AUTRA](https://autra.utopia-world.dev), the made-up performers' union of Utopia World, a certificate that shows their professional name and AUTRA. AUTRA takes the place of a newsroom in the first sponsor case. This is a demonstration, so it pretends where the policy asks for more.
+
+| Step | What happens in the demonstration | What the policy would need |
+|---|---|---|
+| 1. Join | The member signs up and enters their names, as today. A short "AUTRA is reviewing your application" wait stands in for staff, like the wait for a result at the hospital | Somebody at AUTRA checks the names against its records |
+| 2. Get the card | AUTRA sends the membership card it issues today to the wallet. No second credential | An authorization of the certificate, bound to the member's key ([#18](https://github.com/decentralized-identity/cawg-certificate-policy/pull/18)) |
+| 3. Show it to the CA | On the CA's page the member presents the card from their wallet. The CA checks AUTRA's signature, the card's dates and that the member is in good standing, and **pretends that membership is the authorization** | Membership alone doesn't count |
+| 4. ID and presence | Simulated, as for the CA's other names. The legal name has to match the card | A real check of a photo ID and the person ([#17](https://github.com/decentralized-identity/cawg-certificate-policy/pull/17)) |
+| 5. Certificate | The professional name from the card, marked as a pseudonym, and AUTRA as the organization, for example "Jane Sterling, AUTRA". Never the legal name | Also independent evidence that the name is in public use ([#22](https://github.com/decentralized-identity/cawg-certificate-policy/pull/22)) |
+
+The certificates carry a test policy OID of their own, and the CA's page and practice statement say what was pretended. Nothing may suggest that AUTRA employs the member. Withdrawal by AUTRA isn't part of the demonstration. The member can still revoke the certificate.
+
+The card is a W3C 1.1 credential with an `Ed25519Signature2018` proof and no holder key, which an offer's `query` can't ask for. So the CA asks for it on its page, outside the enrollment protocol, and the offer has the method [`ca-check`](cawg-cert-enrollment-manifest-1.0.md), like the CA's simulated names today. The specifications don't change.
+
+- **AUTRA** — Built: only the wait, with a setting for its length.
+- **CA** — Built: the page step that requests and checks the card, and a `sponsor` offer for a professional name with an organization.
+- **Open Wallet** — [Offers](cawg-cert-enroll-1.0.md#offers), previews and approvals. It can present the card, but can't receive it yet: it doesn't look up the `did:web` of a JSON-LD card's issuer. A trial copy with that added received the card and showed it to the CA.
+
+**Exit condition** — A new member goes from joining AUTRA to a certificate with their professional name and AUTRA, using Open Wallet, and signs a file with it. Without a valid card there is no certificate. The legal name isn't in it.
+
+After the demonstration, a real authorization credential, withdrawal, and a newsroom that authorizes its journalists can follow. The [journalist example](manifest-examples/journalist.json) stays as the specification's example of a sponsor.
+
 Implement wallet discovery, consent, certificate inspection and rejection in the CLI first, then the graphical wallet.
+
+[Open Wallet](https://github.com/Cognitive-Proof/didcomm-tauri-wallet) already does revision 3 for a certificate that names an email: enrollment, renewal, revocation and Sign-off passed against the example CA on 30 December 2026. It has no DID certificates, offers, previews or approvals yet, so it can't get a verified person's or professional name certificate.
 
 **To do** — Create the 1.0 wallet. It does not exist yet. Settle the revision 3 changes in this plan before releasing it to others, because the release freezes the 1.0 message formats.
 
@@ -154,7 +183,7 @@ Credential evidence, one-person binding, enterprise RA authorization, ongoing af
 
 | Question | Proposed starting point |
 |---|---|
-| Which case should drive the design? | Sponsor-validated journalist. Build the individual case first as the simplest implementation test |
+| Which case should drive the design? | Sponsor-validated, first with an [AUTRA member](#autra-as-the-first-sponsor) and later a journalist. Build the individual case first as the simplest implementation test |
 | How much flexibility should CAs have? | Declarative rules bounded by the selected certificate profile |
 | How should different holder keys be handled? | One shared holder key for credentials sent over DIDComm. A mobile driver's licence has its own device key and a photo ID has none. Both are linked by matching name and birth date |
 | How does a mobile driver's licence get in? | Decided. On the CA's web page, by the ISO/IEC 18013-7 methods that the policy requires. Not over DIDComm |
@@ -162,7 +191,8 @@ Credential evidence, one-person binding, enterprise RA authorization, ongoing af
 | How do we know the person is present? | Decided. With a mobile driver's licence or a government photo ID, a live comparison with its portrait, or a check by an agent. The images are deleted |
 | Does a verifiable credential need a presence check too? | Decided. Yes, when it is identity evidence. It has to contain a photo. Added to [#16](https://github.com/decentralized-identity/cawg-certificate-policy/pull/16) |
 | Which public fields are allowed? | Decided. Stricter than the policy: no address, ID number or email in the subject, and no job title for an individual yet |
-| How does an employer approve a certificate? | As enterprise RA, with a signed authorization held by the journalist |
+| How does an organization approve a certificate? | As enterprise RA, with a signed authorization held by the person |
+| Who issues the first sponsor authorization? | Decided. [AUTRA](#autra-as-the-first-sponsor). In the demonstration its membership card counts as the authorization, which the policy wouldn't allow |
 | What replaces email in Sign-off? | A DID of any supported method that lists the certificate's key, named in the certificate if the applicant asks. Use a separate DID, key and certificate for each pseudonym |
 | What happens to the `agent` profile? | Decided. Keep it outside the policy under its own policy OID |
 | How should qualifications be communicated? | Verified standard fields where permitted, documented policy identifiers for additional eligibility checks |
