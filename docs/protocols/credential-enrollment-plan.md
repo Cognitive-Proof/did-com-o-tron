@@ -129,7 +129,9 @@ An accreditation check used only for eligibility does not communicate accreditat
 
 ### AUTRA as the first sponsor
 
-**To do** — Give members of [AUTRA](https://autra.utopia-world.dev), the made-up performers' union of Utopia World, a certificate that shows their professional name and AUTRA. AUTRA takes the place of a newsroom in the first sponsor case. This is a demonstration, so it pretends where the policy asks for more.
+**Partly done** (30 December 2026) — AUTRA and the CA do their parts, tested locally with a card from AUTRA and the CA's test wallet. Nothing is deployed, and Open Wallet's part is still to do.
+
+Give members of [AUTRA](https://autra.utopia-world.dev), the made-up performers' union of Utopia World, a certificate that shows their professional name and AUTRA. AUTRA takes the place of a newsroom in the first sponsor case. This is a demonstration, so it pretends where the policy asks for more.
 
 | Step | What happens in the demonstration | What the policy would need |
 |---|---|---|
@@ -143,9 +145,9 @@ The certificates carry a test policy OID of their own, and the CA's page and pra
 
 The card is a W3C 1.1 credential with an `Ed25519Signature2018` proof and no holder key, which an offer's `query` can't ask for. So the CA asks for it on its page, outside the enrollment protocol, and the offer has the method [`ca-check`](cawg-cert-enrollment-manifest-1.0.md), like the CA's simulated names today. The specifications don't change.
 
-- **AUTRA** — Only the wait, with a setting for its length.
-- **CA** — The page step that requests and checks the card, and a `sponsor` offer for a professional name with an organization.
-- **Open Wallet** — [Offers](cawg-cert-enroll-1.0.md#offers), previews and approvals. It can already receive the card and present it.
+- **AUTRA** — Built: only the wait, with a setting for its length.
+- **CA** — Built: the page step that requests and checks the card, and a `sponsor` offer for a professional name with an organization.
+- **Open Wallet** — [Offers](cawg-cert-enroll-1.0.md#offers), previews and approvals. It can present the card, but can't receive it yet: it doesn't look up the `did:web` of a JSON-LD card's issuer. A trial copy with that added received the card and showed it to the CA.
 
 **Exit condition** — A new member goes from joining AUTRA to a certificate with their professional name and AUTRA, using Open Wallet, and signs a file with it. Without a valid card there is no certificate. The legal name isn't in it.
 
