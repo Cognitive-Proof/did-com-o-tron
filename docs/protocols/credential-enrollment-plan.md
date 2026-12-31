@@ -127,7 +127,25 @@ In the sponsor case the newsroom acts as enterprise RA. The CA validates the org
 
 An accreditation check used only for eligibility does not communicate accreditation to a verifier. If a verifier must recognize that qualification, define a documented issuer-specific policy OID and explicit relying-party rules. Check whether the OID itself reveals sensitive information. Never infer accreditation from a job title.
 
+### Newsroom credential service
+
+**To do** — Create a separate service, in a Git repository of its own, that plays the newsroom. It issues each journalist a W3C Verifiable Credential that authorizes their certificate. It stays apart from the CA because they are different parties: the newsroom vouches for its people, and the CA decides whether to accept that. For demonstration only, with a made-up newsroom and people.
+
+| Part | First version |
+|---|---|
+| Identity | Its own `did:web` and signing key, which the CA lists with the newsroom's verified name and identifier. The CA takes neither from the credential |
+| Credential | W3C VC as `ldp_vc`, bound to the key in the journalist's wallet. It has the name, birth date, job title, signing date, an expiry, and `authorizes: sponsor-validated`, which is what makes it more than proof of employment ([#18](https://github.com/decentralized-identity/cawg-certificate-policy/pull/18)). The [journalist example](manifest-examples/journalist.json) already asks for this |
+| Who the person is | The newsroom doesn't vouch for it at first, so the CA also needs identity evidence that describes the same person ([#17](https://github.com/decentralized-identity/cawg-certificate-policy/pull/17)). A second credential type, for a newsroom that verified the person itself (`validates_person`), can follow |
+| Delivery | A page where an editor adds a journalist and approves the request, and an invitation or offer that the journalist's wallet accepts. DIDComm or OpenID4VCI, both of which Open Wallet has |
+| Withdrawal | The editor withdraws an authorization when somebody leaves. A status list shows it. The CA checks that list before it issues and regularly afterwards, and revokes the certificate within 5 days of learning of it ([#19](https://github.com/decentralized-identity/cawg-certificate-policy/pull/19)) |
+
+The CA needs its own share of this first: Present Proof, checks of the credential and its status, and a `sponsor` offer. The wallet needs [offers](cawg-cert-enroll-1.0.md#offers). The existing [issuer design](../credential-issuer-service.md) signs `vc+jwt`, which an offer can't ask for, so take its status list and key handling, not its format.
+
+**Exit condition** — A journalist gets the credential from the newsroom and, with it and identity evidence, a certificate that shows their name, the newsroom and their job title. An employment credential without the authorization is refused. When the newsroom withdraws it, the CA revokes the certificate.
+
 Implement wallet discovery, consent, certificate inspection and rejection in the CLI first, then the graphical wallet.
+
+[Open Wallet](https://github.com/Cognitive-Proof/didcomm-tauri-wallet) already does revision 3 for a certificate that names an email: enrollment, renewal, revocation and Sign-off passed against the example CA on 30 December 2026. It has no DID certificates, offers, previews or approvals yet, so it can't get a verified person's or professional name certificate.
 
 **To do** — Create the 1.0 wallet. It does not exist yet. Settle the revision 3 changes in this plan before releasing it to others, because the release freezes the 1.0 message formats.
 
@@ -164,6 +182,7 @@ Credential evidence, one-person binding, enterprise RA authorization, ongoing af
 | Does a verifiable credential need a presence check too? | Decided. Yes, when it is identity evidence. It has to contain a photo. Added to [#16](https://github.com/decentralized-identity/cawg-certificate-policy/pull/16) |
 | Which public fields are allowed? | Decided. Stricter than the policy: no address, ID number or email in the subject, and no job title for an individual yet |
 | How does an employer approve a certificate? | As enterprise RA, with a signed authorization held by the journalist |
+| Who issues the newsroom's authorization? | Decided. A [service of its own](#newsroom-credential-service), in a separate repository, that issues a W3C credential |
 | What replaces email in Sign-off? | A DID of any supported method that lists the certificate's key, named in the certificate if the applicant asks. Use a separate DID, key and certificate for each pseudonym |
 | What happens to the `agent` profile? | Decided. Keep it outside the policy under its own policy OID |
 | How should qualifications be communicated? | Verified standard fields where permitted, documented policy identifiers for additional eligibility checks |
