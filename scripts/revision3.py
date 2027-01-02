@@ -1025,6 +1025,13 @@ def card_evidence():
                 x509.SubjectAlternativeName([x509.UniformResourceIdentifier(uri)]),
                 critical=not common_names,
             )
+            .add_extension(x509.BasicConstraints(False, None), True)
+            .add_extension(
+                x509.KeyUsage(True, False, False, False, False, False, False, None, None), True
+            )
+            .add_extension(
+                x509.ExtendedKeyUsage([ObjectIdentifier("1.3.6.1.5.5.7.3.36")]), False
+            )
             .sign(key("root"), None)
         )
         x5c = [b(der(leaf)), certificates[1]]

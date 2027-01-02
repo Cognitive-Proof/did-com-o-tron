@@ -528,8 +528,8 @@ service, and its status authority MUST be on the ICA issuer's host, as before.
 
 Anything else, including more than one caveat or identity, or another service, is **Invalid**.
 
-**Then the checks,** for `public`: those for a [card](#checking-card-evidence), or for a certificate its chain, dates, key,
-identity and [revocation](#revoked-before-signing). Do every check that can be done, in any order:
+**Then the checks,** for `public`: those for a [card](#checking-card-evidence), or for a certificate its chain, its purpose
+(`documentSigning` or `emailProtection`), dates, key, identity and [revocation](#revoked-before-signing). Do every check that can be done, in any order:
 
 1. if any check fails, the outcome is **Invalid**, whatever else can't be checked;
 2. otherwise, if any check can't be done, it is **Undetermined**;

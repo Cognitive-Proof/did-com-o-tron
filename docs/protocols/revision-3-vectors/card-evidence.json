@@ -8606,7 +8606,7 @@
                       "delegationService": "did:web:example.org",
                       "attribution": "public",
                       "evidenceType": "x5c",
-                      "evidenceDigest": "zo5CKWOkV_O1C2otZTJduMQmfQ73vlBcC6p-m4_6m_E"
+                      "evidenceDigest": "PbYtPkUQz6W98BqxHN8V4JYcZ_iE36JNZCwVDobb6To"
                     }
                   ],
                   "proof": {
@@ -8625,10 +8625,10 @@
                     "capabilityChain": [
                       "urn:zcap:root:did%3Akey%3Az6Mkjs3dmvFk7Y5LGrFN3xuxxA9t2FmtXx2iPcd9KPzz6aix"
                     ],
-                    "proofValue": "z4fGvNH7eBeJrnpmKjudPnk7HmshWEj2YDP33EM7UXjYBLtYrVrqV8RkCffSynCr8fDqfq1BC9idLociHN4HyKNsj"
+                    "proofValue": "z3AwmRwBNsqAC9ARi88WTiW7P73VSwSzWFmcstoAgaYmrvR4J18CnN6vuAWMZLsxxiNxQhGqvSfiCQufdCKpoz3Rp"
                   }
                 },
-                "proofValue": "z4Kdhb6CAzq2Wg16ajVFKYkh2DWp4iv4SsecEo4RouYdMVij1UsDX3cSvJZFcDViYWHXfJmtzMKLQkZABcr46gc1D"
+                "proofValue": "z2uZaGyka7VodD8PXKTZ9zxMQQ28bitoG5CoNM5nWmiFqxKvvgeqwXry4CjRaBgUyh3tPuUf21WbQ8WspBcJ1qRbG"
               }
             }
           },
@@ -8637,7 +8637,7 @@
               "CawgPrincipalCertificateEvidence"
             ],
             "x5c": [
-              "MIIBKTCB3KADAgECAgFTMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNTA4MDAwMFoXDTI3MDEyNTA4MDAwMFowADAqMAUGAytlcAMhAFBiV2B/TfMBLAgebx7LlYK6IXdZHbME39Pea4/PrVmdo2YwZDBiBgNVHREBAf8EWDBWhlRkaWQ6d2ViOnBlb3BsZS5leGFtcGxlOmEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLTEwBQYDK2VwA0EAmxKZ9rdbLHU+y0Gl3YS4GtbE3p8CgbeuC9p05Cz5TW+YzLb0wUe3oXgr1PmNStydElBwsZ5xinzzpr0JJFg3AQ==",
+              "MIIBXzCCARGgAwIBAgIBUzAFBgMrZXAwFTETMBEGA1UEAwwKRml4dHVyZSBDQTAeFw0yNzAxMTUwODAwMDBaFw0yNzAxMjUwODAwMDBaMAAwKjAFBgMrZXADIQBQYldgf03zASwIHm8ey5WCuiF3WR2zBN/T3muPz61ZnaOBmjCBlzBiBgNVHREBAf8EWDBWhlRkaWQ6d2ViOnBlb3BsZS5leGFtcGxlOmEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLTEwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAyQwBQYDK2VwA0EAZUWtKPoeYnuPWZdDEf5OBeYBS9HstbBe7bFC3qL9ZqV2FjKzfHUAmOhYn+MMLl4prFkP4vgkxDVtdqIE68ayBg==",
               "MIIBOzCB7qADAgECAgEBMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNDA4MDAwMFoXDTI4MDExNTA4MDAwMFowFTETMBEGA1UEAwwKRml4dHVyZSBDQTAqMAUGAytlcAMhAJsb/QAQBbThZzqi8LuIsrfGvudOo0H3+5QtLsu4wNWJo2MwYTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUYYSfPK5OeCd2T+iYqkkhPfegFs4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wBQYDK2VwA0EAUGpfx8iWBPa0K5tFfKVi3DVcgqdlud6qUCJIs73ZIe1eDh5BHriIYmK5euuJq34UFrPMIQATcLlVS12DgRlvDg=="
             ]
           }
@@ -8761,7 +8761,7 @@
                       "delegationService": "did:web:example.org",
                       "attribution": "public",
                       "evidenceType": "x5c",
-                      "evidenceDigest": "hKS6R3XVF3kecN57JekoAnod5jlb0Jt7e-ZKfRh8sC4"
+                      "evidenceDigest": "-qRis8bzNZiebIcdc63AWLGugZ67nhfV8tFck3JLWIY"
                     }
                   ],
                   "proof": {
@@ -8780,10 +8780,10 @@
                     "capabilityChain": [
                       "urn:zcap:root:did%3Akey%3Az6Mkjs3dmvFk7Y5LGrFN3xuxxA9t2FmtXx2iPcd9KPzz6aix"
                     ],
-                    "proofValue": "z2YhAVAgvVHqCx3JdfCXfDJoJvPou71XxhuxoavYA6a3UCRhuwXxUXNBUjvAFJvkWpH8VnPSvPWAnrTR9h9bMthDv"
+                    "proofValue": "zPBR5aafoY5L8nt4Fff2taRBT6tWvyStgnnVvtADvdHYd9WsHzkC6dZWvNigyvVhiB5qXdvUNULzLrcHPPUNeWx4"
                   }
                 },
-                "proofValue": "z5XF94BHxc2LVkNA2A4VJBncw39pVmB2r53cX9QRRPD4YV1Nek8fs8P4Z1mePJdXkULX3JHQorwsmsx2vsYs9t4hQ"
+                "proofValue": "z2R3uP6ENuJLHnpgnif9GrSmEQfqBQh1JnPmGkVjmRYrRr8USJvRPxTcSvZcPL7iBa9wyxjnW5Y1EwZ8oHLnhCyTm"
               }
             }
           },
@@ -8792,7 +8792,7 @@
               "CawgPrincipalCertificateEvidence"
             ],
             "x5c": [
-              "MIIBKTCB3KADAgECAgFUMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNTA4MDAwMFoXDTI3MDEyNTA4MDAwMFowADAqMAUGAytlcAMhAFBiV2B/TfMBLAgebx7LlYK6IXdZHbME39Pea4/PrVmdo2YwZDBiBgNVHREBAf8EWDBWhlRkaWQ6d2ViOnBlb3BsZS5leGFtcGxlOmEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLTEwBQYDK2VwA0EAeuE3QDAKjIMVqPkFYGQtoNrmDe77du7xciw2V4CBBLACLITf4mQBlqwh16pdiFRg+H6WfQuSrq27dXt1bOdzDw==",
+              "MIIBXzCCARGgAwIBAgIBVDAFBgMrZXAwFTETMBEGA1UEAwwKRml4dHVyZSBDQTAeFw0yNzAxMTUwODAwMDBaFw0yNzAxMjUwODAwMDBaMAAwKjAFBgMrZXADIQBQYldgf03zASwIHm8ey5WCuiF3WR2zBN/T3muPz61ZnaOBmjCBlzBiBgNVHREBAf8EWDBWhlRkaWQ6d2ViOnBlb3BsZS5leGFtcGxlOmEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLWEtbG9uZy1uYW1lLTEwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAyQwBQYDK2VwA0EA/Ro8hfx4K8nqHh0bE7s0eR7hQDXVABP4x9bU1Xg/xRt0OmNm8kgU54skKgMQPosce0wXoEOYmAcYfc5Bm9MkBA==",
               "MIIBOzCB7qADAgECAgEBMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNDA4MDAwMFoXDTI4MDExNTA4MDAwMFowFTETMBEGA1UEAwwKRml4dHVyZSBDQTAqMAUGAytlcAMhAJsb/QAQBbThZzqi8LuIsrfGvudOo0H3+5QtLsu4wNWJo2MwYTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUYYSfPK5OeCd2T+iYqkkhPfegFs4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wBQYDK2VwA0EAUGpfx8iWBPa0K5tFfKVi3DVcgqdlud6qUCJIs73ZIe1eDh5BHriIYmK5euuJq34UFrPMIQATcLlVS12DgRlvDg=="
             ]
           }
@@ -8916,7 +8916,7 @@
                       "delegationService": "did:web:example.org",
                       "attribution": "public",
                       "evidenceType": "x5c",
-                      "evidenceDigest": "xSBkt0Pd6LrwER9fWtRBTfdTLtrFOzI4elswLC773iE"
+                      "evidenceDigest": "9T9p5o0MSB-YPgdSC1WATvOcGS_zdok7Ze9TXHuT1SA"
                     }
                   ],
                   "proof": {
@@ -8935,10 +8935,10 @@
                     "capabilityChain": [
                       "urn:zcap:root:did%3Akey%3Az6Mkjs3dmvFk7Y5LGrFN3xuxxA9t2FmtXx2iPcd9KPzz6aix"
                     ],
-                    "proofValue": "z3Q4QLjEnbg36s8x2bpAAiyvXuuYsKaqqspRwosG7xURKy8dbmuf9Bxhooe8pvEvQoEX22fLcTbAfWRy9nVHDZWCz"
+                    "proofValue": "zkLVHs5XY2RRrFWHYQstuLLLhR3DYBsZwKYPcmj3dMAnrJwAD6BygTWw1nkeLgD9PVoSmHYxkss16FKevx1mWBK9"
                   }
                 },
-                "proofValue": "z2BRGyGTrg1mp1C5TDh2KV6oP7cyGPk9C3aS8jUrTNk893v4KAnquWsbf4nMo6LN9nfXuHySPHstwDDAXfCq46bVi"
+                "proofValue": "z3R7p7jJZcPA5uYSmDJiLoUdZceHuKu6Esw1jiRETYC6FSjGoLv9XUBdSXLTGJADrxXdB6823EWYBAz51mEeo6LiD"
               }
             }
           },
@@ -8947,7 +8947,7 @@
               "CawgPrincipalCertificateEvidence"
             ],
             "x5c": [
-              "MIIBFDCBx6ADAgECAgFVMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNTA4MDAwMFoXDTI3MDEyNTA4MDAwMFowLDEUMBIGA1UEAwwLQWRhIEV4YW1wbGUxFDASBgNVBAMMC0V2ZSBFeGFtcGxlMCowBQYDK2VwAyEAUGJXYH9N8wEsCB5vHsuVgrohd1kdswTf095rj8+tWZ2jJTAjMCEGA1UdEQQaMBiGFmRpZDp3ZWI6cGVvcGxlLmV4YW1wbGUwBQYDK2VwA0EAgXrTRaub0fOPocs7Ij1vhZYV8mrVeL4/cwZR6yJy6AUhqQ+soBe5gctRFwkeniR1PcoyIHmM48nApnRvIzzkCQ==",
+              "MIIBRzCB+qADAgECAgFVMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNTA4MDAwMFoXDTI3MDEyNTA4MDAwMFowLDEUMBIGA1UEAwwLQWRhIEV4YW1wbGUxFDASBgNVBAMMC0V2ZSBFeGFtcGxlMCowBQYDK2VwAyEAUGJXYH9N8wEsCB5vHsuVgrohd1kdswTf095rj8+tWZ2jWDBWMCEGA1UdEQQaMBiGFmRpZDp3ZWI6cGVvcGxlLmV4YW1wbGUwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAyQwBQYDK2VwA0EAf4XHqi9ey2qN+SX3G5LABckunnGg9Li9jRzwlAGj0U4wECUtq4zIyicjMfG3OqJfcfnfV27Ll2FVaaSoSDboAw==",
               "MIIBOzCB7qADAgECAgEBMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNDA4MDAwMFoXDTI4MDExNTA4MDAwMFowFTETMBEGA1UEAwwKRml4dHVyZSBDQTAqMAUGAytlcAMhAJsb/QAQBbThZzqi8LuIsrfGvudOo0H3+5QtLsu4wNWJo2MwYTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUYYSfPK5OeCd2T+iYqkkhPfegFs4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wBQYDK2VwA0EAUGpfx8iWBPa0K5tFfKVi3DVcgqdlud6qUCJIs73ZIe1eDh5BHriIYmK5euuJq34UFrPMIQATcLlVS12DgRlvDg=="
             ]
           }
@@ -9071,7 +9071,7 @@
                       "delegationService": "did:web:example.org",
                       "attribution": "public",
                       "evidenceType": "x5c",
-                      "evidenceDigest": "imjXmtlizGM3nKl_3OO_0uvIze8FNshGV7MHwfQU_Gs"
+                      "evidenceDigest": "dJW2MMyxapARWcjs6NLmnemltVC-psL6rE2Vt6E8g_g"
                     }
                   ],
                   "proof": {
@@ -9090,10 +9090,10 @@
                     "capabilityChain": [
                       "urn:zcap:root:did%3Akey%3Az6Mkjs3dmvFk7Y5LGrFN3xuxxA9t2FmtXx2iPcd9KPzz6aix"
                     ],
-                    "proofValue": "z3kuErnYurGu5KYihviYVfnWbWUJPF7FsR4TRPTpYRfCkPfkpThA8L1EZ2DHiRSM197jyoJm8KsP1gEfMwam1EtY9"
+                    "proofValue": "z4QBm1DymHzRvR5syfcochAP8HJ6RkZiAMaBvwgML1r6oFADsiaZLhz5SAFWs1qo2vxvnCcxtGDLK2sNXs91KqLMv"
                   }
                 },
-                "proofValue": "z4HxGpKbissC5h5qfduP871DMG1qGXbCxgJ9WiLi2oAx6Bg869AwjpMVhAydjg2h3Ka1Uz46cknbs5FE3RjQhVqC4"
+                "proofValue": "z3Z3oqR6ctZC6nETigqCkxGCkZgsiVgtX6gjuz9hdjH3GoivcP61NZ5PKUnaaRfAE3CiD2WgPX1fwZat7T2ewLYDv"
               }
             }
           },
@@ -9102,7 +9102,7 @@
               "CawgPrincipalCertificateEvidence"
             ],
             "x5c": [
-              "MIH/MIGyoAMCAQICAVYwBQYDK2VwMBUxEzARBgNVBAMMCkZpeHR1cmUgQ0EwHhcNMjcwMTE1MDgwMDAwWhcNMjcwMTI1MDgwMDAwWjAaMRgwFgYDVQQDDA9FeGFtcGxlIHNlcnZpY2UwKjAFBgMrZXADIQBQYldgf03zASwIHm8ey5WCuiF3WR2zBN/T3muPz61ZnaMiMCAwHgYDVR0RBBcwFYYTaHR0cHM6Ly9leGFtcGxlLm9yZzAFBgMrZXADQQBsZ97vg/VKNlzGL/E+36razjygtd8LitLKbF1MnfJGcouFkhbe6oUtq8aLci85UhmErqqpE8zMm/y+Q2iDifgP",
+              "MIIBMjCB5aADAgECAgFWMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNTA4MDAwMFoXDTI3MDEyNTA4MDAwMFowGjEYMBYGA1UEAwwPRXhhbXBsZSBzZXJ2aWNlMCowBQYDK2VwAyEAUGJXYH9N8wEsCB5vHsuVgrohd1kdswTf095rj8+tWZ2jVTBTMB4GA1UdEQQXMBWGE2h0dHBzOi8vZXhhbXBsZS5vcmcwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAyQwBQYDK2VwA0EAW47QpCLP0aJ7qzh5nMCKl1K2KJGqXoPQ5NYNmD3x19nvDbX1zcieLPi8xHi76f+kdzEgMJADr0x9OnBGvS5IDg==",
               "MIIBOzCB7qADAgECAgEBMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNDA4MDAwMFoXDTI4MDExNTA4MDAwMFowFTETMBEGA1UEAwwKRml4dHVyZSBDQTAqMAUGAytlcAMhAJsb/QAQBbThZzqi8LuIsrfGvudOo0H3+5QtLsu4wNWJo2MwYTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUYYSfPK5OeCd2T+iYqkkhPfegFs4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wBQYDK2VwA0EAUGpfx8iWBPa0K5tFfKVi3DVcgqdlud6qUCJIs73ZIe1eDh5BHriIYmK5euuJq34UFrPMIQATcLlVS12DgRlvDg=="
             ]
           }

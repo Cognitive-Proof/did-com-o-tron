@@ -407,6 +407,7 @@ CARDS = {
         {"id": "https://cards.example", "name": "Example Card Office"},
     ),
 }
+document_signing = x509.ObjectIdentifier("1.3.6.1.5.5.7.3.36")
 # A check that passes by a list from before the file was signed
 FOR_NOW = "for now"
 
@@ -585,6 +586,10 @@ def check_shown_certificate(x5c, principal, identity, vector, later):
             c.not_valid_before_utc <= at < c.not_valid_after_utc for c in certs
         ),
         "key": leaf.public_key() == public(principal),
+        "purpose": any(
+            use in (x509.oid.ExtendedKeyUsageOID.EMAIL_PROTECTION, document_signing)
+            for use in leaf.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
+        ),
         "name": name and identity["name"] == name,
         "provider": identity["provider"]["id"] == web_origin(service),
         # The chain has the leaf and the root, so there is one CRL
