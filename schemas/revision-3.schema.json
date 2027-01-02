@@ -33,10 +33,11 @@
       "oneOf": [
         {
           "type": "object",
-          "required": ["type", "attribution", "evidenceType", "evidenceDigest"],
+          "required": ["type", "delegationService", "attribution", "evidenceType", "evidenceDigest"],
           "additionalProperties": false,
           "properties": {
             "type": {"const": "CawgDelegationDisclosure"},
+            "delegationService": {"type": "string", "pattern": "^did:web:[^#/? ]+$"},
             "attribution": {"const": "public"},
             "evidenceType": {"enum": ["card", "x5c"]},
             "evidenceDigest": {
@@ -48,10 +49,11 @@
         },
         {
           "type": "object",
-          "required": ["type", "attribution"],
+          "required": ["type", "delegationService", "attribution"],
           "additionalProperties": false,
           "properties": {
             "type": {"const": "CawgDelegationDisclosure"},
+            "delegationService": {"type": "string", "pattern": "^did:web:[^#/? ]+$"},
             "attribution": {"const": "pseudonymous"}
           }
         }

@@ -48,12 +48,14 @@ within the stated scope. The outer fields supply test state.
 | [Preview](direct-preview.json), [verified asset](direct-asset.json), [verified asset and assertions](direct-all.json) | Inspect progressively more evidence against [original.jpg](original.jpg). Verify the COSE signature, assertion references when supplied and separate full-file digests. |
 | [Direct with consent](direct-consent.json) | Check the private agreement against its digest, the binding and the subject email. The `cawg.consent` payload holds the cosigned credential. |
 | [Delegated](delegated.json) | The agent of [Remote](remote.json) signs and consents for the principal. Uses are compared by exact name with the grant. The `cawg.delegation` and `cawg.consent` payloads hold the approved credentials. A `notice` follows on its own thread. |
-| [Recovery](recovery.json) | Drop the named committed reply. Resend the named message at expiry plus one second. Expect identical reply plaintext and no second effect. Change its body under the same ID and expect rejection. |
+| [Recovery](recovery.json) | Drop the named committed reply. Resend the named message at expiry plus one second. Expect identical reply plaintext and no second effect. Change its body under the same ID and expect rejection. Repeat the ZCAP and [Remote](remote.json) cases with a receiver whose grant was revoked after the lost ack: expect the same ack, and a grant that stays revoked. |
 
 ## Card evidence
 
 [card-evidence.json](card-evidence.json) has the trusted time of signing, the card issuers and root that the verifier trusts, their
-DID documents, and the cases. `later` is what the verifier finds when it looks: the card's status, and the CRL. A case may have its own. Each `credential` is the payload of an ICA credential whose COSE signature, issuer and
+DID documents, and the cases. `later` is what the verifier
+finds at `checked_at`: the name card's status list and revocation dates, and the CRL. `supplied` stands in for the list of the
+Citizen Card's issuer, whose key is gone. A case may have its own `later`, which replaces only the members it has. Each `credential` is the payload of an ICA credential whose COSE signature, issuer and
 time stamp are taken as checked. The ZCAP and invocation in it have real signatures, also where the case is invalid, so
 that only the stated reason decides.
 

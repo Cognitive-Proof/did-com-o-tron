@@ -169,19 +169,24 @@ MUST have exactly one of these, as in the [schema](../../schemas/revision-3.sche
 
 ```jsonc
 // public
-{ "type": "CawgDelegationDisclosure", "attribution": "public",
+{ "type": "CawgDelegationDisclosure", "delegationService": "did:web:delegate.utopia-world.dev",
+  "attribution": "public",
   "evidenceType": "card",                  // or "x5c"
   "evidenceDigest": "<SHA-256, base64url without padding>" }
 
 // pseudonymous
-{ "type": "CawgDelegationDisclosure", "attribution": "pseudonymous" }
+{ "type": "CawgDelegationDisclosure", "delegationService": "did:web:delegate.utopia-world.dev",
+  "attribution": "pseudonymous" }
 ```
+
+`delegationService` is the `requester_did` of the request, and the only service that may issue credentials under this
+ZCAP. Another one on the same host, or one that shares the status authority, may not.
 
 `evidenceDigest` is over the JCS of what the grant attaches and the files will have: the `card` with its proof, or the
 whole `x5c` array, every certificate in order. The wallet derives the card first, shows the person what will be published,
 and only then signs the ZCAP with its digest.
 
-`attribution` MUST equal `body.attribution`. A pseudonymous caveat MUST NOT have any other field: a digest would link the
+`attribution` MUST equal `body.attribution`. A pseudonymous caveat MUST NOT have evidence fields: a digest would link the
 grant to the person for anyone who has seen or can guess the card or certificate.
 
 #### Example
@@ -228,14 +233,14 @@ Before accepting a new grant, the service MUST check that:
 1. the thread, `challenge` (single use) and `expires_time` hold;
 2. `proof` verifies with `signer_key`, and that is the card's `credentialSubject.id`, or the leaf certificate's key;
 3. the card is of an issuer and type in `cards`, its proof verifies, and it is valid and not revoked; or the chain passes
-   the checks under [`consent`](cawg-signoff-1.0.md#consent-signed-direct-delegated). For a public card grant,
-   the card can also be used as [card evidence](#card-evidence);
+   the checks under [`consent`](cawg-signoff-1.0.md#consent-signed-direct-delegated). In both modes
+   a card keeps to the [rules for cards](#rules-for-cards), so that the service too learns no more than the name;
 4. `principal_key` equals the ZCAP invocationTarget and verifies the ZCAP proof.
    Require a known attribution value. For public require key equality and forbid
    `principal-proof`. For pseudonymous require a fresh key distinct from signer and agent and verify
    `principal-proof` with the fresh key. Enforce any requested `signer_key`;
 5. the ZCAP follows the profile, says exactly what the request asked for, has the
-   [disclosure caveat](#disclosure-caveat) that fits `attribution` and the attached card or certificate, and was `created` between the
+   [disclosure caveat](#disclosure-caveat) that fits this service, `attribution` and the attached card or certificate, and was `created` between the
    `request` and now, with 60 seconds allowed on each side for clock differences;
 6. the ZCAP ID is fresh. For a pseudonymous grant reject any principal key
    previously seen by the service as an identity, agent or principal key. Never
@@ -286,7 +291,8 @@ their grants in one place. In Utopia, that account is the pairwise `sub` that Ut
    `did:web`. The ZCAP is stored, but the service issues nothing for it yet.
 2. The wallet MUST refuse a `link_url` on another host. It tells the person that the permission doesn't work until they
    finish, and opens the page in the browser.
-3. The person signs in at the login provider with the **same card**. The provider gives the service the person's account
+3. The person signs in at the login provider with a card that has the **same holder key**. It needn't be the same card: whoever
+   holds the key gave the grant, and a renewed card may keep it. The provider gives the service the person's account
    identifier, and the `did:key` that presented the card (its **holder key**).
 4. The service links that holder key to that account. Every grant by that key, waiting or later, now belongs to the
    account, subject to the activation checks below.
@@ -377,10 +383,12 @@ ICA credential's `evidence`, beside the delegation evidence:
 ]
 ```
 
-The card MUST:
+#### Rules for cards
+
+These hold for the card in every grant, also a pseudonymous one, where only the service sees it. The card MUST:
 
 - have a proof with selective disclosure, such as a derived `ecdsa-sd-2023` proof, unless it has no claims but the name.
-  Never embed a base proof: whoever has it can disclose the other claims;
+  Never send or embed a base proof: whoever has it can disclose the other claims;
 - be valid by the [schema](../../schemas/card-evidence.schema.json) of its type, which lists every member at every level.
   So it discloses only the name, the holder key as `credentialSubject.id`, and what its issuer makes mandatory, and has
   one subject, one status entry and one proof. The wallet MUST NOT send more, and the service
@@ -424,24 +432,63 @@ verifier it trusts other than the ICA issuer, it checks that:
 
 The service checks status before it issues anything, but a verifier that relies on that alone trusts the service again.
 Someone with a stolen card key and a compromised service could go on making files after the card was revoked. So the
-verifier decides for itself, by the first of these that it can:
+verifier asks the issuer, and compares the date of revocation with the trusted time of signing. Nothing that the service puts in the
+file counts: it could choose a list from before the revocation.
 
-1. **Status evidence in the file.** The service MAY add to the card or certificate evidence what it checked: `"statusList"`, the
-   signed `BitstringStatusListCredential` of the card, or `"crls"`, a base64 DER CRL for each certificate but the root. It
-   counts only if it is by the issuer, is for this entry or certificate, and was current at the trusted time of signing:
-   from its `validFrom` or `thisUpdate`, and before its `validUntil` or `nextUpdate`, at most 24 hours later. If it says good, the
-   check passes, whatever the status is now. If it says revoked, the check fails. If it doesn't count, go on as if it
-   weren't there.
-2. **A current CRL,** for a certificate, issued after the time of signing. It has to be from before the
-   certificate ended, or keep ended ones (`expiredCertsOnCRL`). Not listed: the check passes. Listed with a
-   `revocationDate` or `invalidityDate` at or before the time of signing: it fails. Listed with later dates only: it
-   passes, unless the reason is `keyCompromise` and there is no `invalidityDate`. Then the check can't be done.
-3. **The current status list,** for a card. It has no dates. Good now: the check passes, because a revocation is never undone.
-   Revoked now: the check can't be done, as nobody can tell whether it was before signing.
+Get the issuer's latest list. It has to be authentic, and current now by the
+[status decisions](cawg-didcomm-common-1.0.md#status-decisions). For a certificate, it is a complete CRL for its issuer: not
+a delta CRL, and not limited to some certificates or reasons. Once the certificate has ended, the CRL also has to be one
+that keeps ended ones since before that (`expiredCertsOnCRL`), or from before the end. For a card, it is the status list and, if
+the card is revoked, the [revocation dates](#revocation-dates).
 
-If none gives an answer, for example because a list can't be fetched, the check can't be done. Status evidence is optional
-because it makes files larger. Without it, all of a person's files go from Confirmed to Undetermined when their card is
-revoked, also for a lost phone. Leave it out if it is over 16 KiB.
+| The issuer's latest list says | The check |
+|---|---|
+| not revoked | passes |
+| revoked, or the key compromised since, at or before the time of signing | fails |
+| revoked after it, and nothing about a compromised key, or compromised only since after it | passes |
+| revoked after it because the key was compromised, without since when | can't be done |
+| revoked, without a date | can't be done |
+| nothing: it can't be fetched, isn't current or complete, or contradicts itself | can't be done |
+
+In a CRL the dates are `revocationDate` and `invalidityDate`, and the reason is `keyCompromise`.
+
+The outcome is as good as that list. If it was issued before the file was signed, a revocation in between may not show yet, so
+show the time of the list, and check again later rather than keep the outcome. Issuers SHOULD publish a revocation at once.
+
+#### Revocation dates
+
+A W3C status list says that a card is revoked, and not since when. The card's issuer therefore publishes a second
+credential, at the URL of the status list followed by `/dates`. It has this form, in the [schema](../../schemas/card-evidence.schema.json)
+`$defs/revocationDates`:
+
+```jsonc
+{
+  "@context": ["https://www.w3.org/ns/credentials/v2", "https://cawg.io/delegation/revocation-dates/v3"],
+  "id": "https://citizens.utopia-world.dev/status/1/dates",
+  "type": ["VerifiableCredential", "RevocationDatesCredential"],
+  "issuer": "did:web:citizens.utopia-world.dev",   // the issuer of the cards
+  "validFrom": "2027-01-15T08:00:00Z",
+  "validUntil": "2027-01-16T08:00:00Z",            // at most 24 hours later
+  "credentialSubject": {
+    "id": "https://citizens.utopia-world.dev/status/1",
+    "type": "RevocationDates",
+    "revocations": [
+      { "statusListIndex": "5", "revokedAt": "2027-01-14T10:00:00Z" },
+      { "statusListIndex": "9", "revokedAt": "2027-01-14T11:00:00Z",
+        "keyCompromised": true, "compromisedSince": "2027-01-12T00:00:00Z" }
+    ]
+  },
+  "proof": { }
+}
+```
+
+- The issuer MUST have one entry for each revoked index, keep it for as long as files may be checked, and publish it
+  together with the status list.
+- `revokedAt` is when the revocation was published, and never an earlier time. If the key was stolen before that, `keyCompromised`
+  is `true`, with `compromisedSince` if it is known.
+- The verifier checks it like the status list: its proof by the card's issuer, its `id`, and its dates. An index that is in one and
+  not in the other is a contradiction. If the list isn't there, the card is revoked without a date.
+- It is public, and says when each index was revoked. It MUST NOT say whose card that is, or why beyond this.
 
 #### Outcomes
 
@@ -451,13 +498,17 @@ a missing time stamp, it is unconfirmed. Report that, and none of the outcomes b
 
 **Then the person.** What they signed in the ZCAP decides what the ICA credential must have:
 
+The credential MUST have exactly one entry in `verifiedIdentities`, so that no other identity can pass for a confirmed one.
+The ZCAP's `delegationService` MUST be the requester DID that the verifier's [trusted mapping](#status-authority) has for the
+ICA issuer. In Utopia the two DIDs are the same.
+
 | Disclosure caveat | Must have | Must not have | If so |
 |---|---|---|---|
 | `public` | one evidence of the kind it names, with its digest, and the name | evidence of the other kind | go on to the checks |
 | `pseudonymous` | the pseudonym | a name, card, certificate or any other identity | **Not named** |
 | none, and the ZCAP has the [earlier context](#grants-without-a-disclosure-caveat) | | a card or certificate | **Asserted** with a name, **Not named** without |
 
-Anything else, including more than one caveat, is **Invalid**.
+Anything else, including more than one caveat or identity, or another service, is **Invalid**.
 
 **Then the checks,** for `public`: those for a [card](#checking-card-evidence), or for a certificate its chain, dates, key,
 identity and [revocation](#revoked-before-signing). Do every check that can be done, in any order:
@@ -467,7 +518,7 @@ identity and [revocation](#revoked-before-signing). Do every check that can be d
 3. otherwise it is **Confirmed**.
 
 A check can't be done when something it needs can't be obtained: a DID document, the key that the proof names, a context,
-a card type's schema, or the status at the time of signing. An issuer or root that the verifier doesn't trust counts as
+a card type's schema, or whether it was revoked before signing. An issuer or root that the verifier doesn't trust counts as
 such a check too. It is no reason to skip the others.
 
 - **Confirmed:** show the name, as confirmed by the issuer of the card or certificate.
@@ -492,6 +543,9 @@ Two kinds of ZCAP have only the first four entries of the [context](#capability-
   proof by the card's holder key over the ZCAP's digest, which this revision doesn't define.
 - **Given in a wallet before this change.** They don't say what the person agreed to publish. The service MUST stop
   issuing credentials under them, in both modes, and the person gives a new permission. Files signed earlier keep their proofs.
+
+The two look the same, so the service decides by its own record of how it got the grant, never by the ZCAP. A grant with no
+such record counts as given in a wallet. Verifiers can't tell them apart and don't need to: the outcome is the same.
 
 A wallet MUST NOT make such a ZCAP, and the service MUST NOT accept one in a `grant`. Verifiers accept them only as the
 table of outcomes says.
@@ -529,6 +583,8 @@ table of outcomes says.
   to change before wallets do.
 - **Status entries:** the Delegation Service gives the entry of an ended grant to a new one, 30 days after the end. It has to
   keep those [out of use](#status-authority).
+- **Revocation dates:** the Citizenship Office has to publish [when it revoked each card](#revocation-dates). It stores that
+  already. The certificate authority has to keep ended certificates on its CRL, with `expiredCertsOnCRL`.
 
 ### Open questions on card evidence
 
@@ -538,9 +594,8 @@ table of outcomes says.
   signature still has to be tried.
 - The card's issuer has to keep its old public keys available. Otherwise files change from Confirmed to Undetermined
   when it changes its key.
-
-
-- Status evidence has to be tried with real status lists: its size, and how often the service needs a new one.
+- The revocation dates are this proposal's own. W3C's status list has none, and other card issuers would have to adopt them.
+  Until then, revoking one of their cards makes the files signed under it Undetermined.
 
 ## Trust and privacy
 

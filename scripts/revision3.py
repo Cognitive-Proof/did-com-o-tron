@@ -34,6 +34,7 @@ earlier_zcap_context = [
     extension,
 ]
 zcap_context = [*earlier_zcap_context, "https://cawg.io/delegation/disclosure/v3"]
+expired_certs_on_crl = ObjectIdentifier("2.5.29.60")
 citizen_card_type = "https://citizens.utopia-world.dev/credentials/CitizenCard/v1"
 web_keys = {
     "service": service + "#request",
@@ -437,8 +438,12 @@ def card():
     return dict(doc, proof=data_proof(doc, "issuer"))
 
 
-def disclosure(mode, evidence=None):
-    caveat = {"type": "CawgDelegationDisclosure", "attribution": mode}
+def disclosure(mode, evidence=None, by=service):
+    caveat = {
+        "type": "CawgDelegationDisclosure",
+        "delegationService": by,
+        "attribution": mode,
+    }
     if mode == "pseudonymous":
         return caveat
     if isinstance(evidence, dict):
@@ -455,7 +460,7 @@ fifth_revoked = (
 )
 
 
-def card_status_list(encoded=empty_list, start=now, by="issuer"):
+def card_status_list(encoded=empty_list, start=now):
     """What the card's issuer said of its cards for a day."""
     url = "https://cards.example/status/1"
     doc = {
@@ -472,7 +477,7 @@ def card_status_list(encoded=empty_list, start=now, by="issuer"):
             "encodedList": encoded,
         },
     }
-    return dict(doc, proof=data_proof(doc, by))
+    return dict(doc, proof=data_proof(doc, "issuer"))
 
 
 cards = [{"issuer": did("issuer"), "type": "NameCard"}]
@@ -558,6 +563,24 @@ def zcap(mode, index, by_card=False):
     }
 
 
+def revocation_dates(revocations, start=now + 7200, by="issuer"):
+    url = "https://cards.example/status/1"
+    doc = {
+        "@context": [vc, "https://cawg.io/delegation/revocation-dates/v3"],
+        "id": url + "/dates",
+        "type": ["VerifiableCredential", "RevocationDatesCredential"],
+        "issuer": did("issuer"),
+        "validFrom": iso(start),
+        "validUntil": iso(start + 86400),
+        "credentialSubject": {
+            "id": url,
+            "type": "RevocationDates",
+            "revocations": revocations,
+        },
+    }
+    return dict(doc, proof=data_proof(doc, by))
+
+
 def card_evidence():
     """ICA credentials as a file verifier reads them, with the outcome it must report."""
     citizen = json.loads((out / "citizen-card.json").read_text())
@@ -575,7 +598,9 @@ def card_evidence():
         "verifiedAt": iso(now),
     }
 
-    def credential(t, principal, caveats, evidence=(), identity=ada, subject=None):
+    def credential(
+        t, principal, caveats, evidence=(), identity=ada, issuer=service, others=()
+    ):
         target = did(principal)
         parent = "urn:zcap:root:" + quote(target, safe="")
         context = zcap_context if caveats else earlier_zcap_context
@@ -633,11 +658,11 @@ def card_evidence():
                 "https://cawg.io/identity/1.5/delegation/context/",
             ],
             "type": ["VerifiableCredential", "IdentityClaimsAggregationCredential"],
-            "issuer": service,
+            "issuer": issuer,
             "validFrom": iso(now),
             "credentialSubject": {
-                "id": subject or target,
-                "verifiedIdentities": [identity],
+                "id": target,
+                "verifiedIdentities": [identity, *others],
                 "c2paAsset": asset,
             },
             "evidence": [
@@ -646,16 +671,28 @@ def card_evidence():
             ],
         }
 
-    def shown(value, **status_evidence):
-        return {
-            "type": ["CawgPrincipalCardEvidence"],
-            "card": value,
-            **status_evidence,
-        }
+    def shown(value, **more):
+        return {"type": ["CawgPrincipalCardEvidence"], "card": value, **more}
 
     def signed(by="issuer", **changes):
         doc = {k: v for k, v in card().items() if k != "proof"} | changes
         return dict(doc, proof=data_proof(doc, by))
+
+    later = {
+        "checked_at": iso(now + 7210),
+        "status_list": card_status_list(start=now + 7200),
+        "crl": crl(start=now + 7200),
+        # No key of this issuer is left to sign a list with
+        "supplied": {citizen_card["credentialStatus"]["id"]: "active"},
+    }
+
+    def dated(revoked_at, **more):
+        return {
+            "status_list": card_status_list(fifth_revoked, now + 7200),
+            "revocation_dates": revocation_dates(
+                [{"statusListIndex": "5", "revokedAt": iso(revoked_at), **more}]
+            ),
+        }
 
     test_person = dict(ada, name="Test Person")
     certified = dict(ada, name=email)
@@ -682,7 +719,7 @@ def card_evidence():
             outcome,
             kwargs.pop("principal", "holder"),
             [disclosure("public", value)],
-            [shown(value, **kwargs.pop("status_evidence", {}))],
+            [shown(value, **kwargs.pop("more", {}))],
             kwargs.pop("identity", test_person),
             **kwargs,
         )
@@ -771,89 +808,130 @@ def card_evidence():
             credentialStatus=dict(name_card["credentialStatus"], note="UT-00000001")
         ),
     )
-    revoked = {"status": "revoked"}
-    by_card("the card is revoked now", "undetermined", name_card, later=revoked)
     by_card(
-        "the card's status can't be read now",
-        "undetermined",
-        name_card,
-        later={"status": "unknown"},
-    )
-    by_card(
-        "revoked now, good in status evidence from the time of signing",
-        "confirmed",
-        name_card,
-        later=revoked,
-        status_evidence={"statusList": card_status_list()},
-    )
-    by_card(
-        "revoked in status evidence from the time of signing",
+        "the card was revoked before signing",
         "invalid",
         name_card,
-        later=revoked,
-        status_evidence={"statusList": card_status_list(fifth_revoked)},
+        later=dated(now + 30),
     )
     by_card(
-        "revoked now, status evidence from the day before",
-        "undetermined",
+        "the same, and the file has an older list that says good",
+        "invalid",
         name_card,
-        later=revoked,
-        status_evidence={"statusList": card_status_list(start=now - 86400)},
+        later=dated(now + 30),
+        more={"statusList": card_status_list()},
     )
     by_card(
-        "revoked now, status evidence by somebody else",
+        "the card was revoked after signing",
+        "confirmed",
+        name_card,
+        later=dated(now + 3600),
+    )
+    by_card(
+        "revoked after signing, for a key compromised before it",
+        "invalid",
+        name_card,
+        later=dated(now + 3600, keyCompromised=True, compromisedSince=iso(now + 30)),
+    )
+    by_card(
+        "revoked after signing, for a key compromised after it",
+        "confirmed",
+        name_card,
+        later=dated(now + 3600, keyCompromised=True, compromisedSince=iso(now + 90)),
+    )
+    by_card(
+        "revoked after signing for a compromised key, since an unknown time",
         "undetermined",
         name_card,
-        later=revoked,
-        status_evidence={"statusList": card_status_list(by="stranger")},
+        later=dated(now + 3600, keyCompromised=True),
+    )
+    by_card(
+        "the card is revoked, without a date",
+        "undetermined",
+        name_card,
+        later={"status_list": card_status_list(fifth_revoked, now + 7200)},
+    )
+    by_card(
+        "the revocation dates are by somebody else",
+        "undetermined",
+        name_card,
+        later={
+            **dated(now + 3600),
+            "revocation_dates": revocation_dates(
+                [{"statusListIndex": "5", "revokedAt": iso(now + 3600)}], by="stranger"
+            ),
+        },
+    )
+    by_card(
+        "the card's status list can't be fetched",
+        "undetermined",
+        name_card,
+        later={"status_list": None},
+    )
+    by_card(
+        "the card's status list has ended",
+        "undetermined",
+        name_card,
+        later={"status_list": card_status_list(start=now - 86400)},
     )
 
-    def by_certificate(title, outcome, later, **status_evidence):
+    def by_certificate(title, outcome, **later):
         case(
             title,
             outcome,
             "wallet",
             [disclosure("public", certificates)],
-            [dict(chain_evidence, **status_evidence)],
+            [chain_evidence],
             certified,
             later=later,
         )
 
     compromised = x509.ReasonFlags.key_compromise
+    after = now + 7200
+    ended = now + 900000
     by_certificate(
         "the certificate was revoked before signing",
         "invalid",
-        {"crl": crl(now + 30, start=now + 7200)},
+        crl=crl(now + 30, start=after),
     )
     by_certificate(
         "the certificate was revoked after signing",
         "confirmed",
-        {"crl": crl(now + 3600, start=now + 7200)},
+        crl=crl(now + 3600, start=after),
     )
     by_certificate(
-        "revoked after signing for a compromised key, since an unknown time",
+        "the certificate was revoked after signing for a compromised key, since an unknown time",
         "undetermined",
-        {"crl": crl(now + 3600, start=now + 7200, reason=compromised)},
+        crl=crl(now + 3600, start=after, reason=compromised),
     )
     by_certificate(
-        "revoked after signing, for a key compromised before it",
+        "the certificate was revoked after signing, for a key compromised before it",
         "invalid",
-        {
-            "crl": crl(
-                now + 3600, start=now + 7200, reason=compromised, invalid_from=now + 30
-            )
-        },
+        crl=crl(now + 3600, start=after, reason=compromised, invalid_from=now + 30),
     )
     by_certificate(
-        "the only CRL is from before signing",
-        "undetermined",
-        {"crl": crl(start=now)},
-    )
-    by_certificate(
-        "the same, with that CRL as status evidence",
+        "the latest CRL is from before signing, and still current",
         "confirmed",
-        {"crl": crl(start=now)},
-        crls=[crl(start=now)],
+        crl=crl(),
+        checked_at=iso(now + 600),
+    )
+    by_certificate(
+        "the latest CRL is not current any more", "undetermined", crl=crl()
+    )
+    by_certificate(
+        "only a delta CRL", "undetermined", crl=crl(start=after, delta=True)
+    )
+    by_certificate(
+        "the certificate has ended, and the CRL doesn't keep ended ones",
+        "undetermined",
+        crl=crl(start=ended),
+        checked_at=iso(ended + 10),
+    )
+    by_certificate(
+        "the certificate has ended, and the CRL keeps ended ones",
+        "confirmed",
+        crl=crl(start=ended, keeps_from=now - 86400),
+        checked_at=iso(ended + 10),
     )
     case(
         "another chain than the approved one, with the same leaf",
@@ -862,6 +940,33 @@ def card_evidence():
         [disclosure("public", certificates)],
         [dict(chain_evidence, x5c=certificates[:1])],
         certified,
+    )
+    elsewhere = service + ":other"
+    case(
+        "issued by another service on the same host",
+        "invalid",
+        "holder",
+        [disclosure("public", name_card)],
+        [shown(name_card)],
+        test_person,
+        issuer=elsewhere,
+    )
+    case(
+        "no name, issued by another service on the same host",
+        "invalid",
+        "fresh",
+        [disclosure("pseudonymous")],
+        identity=unnamed,
+        issuer=elsewhere,
+    )
+    case(
+        "a second identity beside the confirmed one",
+        "invalid",
+        "holder",
+        [disclosure("public", name_card)],
+        [shown(name_card)],
+        test_person,
+        others=[ada],
     )
     case("no name, and none given", "not_named", "fresh", [disclosure("pseudonymous")], identity=unnamed)
     case("a name that was to be left out", "invalid", "fresh", [disclosure("pseudonymous")])
@@ -901,7 +1006,7 @@ def card_evidence():
             "root": b(der(authority)),
         },
         "did_documents": [citizen["issuer"]],
-        "later": {"status": "active", "crl": crl(start=now + 7200)},
+        "later": later,
         "cases": cases,
     }
 
@@ -1361,7 +1466,9 @@ def cosign(stage):
     )
 
 
-def crl(revoked=None, start=now, reason=None, invalid_from=None):
+def crl(
+    revoked=None, start=now, reason=None, invalid_from=None, delta=False, keeps_from=None
+):
     builder = (x509.CertificateRevocationListBuilder()
                .issuer_name(authority.subject)
                .last_update(dt(start))
@@ -1377,6 +1484,13 @@ def crl(revoked=None, start=now, reason=None, invalid_from=None):
             at = dt(invalid_from).replace(tzinfo=None)
             entry = entry.add_extension(x509.InvalidityDate(at), critical=False)
         builder = builder.add_revoked_certificate(entry.build())
+    if delta:
+        builder = builder.add_extension(x509.DeltaCRLIndicator(1), critical=True)
+    if keeps_from:
+        # A GeneralizedTime
+        when = dt(keeps_from).strftime("%Y%m%d%H%M%SZ").encode()
+        value = x509.UnrecognizedExtension(expired_certs_on_crl, b"\x18\x0f" + when)
+        builder = builder.add_extension(value, critical=False)
     return b(der(builder.sign(key("root"), None)))
 
 

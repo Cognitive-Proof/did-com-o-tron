@@ -4,6 +4,10 @@
     "CawgDelegationDisclosure": "https://cawg.io/delegation/disclosure/v3#CawgDelegationDisclosure",
     "attribution": "https://cawg.io/delegation/disclosure/v3#attribution",
     "evidenceType": "https://cawg.io/delegation/disclosure/v3#evidenceType",
-    "evidenceDigest": "https://cawg.io/delegation/disclosure/v3#evidenceDigest"
+    "evidenceDigest": "https://cawg.io/delegation/disclosure/v3#evidenceDigest",
+    "delegationService": {
+      "@id": "https://cawg.io/delegation/disclosure/v3#delegationService",
+      "@type": "@id"
+    }
   }
 }

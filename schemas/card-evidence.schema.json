@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cawg.io/protocols/card-evidence.schema.json",
-  "title": "Cards as evidence in files signed under a ZCAP",
+  "title": "Cards in ZCAP grants and files, and the dates of their revocation",
   "description": "One definition for each card type of the CAWG ZCAP Delegation Profile. Every member is listed: a card with any other is refused.",
   "$defs": {
     "citizenCard": {
@@ -241,6 +241,100 @@
         "proofValue": {
           "type": "string",
           "pattern": "^[uz][A-Za-z0-9_-]+$"
+        }
+      }
+    },
+    "revocationDates": {
+      "description": "Published by a card issuer beside its status list.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "@context",
+        "id",
+        "type",
+        "issuer",
+        "validFrom",
+        "validUntil",
+        "credentialSubject",
+        "proof"
+      ],
+      "properties": {
+        "@context": {
+          "const": [
+            "https://www.w3.org/ns/credentials/v2",
+            "https://cawg.io/delegation/revocation-dates/v3"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^https://.+/dates$"
+        },
+        "type": {
+          "const": [
+            "VerifiableCredential",
+            "RevocationDatesCredential"
+          ]
+        },
+        "issuer": {
+          "$ref": "#/$defs/did"
+        },
+        "validFrom": {
+          "$ref": "#/$defs/time"
+        },
+        "validUntil": {
+          "$ref": "#/$defs/time"
+        },
+        "credentialSubject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "type",
+            "revocations"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^https://"
+            },
+            "type": {
+              "const": "RevocationDates"
+            },
+            "revocations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "statusListIndex",
+                  "revokedAt"
+                ],
+                "dependentRequired": {
+                  "compromisedSince": [
+                    "keyCompromised"
+                  ]
+                },
+                "properties": {
+                  "statusListIndex": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$"
+                  },
+                  "revokedAt": {
+                    "$ref": "#/$defs/time"
+                  },
+                  "keyCompromised": {
+                    "const": true
+                  },
+                  "compromisedSince": {
+                    "$ref": "#/$defs/time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "proof": {
+          "type": "object"
         }
       }
     }

@@ -20,6 +20,7 @@ from revision3 import (
     digest,
     disclosure,
     earlier_zcap_context,
+    expired_certs_on_crl,
     j,
     key,
     key_fingerprint,
@@ -438,35 +439,37 @@ def check_person(credential, vector, later):
     assert cap["@context"] == zcap_context
     (caveat,) = caveats
     assert valid("disclosure", caveat)
+    assert caveat["delegationService"] == credential["issuer"] == service
     if caveat["attribution"] == "pseudonymous":
         assert not evidence and "name" not in identity
         return "not_named"
     kind = {"card": "Card", "x5c": "Certificate"}[caveat["evidenceType"]]
     assert list(evidence) == ["CawgPrincipal" + kind + "Evidence"]
     ((shown,),) = evidence.values()
-    extra = {"card": "statusList", "x5c": "crls"}[caveat["evidenceType"]]
-    assert set(shown) <= {"type", caveat["evidenceType"], extra}
     value = shown[caveat["evidenceType"]]
     assert caveat == disclosure("public", value)
     check = check_shown_certificate if kind == "Certificate" else check_shown_card
-    return check(value, shown.get(extra), principal, identity, vector, later)
+    return check(value, principal, identity, vector, later)
 
 
-def check_shown_card(card, status_list, principal, identity, vector, later):
+def fits(definition, value):
+    return Validator(
+        {"$ref": "#/$defs/" + definition, "$defs": card_evidence_schema["$defs"]}
+    ).is_valid(value)
+
+
+def check_shown_card(card, principal, identity, vector, later):
     definition, kind, fields = CARDS[card["type"][1]]
     signed_at = vector["signed_at"]
     subject = card["credentialSubject"]
-    fits = Validator(
-        {"$ref": "#/$defs/" + definition, "$defs": card_evidence_schema["$defs"]}
-    ).is_valid(card)
     results = {
-        "schema": fits and len(j(card)) <= 8192,
+        "schema": fits(definition, card) and len(j(card)) <= 8192,
         "holder": subject["id"] == principal,
         "name": " ".join(str(subject.get(f)) for f in fields) == identity.get("name"),
         "dates": card["validFrom"] <= signed_at < card["validUntil"],
         "issuer": {"issuer": card["issuer"], "type": kind} in vector["trusted"]["cards"]
         or None,
-        "status": card_status(card, status_list, signed_at, later["status"]),
+        "status": card_status(card, signed_at, later),
     }
     # scripts/citizen_card.mjs checks the proof of a Citizen Card
     if card["proof"]["cryptosuite"] == "eddsa-jcs-2022":
@@ -474,24 +477,51 @@ def check_shown_card(card, status_list, principal, identity, vector, later):
     return results
 
 
-def card_status(card, status_list, signed_at, current):
-    """Whether the card was good at the time of signing."""
+def card_status(card, signed_at, later):
+    """Whether the card was good at the time of signing, by what its issuer says now."""
     entry = card["credentialStatus"]
-    if (
-        status_list
-        and status_list["issuer"] == card["issuer"]
-        and status_list["id"] == entry["statusListCredential"]
-        and status_list["credentialSubject"]["statusPurpose"] == "revocation"
-        and status_list["validFrom"] <= signed_at < status_list["validUntil"]
-        and holds(verify_di, status_list, [card["issuer"]])
-    ):
-        bits = gzip.decompress(decode(status_list["credentialSubject"]["encodedList"][1:]))
-        index = int(entry["statusListIndex"])
-        return not bits[index // 8] & (0x80 >> index % 8)
-    return {"active": True, "revoked": None, "unknown": None}[current]
+    if entry.get("id") in later["supplied"]:
+        return {"active": True}[later["supplied"][entry["id"]]]
+
+    def current(doc, url):
+        return (
+            doc
+            and doc["issuer"] == card["issuer"]
+            and doc["id"] == url
+            and doc["validFrom"] <= later["checked_at"] < doc["validUntil"]
+            and holds(verify_di, doc, [card["issuer"]])
+        )
+
+    url, listed = entry["statusListCredential"], later["status_list"]
+    if not current(listed, url):
+        return None
+    assert listed["credentialSubject"]["statusPurpose"] == "revocation"
+    bits = gzip.decompress(decode(listed["credentialSubject"]["encodedList"][1:]))
+    index = int(entry["statusListIndex"])
+    if not bits[index // 8] & (0x80 >> index % 8):
+        return True
+    dates = later.get("revocation_dates")
+    if not current(dates, url + "/dates") or not fits("revocationDates", dates):
+        return None
+    found = [
+        r
+        for r in dates["credentialSubject"]["revocations"]
+        if r["statusListIndex"] == entry["statusListIndex"]
+    ]
+    if len(found) != 1:
+        return None
+    (r,) = found
+    since = r.get("compromisedSince")
+    return good_at(signed_at, r["revokedAt"], since, r.get("keyCompromised"))
 
 
-def check_shown_certificate(x5c, crls, principal, identity, vector, later):
+def good_at(signed_at, revoked_at, since, compromised):
+    if min(filter(None, (revoked_at, since))) <= signed_at:
+        return False
+    return None if compromised and not since else True
+
+
+def check_shown_certificate(x5c, principal, identity, vector, later):
     certs = [x509.load_der_x509_certificate(base64.b64decode(c)) for c in x5c]
     anchor = x509.load_der_x509_certificate(
         base64.b64decode(vector["trusted"]["root"])
@@ -508,39 +538,45 @@ def check_shown_certificate(x5c, crls, principal, identity, vector, later):
         "key": leaf.public_key() == public(principal),
         "name": identity.get("name") == name,
         # The chain has the leaf and the root, so there is one CRL
-        "status": certificate_status(leaf, anchor, crls, at, later["crl"]),
+        "status": certificate_status(leaf, anchor, at, later),
     }
 
 
-def certificate_status(cert, issuer, crls, at, current):
-    """Whether the certificate was good at the time of signing."""
-
-    def read_crl(text):
-        found = x509.load_der_x509_crl(base64.b64decode(text))
-        assert found.issuer == issuer.subject
-        assert found.is_signature_valid(issuer.public_key())
-        return found
-
-    for text in crls or []:
-        then = read_crl(text)
-        end = min(then.next_update_utc, then.last_update_utc + timedelta(days=1))
-        if then.last_update_utc <= at < end:
-            entry = then.get_revoked_certificate_by_serial_number(cert.serial_number)
-            return entry is None
-    later = read_crl(current)
-    if not at < later.last_update_utc < cert.not_valid_after_utc:
+def certificate_status(cert, issuer, at, later):
+    """Whether the certificate was good at the time of signing, by the latest CRL."""
+    checked_at = datetime.fromisoformat(later["checked_at"])
+    latest = x509.load_der_x509_crl(base64.b64decode(later["crl"]))
+    if (
+        latest.issuer != issuer.subject
+        or not latest.is_signature_valid(issuer.public_key())
+        or not latest.last_update_utc <= checked_at < latest.next_update_utc
+    ):
         return None
-    entry = later.get_revoked_certificate_by_serial_number(cert.serial_number)
+    found = {e.oid: e.value for e in latest.extensions}
+    # Delta and partial CRLs say nothing about a certificate that isn't on them
+    oid = x509.oid.ExtensionOID
+    if oid.DELTA_CRL_INDICATOR in found or oid.ISSUING_DISTRIBUTION_POINT in found:
+        return None
+    end = cert.not_valid_after_utc
+    if latest.last_update_utc > end:
+        keeps = found.get(expired_certs_on_crl)
+        if not keeps:
+            return None
+        kept_from = datetime.strptime(keeps.value[2:].decode(), "%Y%m%d%H%M%SZ")
+        if kept_from.replace(tzinfo=end.tzinfo) > end:
+            return None
+    entry = latest.get_revoked_certificate_by_serial_number(cert.serial_number)
     if entry is None:
         return True
-    found = {type(e.value): e.value for e in entry.extensions}
-    since = found.get(x509.InvalidityDate)
-    dates = [entry.revocation_date_utc] + ([since.invalidity_date_utc] if since else [])
-    if min(dates) <= at:
-        return False
-    reason = found.get(x509.CRLReason)
-    compromised = reason and reason.reason == x509.ReasonFlags.key_compromise
-    return None if compromised and not since else True
+    about = {type(e.value): e.value for e in entry.extensions}
+    since = about.get(x509.InvalidityDate)
+    reason = about.get(x509.CRLReason)
+    return good_at(
+        at,
+        entry.revocation_date_utc,
+        since and since.invalidity_date_utc,
+        reason and reason.reason == x509.ReasonFlags.key_compromise,
+    )
 
 
 def check_card(card, request, holder):
@@ -792,10 +828,17 @@ def run():
             assert authorized(status, service, {**methods, status_did: rotated})
             grant = messages[1]
             pseudonymous = name.endswith("pseudonymous")
+            elsewhere = dict(good, delegationService=service + ":other")
+            changed = dict(cap, caveat=[*cap["caveat"][:2], elsewhere])
+            assert rejected(check_disclosure, changed, messages[1])
             assert ("card" in attachments(grant)) == ("card" in name)
             if "card" in name:
                 card = attachments(grant)["card"]["json"]
                 check_card(card, messages[0], grant["body"]["signer_key"])
+                # In both modes: the service learns no more than the name either
+                assert fits("nameCard", card)
+                about = dict(card["credentialSubject"], birth_date="1990-01-01")
+                assert not fits("nameCard", dict(card, credentialSubject=about))
                 assert "x5c" not in attachments(grant)
                 link = messages[2]["body"]["link_url"]
                 assert link.startswith("https://" + host(service) + "/")
