@@ -4,6 +4,7 @@ import base64
 import json
 import sys
 import uuid
+from copy import deepcopy
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
@@ -25,12 +26,15 @@ ca_did = "did:web:ca.example"
 email = "test@example.org"
 vc = "https://www.w3.org/ns/credentials/v2"
 extension = "https://cawg.io/delegation/status/v3"
-zcap_context = [
+# Given on a web page, or before the disclosure caveat
+earlier_zcap_context = [
     "https://w3id.org/zcap/v1",
     "https://w3id.org/security/data-integrity/v2",
     "https://cawg.io/identity/1.5/delegation/context/",
     extension,
 ]
+zcap_context = [*earlier_zcap_context, "https://cawg.io/delegation/disclosure/v3"]
+citizen_card_type = "https://citizens.utopia-world.dev/credentials/CitizenCard/v1"
 web_keys = {
     "service": service + "#request",
     "status": status_did + "#key-1",
@@ -421,9 +425,26 @@ def card():
         "type": ["VerifiableCredential", "NameCard"],
         "issuer": did("issuer"),
         "validFrom": iso(now),
+        "validUntil": iso(now + 31536000),
+        "credentialStatus": {
+            "type": "BitstringStatusListEntry",
+            "statusPurpose": "revocation",
+            "statusListIndex": "5",
+            "statusListCredential": "https://cards.example/status/1",
+        },
         "credentialSubject": {"id": did("holder"), "name": "Test Person"},
     }
     return dict(doc, proof=data_proof(doc, "issuer"))
+
+
+def disclosure(mode, evidence=None):
+    caveat = {"type": "CawgDelegationDisclosure", "attribution": mode}
+    if mode == "pseudonymous":
+        return caveat
+    if isinstance(evidence, dict):
+        return dict(caveat, evidenceType="card", evidenceDigest=u(digest(j(evidence))))
+    leaf = base64.b64decode(evidence[0])
+    return dict(caveat, evidenceType="x5c", evidenceDigest=u(digest(leaf)))
 
 
 cards = [{"issuer": did("issuer"), "type": "NameCard"}]
@@ -464,6 +485,7 @@ def zcap(mode, index, by_card=False):
             dict(
                 type="CawgDelegationStatus", statusPurpose="revocation", **d["status"]
             ),
+            disclosure(mode, evidence["data"]["json"]),
         ],
     }
     cap["proof"] = data_proof(
@@ -488,11 +510,6 @@ def zcap(mode, index, by_card=False):
                     "attribution": mode,
                     "signer_key": did(signer),
                     "principal_key": target,
-                    **(
-                        {"publish_card": True}
-                        if mode == "public" and evidence["id"] == "card"
-                        else {}
-                    ),
                 },
                 [attachment("delegation", cap), evidence],
                 proofs,
@@ -510,6 +527,237 @@ def zcap(mode, index, by_card=False):
                 },
             ),
         ]
+    }
+
+
+def card_evidence():
+    """ICA credentials as a file verifier reads them, with the outcome it must report."""
+    citizen = json.loads((out / "citizen-card.json").read_text())
+    citizen_card, signed_at = citizen["card"], now + 60
+    name_card, certificates = card(), list(map(b, chain("wallet")))
+    ada = {
+        "type": "cawg.document_verification",
+        "name": "Ada Example",
+        "provider": {"id": "https://cards.example", "name": "Example Card Office"},
+        "verifiedAt": iso(now),
+    }
+    unnamed = {
+        "type": "dev.utopia-world.pseudonym",
+        "provider": {"id": "https://example.org", "name": "Example service"},
+        "verifiedAt": iso(now),
+    }
+
+    def credential(t, principal, caveats, evidence=(), identity=ada, subject=None):
+        target = did(principal)
+        parent = "urn:zcap:root:" + quote(target, safe="")
+        context = zcap_context if caveats else earlier_zcap_context
+        cap = {
+            "@context": context,
+            "id": uid("card-evidence-" + t),
+            "invocationTarget": target,
+            "parentCapability": parent,
+            "controller": did("agent"),
+            "allowedAction": ["cawg.editor"],
+            "expires": iso(now + 86400),
+            "caveat": [
+                {
+                    "type": "CawgDelegatePolicy",
+                    "delegateType": "cawg.ai_agent",
+                    "delegateName": "Fixture agent",
+                },
+                dict(
+                    type="CawgDelegationStatus", statusPurpose="revocation", **status(20)
+                ),
+                *caveats,
+            ],
+        }
+        cap["proof"] = data_proof(
+            cap, principal, "capabilityDelegation", capabilityChain=[parent]
+        )
+        asset = {
+            "referenced_assertions": [
+                {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": b(digest(b"card evidence asset")),
+                }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": ["cawg.editor"],
+        }
+        invocation = {
+            "@context": context,
+            "id": uid("card-evidence-use-" + t),
+            "type": "CawgSignerPayloadInvocation",
+            "c2paAsset": asset,
+        }
+        invocation["proof"] = data_proof(
+            invocation,
+            "agent",
+            "capabilityInvocation",
+            invocationTarget=target,
+            capabilityAction="cawg.editor",
+            capability=cap,
+        )
+        return {
+            "@context": [
+                vc,
+                "https://cawg.io/identity/1.1/ica/context/",
+                "https://cawg.io/identity/1.5/delegation/context/",
+            ],
+            "type": ["VerifiableCredential", "IdentityClaimsAggregationCredential"],
+            "issuer": service,
+            "validFrom": iso(now),
+            "credentialSubject": {
+                "id": subject or target,
+                "verifiedIdentities": [identity],
+                "c2paAsset": asset,
+            },
+            "evidence": [
+                {"type": ["CawgDelegationEvidence"], "invocation": invocation},
+                *evidence,
+            ],
+        }
+
+    def shown(value):
+        return {"type": ["CawgPrincipalCardEvidence"], "card": value}
+
+    def signed(by="issuer", **changes):
+        doc = {k: v for k, v in card().items() if k != "proof"} | changes
+        return dict(doc, proof=data_proof(doc, by))
+
+    test_person = dict(ada, name="Test Person")
+    certified = dict(ada, name=email)
+    chain_evidence = {
+        "type": ["CawgPrincipalCertificateEvidence"],
+        "x5c": certificates,
+    }
+    cases = []
+
+    def case(title, outcome, *args, **kwargs):
+        made = credential(str(len(cases)), *args, **kwargs)
+        cases.append({"case": title, "outcome": outcome, "credential": made})
+
+    def by_card(title, outcome, value, **kwargs):
+        case(
+            title,
+            outcome,
+            kwargs.pop("principal", "holder"),
+            [disclosure("public", value)],
+            [shown(value)],
+            kwargs.pop("identity", test_person),
+            **kwargs,
+        )
+
+    public_citizen = [disclosure("public", citizen_card)]
+    by_card(
+        "a Citizen Card", "confirmed", citizen_card, principal="citizen", identity=ada
+    )
+    by_card("a name card", "confirmed", name_card)
+    case(
+        "a certificate",
+        "confirmed",
+        "wallet",
+        [disclosure("public", certificates)],
+        [chain_evidence],
+        certified,
+    )
+    case("the card was left out", "invalid", "citizen", public_citizen)
+    case(
+        "two cards",
+        "invalid",
+        "citizen",
+        public_citizen,
+        [shown(citizen_card), shown(citizen_card)],
+    )
+    case(
+        "a certificate instead of the card",
+        "invalid",
+        "citizen",
+        public_citizen,
+        [chain_evidence],
+    )
+    renamed = deepcopy(citizen_card)
+    renamed["credentialSubject"]["given_name"] = "Eve"
+    case(
+        "the card was changed after approval",
+        "invalid",
+        "citizen",
+        public_citizen,
+        [shown(renamed)],
+        dict(ada, name="Eve Example"),
+    )
+    case(
+        "another good card of the same person, not the approved one",
+        "invalid",
+        "holder",
+        [disclosure("public", name_card)],
+        [shown(signed(validFrom=iso(now - 1)))],
+        test_person,
+    )
+    by_card("the card of somebody else", "invalid", citizen_card, identity=ada)
+    by_card("another name than the card's", "invalid", name_card, identity=ada)
+    by_card(
+        "the card ended before signing", "invalid", signed(validUntil=iso(now + 30))
+    )
+    by_card(
+        "the card says more than the name",
+        "invalid",
+        signed(
+            credentialSubject={
+                "id": did("holder"),
+                "name": "Test Person",
+                "birth_date": "1990-01-01",
+            }
+        ),
+    )
+    forged = signed()
+    forged["proof"] = dict(forged["proof"], proofValue=name_card["proof"]["proofValue"])
+    forged["validFrom"] = iso(now - 2)
+    by_card("the card's proof doesn't match", "invalid", forged)
+    by_card(
+        "a card of an issuer the verifier doesn't trust",
+        "undetermined",
+        signed("stranger", issuer=did("stranger")),
+    )
+    case("no name, and none given", "not_named", "fresh", [disclosure("pseudonymous")], identity=unnamed)
+    case("a name that was to be left out", "invalid", "fresh", [disclosure("pseudonymous")])
+    case(
+        "a card that was to be left out",
+        "invalid",
+        "holder",
+        [disclosure("pseudonymous")],
+        [shown(name_card)],
+        unnamed,
+    )
+    case(
+        "a digest in a grant without a name",
+        "invalid",
+        "holder",
+        [dict(disclosure("public", name_card), attribution="pseudonymous")],
+        identity=unnamed,
+    )
+    case("two disclosure caveats", "invalid", "fresh", [disclosure("pseudonymous")] * 2, identity=unnamed)
+    case("no disclosure caveat, a name", "asserted", "fresh", [])
+    case("no disclosure caveat, no name", "not_named", "fresh", [], identity=unnamed)
+    case(
+        "no disclosure caveat, but a card",
+        "invalid",
+        "holder",
+        [],
+        [shown(name_card)],
+        test_person,
+    )
+    return {
+        "signed_at": iso(signed_at),
+        "trusted": {
+            "cards": [
+                {"issuer": citizen["issuer"]["id"], "type": citizen_card_type},
+                *cards,
+            ],
+            "root": b(der(authority)),
+        },
+        "did_documents": [citizen["issuer"]],
+        "cases": cases,
     }
 
 
@@ -1022,6 +1270,7 @@ def vectors():
     for i, mode in enumerate(("public", "pseudonymous"), 2):
         yield "zcap-" + mode, zcap(mode, i)
         yield "zcap-card-" + mode, zcap(mode, i + 6, by_card=True)
+    yield "card-evidence", card_evidence()
     for level in ("preview", "asset", "all"):
         yield "direct-" + level, direct(level)
     yield "direct-consent", direct_consent()

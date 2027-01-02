@@ -3,17 +3,22 @@
 import base64
 import json
 from copy import deepcopy
+from datetime import datetime
 
 import cbor2
 from base58 import b58decode
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.x509.oid import NameOID
 from jsonschema import Draft202012Validator as Validator
 from revision3 import (
     b,
     ca_did,
+    citizen_card_type,
     digest,
+    disclosure,
+    earlier_zcap_context,
     j,
     key,
     key_fingerprint,
@@ -92,10 +97,6 @@ def expected_signers(m, opening, stored):
             public_grant = body["attribution"] == "public"
             assert public_grant or body["attribution"] == "pseudonymous"
             assert (body["principal_key"] == body["signer_key"]) == public_grant
-            if public_grant and "card" in attachments(m):
-                assert body.get("publish_card") is True
-            else:
-                assert "publish_card" not in body
             if not public_grant:
                 signers["principal-proof"] = body["principal_key"]
         return signers
@@ -180,6 +181,7 @@ zcap_context = [
     "https://w3id.org/security/data-integrity/v2",
     "https://cawg.io/identity/1.5/delegation/context/",
     "https://cawg.io/delegation/status/v3",
+    "https://cawg.io/delegation/disclosure/v3",
 ]
 delegation = schema("cawg-delegation-credential")
 
@@ -371,6 +373,101 @@ def check_file_consent(v, contents, issuer_keys):
     assert notice["body"]["agent"] == signer
     for field in ("asset_sha256", "manifest_label"):
         assert notice["body"][field] == ack["body"][field]
+
+
+def check_disclosure(cap, grant):
+    """The one disclosure caveat of a new grant fits its attribution and evidence."""
+    a = attachments(grant)
+    mode = grant["body"]["attribution"]
+    evidence = a["card" if "card" in a else "x5c"]["json"]
+    caveats = [c for c in cap["caveat"] if c["type"] == "CawgDelegationDisclosure"]
+    assert caveats == [disclosure(mode, evidence)]
+    assert valid("disclosure", caveats[0])
+
+
+CARD_FIELDS = {
+    citizen_card_type: ("given_name", "family_name"),
+    "NameCard": ("name",),
+}
+
+
+def card_type(card):
+    if "CitizenCardCredential" in card["type"]:
+        return citizen_card_type
+    return card["type"][1]
+
+
+def check_shown_card(card, signed_at):
+    """Shape, dates and name of card evidence. Gives the name."""
+    fields = CARD_FIELDS[card_type(card)]
+    always = {"@context", "type", "issuer", "validFrom", "validUntil"}
+    assert set(card) == always | {"credentialStatus", "credentialSubject", "proof"}
+    assert set(card["credentialSubject"]) == {"id", *fields}
+    assert len(j(card)) <= 8192
+    assert card["validFrom"] <= signed_at < card["validUntil"]
+    return " ".join(card["credentialSubject"][f] for f in fields)
+
+
+def outcome(credential, vector):
+    """What a file verifier reports. The ICA signature and time stamp are taken as checked."""
+    try:
+        return read_outcome(credential, vector)
+    except (AssertionError, KeyError, ValueError, InvalidSignature):
+        return "invalid"
+
+
+def read_outcome(credential, vector):
+    about, signed_at = credential["credentialSubject"], vector["signed_at"]
+    evidence = {}
+    for e in credential["evidence"]:
+        evidence.setdefault(e["type"][0], []).append(e)
+    (used,) = evidence.pop("CawgDelegationEvidence")
+    invocation = used["invocation"]
+    cap = invocation["proof"]["capability"]
+    principal = cap["invocationTarget"]
+    verify_di(cap, [principal])
+    verify_di(invocation, [cap["controller"]])
+    assert invocation["c2paAsset"] == about["c2paAsset"]
+    assert about["id"] == invocation["proof"]["invocationTarget"] == principal
+    assert invocation["proof"]["created"] <= signed_at < cap["expires"]
+    (identity,) = about["verifiedIdentities"]
+    caveats = cap["caveat"][2:]
+    if cap["@context"] == earlier_zcap_context:
+        assert not caveats and not evidence
+        return "asserted" if "name" in identity else "not_named"
+    assert cap["@context"] == zcap_context
+    (caveat,) = caveats
+    assert valid("disclosure", caveat)
+    if caveat["attribution"] == "pseudonymous":
+        assert not evidence and "name" not in identity
+        return "not_named"
+    kind = {"card": "Card", "x5c": "Certificate"}[caveat["evidenceType"]]
+    assert list(evidence) == ["CawgPrincipal" + kind + "Evidence"]
+    ((shown,),) = evidence.values()
+    value = shown[caveat["evidenceType"]]
+    assert caveat == disclosure("public", value)
+    if kind == "Certificate":
+        certs = [x509.load_der_x509_certificate(base64.b64decode(c)) for c in value]
+        anchor = x509.load_der_x509_certificate(
+            base64.b64decode(vector["trusted"]["root"])
+        )
+        for cert, issuer in zip(certs, [*certs[1:], anchor]):
+            cert.verify_directly_issued_by(issuer)
+            at = datetime.fromisoformat(signed_at)
+            assert cert.not_valid_before_utc <= at < cert.not_valid_after_utc
+        assert certs[0].public_key() == public(principal)
+        name = certs[0].subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value
+        assert identity["name"] == name
+        return "confirmed"
+    assert value["credentialSubject"]["id"] == principal
+    assert check_shown_card(value, signed_at) == identity["name"]
+    # scripts/citizen_card.mjs checks the other kind of proof
+    if value["proof"]["cryptosuite"] == "eddsa-jcs-2022":
+        verify_di(value, [value["issuer"]])
+    else:
+        assert value["proof"]["cryptosuite"] == "ecdsa-sd-2023"
+    trusted = {"issuer": value["issuer"], "type": card_type(value)}
+    return "confirmed" if trusted in vector["trusted"]["cards"] else "undetermined"
 
 
 def check_card(card, request, holder):
@@ -593,6 +690,19 @@ def run():
             assert cap["caveat"][1] == dict(
                 type="CawgDelegationStatus", statusPurpose="revocation", **status
             )
+            check_disclosure(cap, messages[1])
+            mode = messages[1]["body"]["attribution"]
+            other = {"public": "pseudonymous", "pseudonymous": "public"}[mode]
+            good = cap["caveat"][2]
+            for caveats in (
+                [],
+                [good, good],
+                [dict(good, attribution=other)],
+                [dict(good, evidenceType="card", evidenceDigest="A" * 43)],
+                [dict(good, name="Test Person")],
+            ):
+                changed = dict(cap, caveat=cap["caveat"][:2] + caveats)
+                assert rejected(check_disclosure, changed, messages[1]), caveats
             assert not valid(
                 "status", {k: v for k, v in status.items() if k != "statusListIssuer"}
             )
@@ -628,6 +738,10 @@ def run():
                 == messages[2]["body"]["attribution"]
                 == name.rsplit("-", 1)[1]
             )
+        if name == "card-evidence":
+            for c in v["cases"]:
+                found = outcome(c["credential"], v)
+                assert found == c["outcome"], (c["case"], found)
         if name in ("revoke", "withdraw"):
             body = messages[1]["body"]
             assert valid("revoked", body) and body == dict(

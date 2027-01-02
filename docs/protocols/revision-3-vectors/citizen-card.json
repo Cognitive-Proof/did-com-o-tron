@@ -1,0 +1,66 @@
+{
+  "issuer": {
+    "@context": [
+      "https://www.w3.org/ns/did/v1",
+      "https://w3id.org/security/multikey/v1",
+      "https://w3id.org/security/jwk/v1"
+    ],
+    "id": "did:web:citizens.example",
+    "verificationMethod": [
+      {
+        "id": "did:web:citizens.example#key-1",
+        "type": "Multikey",
+        "controller": "did:web:citizens.example",
+        "publicKeyMultibase": "zDnaeezS8V2FKdzjffRGXL1mEauTrh9fT7mSXTqbVucrgyZtn"
+      },
+      {
+        "id": "did:web:citizens.example#key-1-x509",
+        "type": "JsonWebKey",
+        "controller": "did:web:citizens.example",
+        "publicKeyJwk": {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "2FTTkeDEbpAjOGZYwkaX6zUUs5chkntgnH7ub3yVBss",
+          "y": "CVaBU1WYXhQqWLqDrXci2GGRi_jSpo4m2C9uRHLnkow"
+        }
+      }
+    ],
+    "assertionMethod": [
+      "did:web:citizens.example#key-1",
+      "did:web:citizens.example#key-1-x509"
+    ]
+  },
+  "card": {
+    "@context": [
+      "https://www.w3.org/ns/credentials/v2",
+      "https://citizens.utopia-world.dev/contexts/CitizenCard/v1.jsonld"
+    ],
+    "type": [
+      "VerifiableCredential",
+      "CitizenCardCredential"
+    ],
+    "issuer": "did:web:citizens.example",
+    "validFrom": "2026-12-01T00:00:00Z",
+    "validUntil": "2031-11-30T23:59:59Z",
+    "credentialStatus": {
+      "id": "https://citizens.example/status/1#7",
+      "type": "BitstringStatusListEntry",
+      "statusPurpose": "revocation",
+      "statusListIndex": "7",
+      "statusListCredential": "https://citizens.example/status/1"
+    },
+    "credentialSubject": {
+      "id": "did:key:z6MkrXmgzZfyBHhcsmYbR3fRRMJWtQf9t3kmfLoCz4LREW6p",
+      "given_name": "Ada",
+      "family_name": "Example"
+    },
+    "proof": {
+      "type": "DataIntegrityProof",
+      "created": "2027-01-02T02:40:55Z",
+      "verificationMethod": "did:web:citizens.example#key-1",
+      "cryptosuite": "ecdsa-sd-2023",
+      "proofPurpose": "assertionMethod",
+      "proofValue": "u2V0BhVhAvqeIT30xMIYDoC3uy9-ntV9lBH1OpQwi1qHFMrVmkf2drSUU-WbqXLkuNXimGonyJeju94EmVjJIMuif0ZVxfFgjgCQDw-MyGQCY1f_9Bhv3ndkfEW2y4X0aZ7kY5zbXGlJXwJuCWEDUBVyqIiAyJEQAjzoWsMUfTpDzHhEJF1kztcIVfxyHqzIWnJFjEuMnYi27hw6GYjpldYJMX3aprMjSD30YsvTwWEBIGYiYc4NtzD6HoM0brad8UZaTXb4n7Te-kOEe_Hv7_5hi5ThScsAlIIgLOuABRUzVooxmkPHVXVWCPcejcu0koQBYIGzEuAlCWfMoQtgAid1rhpvQ_eTqEwx1HBAjtSsNSnHLiwIDBAUGBwgJCgsM"
+    }
+  }
+}

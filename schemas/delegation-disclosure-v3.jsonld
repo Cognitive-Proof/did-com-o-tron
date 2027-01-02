@@ -1,0 +1,9 @@
+{
+  "@context": {
+    "@protected": true,
+    "CawgDelegationDisclosure": "https://cawg.io/delegation/disclosure/v3#CawgDelegationDisclosure",
+    "attribution": "https://cawg.io/delegation/disclosure/v3#attribution",
+    "evidenceType": "https://cawg.io/delegation/disclosure/v3#evidenceType",
+    "evidenceDigest": "https://cawg.io/delegation/disclosure/v3#evidenceDigest"
+  }
+}

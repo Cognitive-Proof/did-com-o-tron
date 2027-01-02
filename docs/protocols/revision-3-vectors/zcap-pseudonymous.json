@@ -98,7 +98,8 @@
                 "https://w3id.org/zcap/v1",
                 "https://w3id.org/security/data-integrity/v2",
                 "https://cawg.io/identity/1.5/delegation/context/",
-                "https://cawg.io/delegation/status/v3"
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
               ],
               "id": "urn:uuid:7d574a89-0009-54c9-acf3-afd979b2706b",
               "invocationTarget": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
@@ -120,6 +121,10 @@
                   "statusListIssuer": "did:web:example.org:status",
                   "statusListIndex": "3",
                   "statusListCredential": "https://example.org/status/1"
+                },
+                {
+                  "type": "CawgDelegationDisclosure",
+                  "attribution": "pseudonymous"
                 }
               ],
               "proof": {
@@ -127,7 +132,8 @@
                   "https://w3id.org/zcap/v1",
                   "https://w3id.org/security/data-integrity/v2",
                   "https://cawg.io/identity/1.5/delegation/context/",
-                  "https://cawg.io/delegation/status/v3"
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
                 ],
                 "type": "DataIntegrityProof",
                 "cryptosuite": "eddsa-jcs-2022",
@@ -137,7 +143,7 @@
                 "capabilityChain": [
                   "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy"
                 ],
-                "proofValue": "z5sDPQkJCvD759vP4NbhRh6JvGS8Rhi88HTL984ynS1pLPk1zmwyKzJBUDxb4Zmm7NBk7sqrQtLyzn9umyuarqqhB"
+                "proofValue": "z59zRJUXw42f7TpbJMzuXzrQB5vsq9YrwV4dZr7nEicCZSF7eF4ZdztvWA77sMXMaS9Fjryw7GxR1oqTtP4hGcwAz"
               }
             }
           }
@@ -172,11 +178,11 @@
               },
               "body_sha256": "IJvRSsw4Q9ubh9_UM-HAKuQO6m_Qjz0IYsC-mHmnrgU",
               "attachments_sha256": {
-                "delegation": "5m33TXU2n52wYrATpE66Xi-g74XiTGVQvkQcxzRmD-s",
+                "delegation": "wPObkosMIuV0ukZDCXvst1j4EjIkSiYxzVRRRBmTREc",
                 "x5c": "LMB4b7Fbw3rYzXabRkxB1tCeLWp8oBRMrtxEO12pgg8"
               }
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3NZNVYyS2dydzhtTkFCZU5pNkVMY0xEVUFRdjJZYTFBTlpDRDd6TldQUVdjI3o2TWtzWTVWMktncnc4bU5BQmVOaTZFTGNMRFVBUXYyWWExQU5aQ0Q3ek5XUFFXYyJ9..yadvjhtCON-G4EBtHewNI_LGHG4AYEKoiej5mH9l8Kh3I22TwvxVFRueTM4jSQItdG3jUqooR5u5jr3Pqkp4Aw"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3NZNVYyS2dydzhtTkFCZU5pNkVMY0xEVUFRdjJZYTFBTlpDRDd6TldQUVdjI3o2TWtzWTVWMktncnc4bU5BQmVOaTZFTGNMRFVBUXYyWWExQU5aQ0Q3ek5XUFFXYyJ9..WVU3fxGkKKaUJW6ZK1A98FCeHt4DcrhXXo90DcmgPumuOpnhXJzUfpv3ShgGmvsTdIjQJW5ZmbhbFrASDKfuBA"
           }
         },
         {
@@ -199,11 +205,11 @@
               },
               "body_sha256": "IJvRSsw4Q9ubh9_UM-HAKuQO6m_Qjz0IYsC-mHmnrgU",
               "attachments_sha256": {
-                "delegation": "5m33TXU2n52wYrATpE66Xi-g74XiTGVQvkQcxzRmD-s",
+                "delegation": "wPObkosMIuV0ukZDCXvst1j4EjIkSiYxzVRRRBmTREc",
                 "x5c": "LMB4b7Fbw3rYzXabRkxB1tCeLWp8oBRMrtxEO12pgg8"
               }
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa2ZveTY3WUoyc3Y0d1U2VmZ4aFdzWEcyZ25iOXFOSmVac3pkREVkY0ZLRk55I3o2TWtmb3k2N1lKMnN2NHdVNlZmeGhXc1hHMmduYjlxTkplWnN6ZERFZGNGS0ZOeSJ9..khctB-ECu6-ejgzorzd2XT--xauG3mX17PF-W0a7EMbIIhRxzOUaK8bgwDVGmP4F9U2qjX7vD6CP3c57eA5mDw"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa2ZveTY3WUoyc3Y0d1U2VmZ4aFdzWEcyZ25iOXFOSmVac3pkREVkY0ZLRk55I3o2TWtmb3k2N1lKMnN2NHdVNlZmeGhXc1hHMmduYjlxTkplWnN6ZERFZGNGS0ZOeSJ9..MoGTYrOU_Uk4YGp7IE9gjvPFzwbAWUQVkI0qcv9GQOxyei0WffGaxqe48T3LzI39OwtpNUNIoZkn6aYX0PkJAA"
           }
         }
       ]

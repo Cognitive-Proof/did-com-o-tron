@@ -28,6 +28,35 @@
         "statusListIssuer": { "description": "The status DID: a did:web with a path, on the requester's host.", "type": "string", "pattern": "^did:web:[^:#/? ]+(:[^:#/? ]+)+$" }
       }
     },
+    "disclosure": {
+      "description": "What a ZCAP allows to be published about the person: its disclosure caveat.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "attribution", "evidenceType", "evidenceDigest"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "CawgDelegationDisclosure"},
+            "attribution": {"const": "public"},
+            "evidenceType": {"enum": ["card", "x5c"]},
+            "evidenceDigest": {
+              "description": "SHA-256, base64url without padding: of the card's JCS, or of the leaf certificate's DER.",
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "attribution"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "CawgDelegationDisclosure"},
+            "attribution": {"const": "pseudonymous"}
+          }
+        }
+      ]
+    },
     "revoked": {
       "type": "object",
       "required": ["status"],

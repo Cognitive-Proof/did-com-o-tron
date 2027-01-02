@@ -86,6 +86,13 @@
               ],
               "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
               "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2028-01-15T08:00:00Z",
+              "credentialStatus": {
+                "type": "BitstringStatusListEntry",
+                "statusPurpose": "revocation",
+                "statusListIndex": "5",
+                "statusListCredential": "https://cards.example/status/1"
+              },
               "credentialSubject": {
                 "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
                 "name": "Test Person"
@@ -99,7 +106,7 @@
                 "verificationMethod": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg#z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
                 "proofPurpose": "assertionMethod",
                 "created": "2027-01-15T08:00:00Z",
-                "proofValue": "z4koE645b96dxHHnu2WMgfpM8AeWd21tmeHmcYP2AwyTu3cxF4ihvRo8qCzyPdAjUDS3DsuzQqcsJVCwqvPr3YaHk"
+                "proofValue": "z2aDSRg1iQbbt9o8ga3Y72VfKyepSc2Sg5De4muXVr8yv3Rg9TwghWCjNCnmN2rApeuvepSSQZkXnKTD9yMQm5ZX1"
               }
             }
           }
@@ -124,10 +131,10 @@
               },
               "body_sha256": "VDKjaDJ7OW9nO6YH3LgjwwYK99K3sbiyUAqQblLTkMQ",
               "attachments_sha256": {
-                "card": "YjBePVsLtMchCmbF9Y2LETpI5Ic4O5vNFl_9_pIOVFQ"
+                "card": "8QvdQh37uCXLjnUoPhXtER5hO37dLz3gsfBXkRubZe4"
               }
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3ZDb0UxTEJqMTY1WHVLZnFMbllRaW1QS1FaNHNMcGRTUDJDNUV0TXp5Rzk0I3o2TWt2Q29FMUxCajE2NVh1S2ZxTG5ZUWltUEtRWjRzTHBkU1AyQzVFdE16eUc5NCJ9..3cdipCj-qBejbKMOHNgeNti17R1PMsaC6fmKi7zWjaXLyG1F94FeFt-CACriJgVwFqwEAoUIdEqNnqPAkSLECw"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3ZDb0UxTEJqMTY1WHVLZnFMbllRaW1QS1FaNHNMcGRTUDJDNUV0TXp5Rzk0I3o2TWt2Q29FMUxCajE2NVh1S2ZxTG5ZUWltUEtRWjRzTHBkU1AyQzVFdE16eUc5NCJ9..nL3in9fm0lO5przyothcPhe86q1ie-sYbbjtYwhaA7rbnjvGUjAxlCg-Y_xGL8BJHELAdRuimtRy8cCfPucTBw"
           }
         }
       ]

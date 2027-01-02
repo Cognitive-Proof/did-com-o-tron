@@ -31,7 +31,7 @@ the same display and digest checks. Number credentials consecutively from zero.
 |---|---|---|
 | consent | challenge, signer_key | x5c for certificate answers, card for card identify, credential-N for cosign, consent if requested, delegation for delegated |
 | grant (VC) | challenge, signer_key | x5c, delegation |
-| grant (ZCAP) | challenge, attribution, signer_key, principal_key, publish_card for public with a card | delegation and exactly one of card or x5c |
+| grant (ZCAP) | challenge, attribution, signer_key, principal_key | delegation and exactly one of card or x5c |
 | acceptance | challenge, grant_id, signer_key | delegation, x5c |
 | sign-request | alg, to_be_signed | payloads required by content and assurance level, asset-layout for verified levels |
 | signature | signature | — |
@@ -57,8 +57,8 @@ signed selection unchanged in the granted ack. The request cannot set it.
 Only the ZCAP grant and its granted ack carry this DIDComm body field.
 A public grant requires only `proof` as a proof attachment. A pseudonymous grant
 requires both `proof` and `principal-proof`. Both carry the signed capability.
-`publish_card` MUST be `true` in a public grant answered with a card, and absent from every
-other grant. It approves the [card evidence](cawg-zcap-delegation-1.0.md#card-evidence) in files.
+The capability MUST have a [disclosure caveat](cawg-zcap-delegation-1.0.md#disclosure-caveat) with the same
+attribution and, for a public grant, the digest of the attached card or leaf certificate.
 
 ## Enrollment
 
@@ -148,14 +148,15 @@ Run each mutation independently against a fresh receiver unless stated otherwise
 | Status key rotated, lists signed again | Existing grants stay usable |
 | List still signed by a removed status key | Unknown, refuse new use |
 | Consent status without statusListIssuer | Reject schema |
-| Public card grant without publish_card, or with false | Refuse delegation-invalid |
-| publish_card in a pseudonymous or certificate grant | Refuse delegation-invalid |
+| Renewal with the status entry of an earlier grant | Refuse before approval if the wallet knows it, service never assigns it |
+| Grant without a disclosure caveat, with two, or with the earlier four-entry context | Refuse delegation-invalid |
+| Disclosure caveat with another attribution than the body, or another digest than the attached card's | Refuse delegation-invalid |
+| Pseudonymous disclosure caveat with a digest | Refuse delegation-invalid |
 | Public card grant whose card also discloses a birth date | Refuse untrusted-cert |
-| ICA credential with a name and no card or certificate evidence | Verifier shows the name as Asserted |
-| Card evidence of another person, with a valid proof | Verifier reports the delegation invalid |
-| Card evidence with the right holder, another name in verifiedIdentities | Verifier reports the delegation invalid |
-| Card evidence by an issuer only the ICA service vouches for | Undetermined, never Confirmed |
+| ICA credentials in the [card evidence vector](revision-3-vectors/card-evidence.json) | The stated outcome for each |
 | Card that is revoked now, every other check passes | Confirmed, with the current status and the time of signing shown separately |
+| Sign-in answer for another client, or of another sign-in | No link, grant stays inactive |
+| New certificate with the same email address as an earlier grant's | No access to the earlier grant |
 | created_time 60 seconds ahead, then 61 | Accept, then reject |
 | Reply expires after the opening message | Reject |
 | Challenge without ca-proof, or with one by another DID | Refuse, send no code or presentation |
