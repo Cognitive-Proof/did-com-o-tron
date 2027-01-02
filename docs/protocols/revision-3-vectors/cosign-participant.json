@@ -259,6 +259,13 @@
                       ],
                       "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
                       "validFrom": "2027-01-15T08:00:00Z",
+                      "validUntil": "2028-01-15T08:00:00Z",
+                      "credentialStatus": {
+                        "type": "BitstringStatusListEntry",
+                        "statusPurpose": "revocation",
+                        "statusListIndex": "5",
+                        "statusListCredential": "https://cards.example/status/1"
+                      },
                       "credentialSubject": {
                         "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
                         "name": "Test Person"
@@ -272,11 +279,11 @@
                         "verificationMethod": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg#z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
                         "proofPurpose": "assertionMethod",
                         "created": "2027-01-15T08:00:00Z",
-                        "proofValue": "z4koE645b96dxHHnu2WMgfpM8AeWd21tmeHmcYP2AwyTu3cxF4ihvRo8qCzyPdAjUDS3DsuzQqcsJVCwqvPr3YaHk"
+                        "proofValue": "z2aDSRg1iQbbt9o8ga3Y72VfKyepSc2Sg5De4muXVr8yv3Rg9TwghWCjNCnmN2rApeuvepSSQZkXnKTD9yMQm5ZX1"
                       }
                     }
                   },
-                  "proofValue": "z4fxpeNs5HL9XXdguQwfDo5AhbELDzbFJiF4xM7Znvcjs2DLeU3kj9sQugAm483GbrCjEWiGgrzxtmkqYaZXyqexQ"
+                  "proofValue": "z2ZYLwmGSbLw2Hg7NDNb6zY9Rgvfh9SnYcazSMZqb3RpdSeyXykz57xKkog43JeLRwzFRgYfTUZX3iaLZRVZbdMVX"
                 }
               ]
             }
@@ -302,10 +309,10 @@
               },
               "body_sha256": "VTwYhiMpznFOKnnJ__JOrACHzQbntmUKXujwQIw5IQM",
               "attachments_sha256": {
-                "credential-0": "uLFaMPWFF-lHOGL92yxyo53RUmjDe7TwcM2tCbRQs0A"
+                "credential-0": "WUmTLE_LTb9_v24FTu2rF-aiShHNbAp-csqHN5WO48Y"
               }
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3ZDb0UxTEJqMTY1WHVLZnFMbllRaW1QS1FaNHNMcGRTUDJDNUV0TXp5Rzk0I3o2TWt2Q29FMUxCajE2NVh1S2ZxTG5ZUWltUEtRWjRzTHBkU1AyQzVFdE16eUc5NCJ9..EP5siw0fJyo8Abxl_zjjdR9kgvTsavoMQqjeyQ9HNGSGPXvaVs7efeyE4eJ50fiOpMS0OVjv6IuBcXkowXibDQ"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3ZDb0UxTEJqMTY1WHVLZnFMbllRaW1QS1FaNHNMcGRTUDJDNUV0TXp5Rzk0I3o2TWt2Q29FMUxCajE2NVh1S2ZxTG5ZUWltUEtRWjRzTHBkU1AyQzVFdE16eUc5NCJ9..Tw_nwqOqg1Bt1iDKRy-A2aELgs9SssNejQjMiK87nsn57c0VCa1RWXGCSzy7fc546R1p7I5kEreEElvT467JCA"
           }
         }
       ]

@@ -4,6 +4,7 @@ import base64
 import json
 import sys
 import uuid
+from copy import deepcopy
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
@@ -25,12 +26,16 @@ ca_did = "did:web:ca.example"
 email = "test@example.org"
 vc = "https://www.w3.org/ns/credentials/v2"
 extension = "https://cawg.io/delegation/status/v3"
-zcap_context = [
+# Given on a web page, or before the disclosure caveat
+earlier_zcap_context = [
     "https://w3id.org/zcap/v1",
     "https://w3id.org/security/data-integrity/v2",
     "https://cawg.io/identity/1.5/delegation/context/",
     extension,
 ]
+zcap_context = [*earlier_zcap_context, "https://cawg.io/delegation/disclosure/v3"]
+expired_certs_on_crl = ObjectIdentifier("2.5.29.60")
+citizen_card_type = "https://citizens.utopia-world.dev/credentials/CitizenCard/v1"
 web_keys = {
     "service": service + "#request",
     "status": status_did + "#key-1",
@@ -421,7 +426,56 @@ def card():
         "type": ["VerifiableCredential", "NameCard"],
         "issuer": did("issuer"),
         "validFrom": iso(now),
+        "validUntil": iso(now + 31536000),
+        "credentialStatus": {
+            "type": "BitstringStatusListEntry",
+            "statusPurpose": "revocation",
+            "statusListIndex": "5",
+            "statusListCredential": "https://cards.example/status/1",
+        },
         "credentialSubject": {"id": did("holder"), "name": "Test Person"},
+    }
+    return dict(doc, proof=data_proof(doc, "issuer"))
+
+
+def disclosure(mode, evidence=None, by=service):
+    caveat = {
+        "type": "CawgDelegationDisclosure",
+        "delegationService": by,
+        "attribution": mode,
+    }
+    if mode == "pseudonymous":
+        return caveat
+    if isinstance(evidence, dict):
+        return dict(caveat, evidenceType="card", evidenceDigest=u(digest(j(evidence))))
+    return dict(caveat, evidenceType="x5c", evidenceDigest=u(digest(j(evidence))))
+
+
+# Gzipped here and not by the script: other zlib versions give other bytes
+empty_list = (
+    "uH4sIAAAAAAAC_-3BMQEAAADCoPVPbQwfoAAAAAAAAAAAAAAAAAAAAIC3AYbSVKsAQAAA"
+)
+fifth_revoked = (
+    "uH4sIAAAAAAAC_-3BIQEAAAACIIP_NzvDAjQAAAAAAAAAAAAAAAAAAADA2wC5foOwAEAAAA"
+)
+
+
+def card_status_list(encoded=empty_list, start=now):
+    """What the card's issuer said of its cards for a day."""
+    url = "https://cards.example/status/1"
+    doc = {
+        "@context": [vc],
+        "id": url,
+        "type": ["VerifiableCredential", "BitstringStatusListCredential"],
+        "issuer": did("issuer"),
+        "validFrom": iso(start),
+        "validUntil": iso(start + 86400),
+        "credentialSubject": {
+            "id": url + "#list",
+            "type": "BitstringStatusList",
+            "statusPurpose": "revocation",
+            "encodedList": encoded,
+        },
     }
     return dict(doc, proof=data_proof(doc, "issuer"))
 
@@ -464,6 +518,7 @@ def zcap(mode, index, by_card=False):
             dict(
                 type="CawgDelegationStatus", statusPurpose="revocation", **d["status"]
             ),
+            disclosure(mode, evidence["data"]["json"]),
         ],
     }
     cap["proof"] = data_proof(
@@ -488,11 +543,6 @@ def zcap(mode, index, by_card=False):
                     "attribution": mode,
                     "signer_key": did(signer),
                     "principal_key": target,
-                    **(
-                        {"publish_card": True}
-                        if mode == "public" and evidence["id"] == "card"
-                        else {}
-                    ),
                 },
                 [attachment("delegation", cap), evidence],
                 proofs,
@@ -510,6 +560,611 @@ def zcap(mode, index, by_card=False):
                 },
             ),
         ]
+    }
+
+
+def revocation_date(revoked_at, index=5, by="issuer", **more):
+    url = "https://cards.example/status/1"
+    doc = {
+        "@context": [vc, "https://cawg.io/delegation/revocation-date/v3"],
+        "id": url + "/dates/" + str(index),
+        "type": ["VerifiableCredential", "RevocationDateCredential"],
+        "issuer": did("issuer"),
+        "validFrom": iso(revoked_at),
+        "credentialSubject": {
+            "id": url,
+            "type": "RevocationDate",
+            "statusListIndex": str(index),
+            "revokedAt": iso(revoked_at),
+            **more,
+        },
+    }
+    return dict(doc, proof=data_proof(doc, by))
+
+
+def card_evidence():
+    """ICA credentials as a file verifier reads them, with the outcome it must report."""
+    citizen = json.loads((out / "citizen-card.json").read_text())
+    citizen_card, signed_at = citizen["card"], now + 60
+    name_card, certificates = card(), list(map(b, chain("wallet")))
+    ada = {
+        "type": "cawg.document_verification",
+        "name": "Ada Example",
+        "provider": {"id": "https://cards.example", "name": "Example Card Office"},
+        "verifiedAt": iso(now),
+    }
+    unnamed = {
+        "type": "dev.utopia-world.pseudonym",
+        "provider": {"id": "https://example.org", "name": "Example service"},
+        "verifiedAt": iso(now),
+    }
+
+    def credential(
+        t, principal, caveats, evidence=(), identity=ada, issuer=service, others=(), used_as=None
+    ):
+        target = did(principal)
+        parent = "urn:zcap:root:" + quote(target, safe="")
+        context = zcap_context if caveats else earlier_zcap_context
+        cap = {
+            "@context": context,
+            "id": uid("card-evidence-" + t),
+            "invocationTarget": target,
+            "parentCapability": parent,
+            "controller": did("agent"),
+            "allowedAction": ["cawg.editor"],
+            "expires": iso(now + 86400),
+            "caveat": [
+                {
+                    "type": "CawgDelegatePolicy",
+                    "delegateType": "cawg.ai_agent",
+                    "delegateName": "Fixture agent",
+                },
+                dict(
+                    type="CawgDelegationStatus", statusPurpose="revocation", **status(20)
+                ),
+                *caveats,
+            ],
+        }
+        cap["proof"] = data_proof(
+            cap, principal, "capabilityDelegation", capabilityChain=[parent]
+        )
+        asset = {
+            "referenced_assertions": [
+                {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": b(digest(b"card evidence asset")),
+                }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": ["cawg.editor"],
+        }
+        invocation = {
+            "@context": used_as or context,
+            "id": uid("card-evidence-use-" + t),
+            "type": "CawgSignerPayloadInvocation",
+            "c2paAsset": asset,
+        }
+        invocation["proof"] = data_proof(
+            invocation,
+            "agent",
+            "capabilityInvocation",
+            invocationTarget=target,
+            capabilityAction="cawg.editor",
+            capability=cap,
+        )
+        return {
+            "@context": [
+                vc,
+                "https://cawg.io/identity/1.1/ica/context/",
+                "https://cawg.io/identity/1.5/delegation/context/",
+            ],
+            "type": ["VerifiableCredential", "IdentityClaimsAggregationCredential"],
+            "issuer": issuer,
+            "validFrom": iso(now),
+            "credentialSubject": {
+                "id": target,
+                "verifiedIdentities": [identity, *others],
+                "c2paAsset": asset,
+            },
+            "evidence": [
+                {"type": ["CawgDelegationEvidence"], "invocation": invocation},
+                *evidence,
+            ],
+        }
+
+    def shown(value, **more):
+        return {"type": ["CawgPrincipalCardEvidence"], "card": value, **more}
+
+    def signed(by="issuer", **changes):
+        doc = {k: v for k, v in card().items() if k != "proof"} | changes
+        return dict(doc, proof=data_proof(doc, by))
+
+    later = {
+        "checked_at": iso(now + 7210),
+        "status_list": card_status_list(start=now + 7200),
+        "revocation_date": None,
+        "crl": crl(start=now + 7200),
+        # No key of this issuer is left to sign a list with
+        "supplied": {citizen_card["credentialStatus"]["id"]: "active"},
+    }
+
+    def dated(revoked_at, **more):
+        return {
+            "status_list": card_status_list(fifth_revoked, now + 7200),
+            "revocation_date": revocation_date(revoked_at, **more),
+        }
+
+    test_person = dict(ada, name="Test Person")
+    by_service = {"id": "https://example.org", "name": "Example service"}
+    certified = {
+        "type": "dev.utopia-world.certificate",
+        "name": email,
+        "provider": by_service,
+        "verifiedAt": iso(now),
+    }
+    citizen_office = {
+        "id": "https://citizens.utopia-world.dev",
+        "name": "Utopia Citizenship Office",
+    }
+    ada_citizen = dict(ada, provider=citizen_office)
+    chain_evidence = {
+        "type": ["CawgPrincipalCertificateEvidence"],
+        "x5c": certificates,
+    }
+    cases = []
+
+    def case(title, outcome, *args, later=None, **kwargs):
+        made = credential(str(len(cases)), *args, **kwargs)
+        cases.append(
+            {
+                "case": title,
+                "outcome": outcome,
+                **({"later": later} if later else {}),
+                "credential": made,
+            }
+        )
+
+    def by_card(title, outcome, value, **kwargs):
+        case(
+            title,
+            outcome,
+            kwargs.pop("principal", "holder"),
+            [disclosure("public", value)],
+            [shown(value, **kwargs.pop("more", {}))],
+            kwargs.pop("identity", test_person),
+            **kwargs,
+        )
+
+    public_citizen = [disclosure("public", citizen_card)]
+    by_card(
+        "a Citizen Card",
+        "confirmed",
+        citizen_card,
+        principal="citizen",
+        identity=ada_citizen,
+    )
+    by_card("a name card", "confirmed", name_card)
+    case(
+        "a certificate",
+        "confirmed",
+        "wallet",
+        [disclosure("public", certificates)],
+        [chain_evidence],
+        certified,
+    )
+    case("the card was left out", "invalid", "citizen", public_citizen, (), ada_citizen)
+    case(
+        "two cards",
+        "invalid",
+        "citizen",
+        public_citizen,
+        [shown(citizen_card), shown(citizen_card)],
+        ada_citizen,
+    )
+    case(
+        "a certificate instead of the card",
+        "invalid",
+        "citizen",
+        public_citizen,
+        [chain_evidence],
+        ada_citizen,
+    )
+    renamed = deepcopy(citizen_card)
+    renamed["credentialSubject"]["given_name"] = "Eve"
+    case(
+        "the card was changed after approval",
+        "invalid",
+        "citizen",
+        public_citizen,
+        [shown(renamed)],
+        dict(ada_citizen, name="Eve Example"),
+    )
+    case(
+        "another good card of the same person, not the approved one",
+        "invalid",
+        "holder",
+        [disclosure("public", name_card)],
+        [shown(signed(validFrom=iso(now - 1)))],
+        test_person,
+    )
+    by_card("the card of somebody else", "invalid", citizen_card, identity=ada_citizen)
+    by_card("another name than the card's", "invalid", name_card, identity=ada)
+    by_card(
+        "the card ended before signing", "invalid", signed(validUntil=iso(now + 30))
+    )
+    by_card(
+        "the card says more than the name",
+        "invalid",
+        signed(
+            credentialSubject={
+                "id": did("holder"),
+                "name": "Test Person",
+                "birth_date": "1990-01-01",
+            }
+        ),
+    )
+    forged = signed()
+    forged["proof"] = dict(forged["proof"], proofValue=name_card["proof"]["proofValue"])
+    forged["validFrom"] = iso(now - 2)
+    by_card("the card's proof doesn't match", "invalid", forged)
+    by_card(
+        "a card of an issuer the verifier doesn't trust",
+        "undetermined",
+        signed("stranger", issuer=did("stranger")),
+    )
+    by_card(
+        "a card of an untrusted issuer, and another name",
+        "invalid",
+        signed("stranger", issuer=did("stranger")),
+        identity=ada,
+    )
+    by_card(
+        "an extra member in the card's status entry",
+        "invalid",
+        signed(
+            credentialStatus=dict(name_card["credentialStatus"], note="UT-00000001")
+        ),
+    )
+    by_card(
+        "the card was revoked before signing",
+        "invalid",
+        name_card,
+        later=dated(now + 30),
+    )
+    by_card(
+        "a status list in the file, beside the card",
+        "invalid",
+        name_card,
+        more={"statusList": card_status_list()},
+    )
+    by_card(
+        "the card was revoked after signing",
+        "confirmed",
+        name_card,
+        later=dated(now + 3600),
+    )
+    by_card(
+        "revoked after signing, for a key compromised before it",
+        "invalid",
+        name_card,
+        later=dated(now + 3600, keyCompromised=True, compromisedSince=iso(now + 30)),
+    )
+    by_card(
+        "revoked after signing, for a key compromised after it",
+        "confirmed",
+        name_card,
+        later=dated(now + 3600, keyCompromised=True, compromisedSince=iso(now + 90)),
+    )
+    by_card(
+        "revoked after signing for a compromised key, since an unknown time",
+        "undetermined",
+        name_card,
+        later=dated(now + 3600, keyCompromised=True),
+    )
+    by_card(
+        "the card is revoked, without a date",
+        "undetermined",
+        name_card,
+        later={
+            "status_list": card_status_list(fifth_revoked, now + 7200),
+            "revocation_date": None,
+        },
+    )
+    by_card(
+        "the card is revoked, and its date can't be fetched",
+        "undetermined",
+        name_card,
+        later=dict(dated(now + 3600), revocation_date="unavailable"),
+    )
+    by_card(
+        "the card is revoked, and the date is another card's",
+        "undetermined",
+        name_card,
+        later=dict(
+            dated(now + 3600), revocation_date=revocation_date(now + 3600, index=6)
+        ),
+    )
+    by_card(
+        "the card is good, so its date doesn't matter",
+        "confirmed",
+        name_card,
+        later={"revocation_date": "unavailable"},
+    )
+    early = {
+        "checked_at": iso(now + 600),
+        "status_list": card_status_list(),
+    }
+    by_card(
+        "the latest list is from before signing",
+        "provisionally_confirmed",
+        name_card,
+        later=early,
+    )
+    by_card(
+        "the list is from before signing, and the name is another",
+        "invalid",
+        name_card,
+        identity=ada,
+        later=early,
+    )
+    by_card(
+        "the revocation date is by somebody else",
+        "undetermined",
+        name_card,
+        later=dict(
+            dated(now + 3600),
+            revocation_date=revocation_date(now + 3600, by="stranger"),
+        ),
+    )
+    by_card(
+        "the card's status list can't be fetched",
+        "undetermined",
+        name_card,
+        later={"status_list": "unavailable"},
+    )
+    by_card(
+        "the card's status list has ended",
+        "undetermined",
+        name_card,
+        later={"status_list": card_status_list(start=now - 86400)},
+    )
+
+    def by_certificate(title, outcome, **later):
+        case(
+            title,
+            outcome,
+            "wallet",
+            [disclosure("public", certificates)],
+            [chain_evidence],
+            certified,
+            later=later,
+        )
+
+    compromised = x509.ReasonFlags.key_compromise
+    after = now + 7200
+    ended = now + 900000
+    by_certificate(
+        "the certificate was revoked before signing",
+        "invalid",
+        crl=crl(now + 30, start=after),
+    )
+    by_certificate(
+        "the certificate was revoked after signing",
+        "confirmed",
+        crl=crl(now + 3600, start=after),
+    )
+    by_certificate(
+        "the certificate was revoked after signing for a compromised key, since an unknown time",
+        "undetermined",
+        crl=crl(now + 3600, start=after, reason=compromised),
+    )
+    by_certificate(
+        "the certificate was revoked after signing, for a key compromised before it",
+        "invalid",
+        crl=crl(now + 3600, start=after, reason=compromised, invalid_from=now + 30),
+    )
+    by_certificate(
+        "the latest CRL is from before signing, and still current",
+        "provisionally_confirmed",
+        crl=crl(),
+        checked_at=iso(now + 600),
+    )
+    by_certificate(
+        "the latest CRL is not current any more", "undetermined", crl=crl()
+    )
+    by_certificate(
+        "only a delta CRL", "undetermined", crl=crl(start=after, delta=True)
+    )
+    by_certificate(
+        "the certificate has ended, and the CRL doesn't keep ended ones",
+        "undetermined",
+        crl=crl(start=ended),
+        checked_at=iso(ended + 10),
+    )
+    by_certificate(
+        "the certificate has ended, and the CRL keeps ended ones",
+        "confirmed",
+        crl=crl(start=ended, keeps_from=now - 86400),
+        checked_at=iso(ended + 10),
+    )
+    case(
+        "another chain than the approved one, with the same leaf",
+        "invalid",
+        "wallet",
+        [disclosure("public", certificates)],
+        [dict(chain_evidence, x5c=certificates[:1])],
+        certified,
+    )
+
+    def other_certificate(name, principal, common_names, uri, outcome, shown_name):
+        leaf = (
+            x509.CertificateBuilder()
+            .subject_name(
+                x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, n) for n in common_names])
+            )
+            .issuer_name(authority.subject)
+            .serial_number(40 + len(cases))
+            .public_key(key(principal).public_key())
+            .not_valid_before(dt(now))
+            .not_valid_after(dt(now + 864000))
+            .add_extension(
+                x509.SubjectAlternativeName([x509.UniformResourceIdentifier(uri)]),
+                critical=not common_names,
+            )
+            .add_extension(x509.BasicConstraints(False, None), True)
+            .add_extension(
+                x509.KeyUsage(True, False, False, False, False, False, False, None, None), True
+            )
+            .add_extension(
+                x509.ExtendedKeyUsage([ObjectIdentifier("1.3.6.1.5.5.7.3.36")]), False
+            )
+            .sign(key("root"), None)
+        )
+        x5c = [b(der(leaf)), certificates[1]]
+        case(
+            name,
+            outcome,
+            principal,
+            [disclosure("public", x5c)],
+            [dict(chain_evidence, x5c=x5c)],
+            dict(certified, name=shown_name),
+        )
+
+    long_did = "did:web:people.example:" + "a-long-name-" * 5 + "1"
+    other_certificate(
+        "a certificate for a DID that is too long for a common name",
+        "did-person",
+        [],
+        long_did,
+        "confirmed",
+        long_did,
+    )
+    other_certificate(
+        "the same, and another name",
+        "did-person",
+        [],
+        long_did,
+        "invalid",
+        "Ada Example",
+    )
+    other_certificate(
+        "a certificate that gives no name by the rules",
+        "did-person",
+        ["Ada Example", "Eve Example"],
+        "did:web:people.example",
+        "undetermined",
+        "Ada Example",
+    )
+    other_certificate(
+        "the certificate of a service, not a person",
+        "did-person",
+        ["Example service"],
+        "https://example.org",
+        "invalid",
+        "Example service",
+    )
+    elsewhere = service + ":other"
+    case(
+        "issued by another service on the same host",
+        "invalid",
+        "holder",
+        [disclosure("public", name_card)],
+        [shown(name_card)],
+        test_person,
+        issuer=elsewhere,
+    )
+    case(
+        "no name, issued by another service on the same host",
+        "invalid",
+        "fresh",
+        [disclosure("pseudonymous")],
+        identity=unnamed,
+        issuer=elsewhere,
+    )
+    case(
+        "a second identity beside the confirmed one",
+        "invalid",
+        "holder",
+        [disclosure("public", name_card)],
+        [shown(name_card)],
+        test_person,
+        others=[ada],
+    )
+    more = {"username": "ada", "uri": "https://social.example/ada"}
+    by_card(
+        "a username and a profile beside the confirmed name",
+        "invalid",
+        name_card,
+        identity=dict(test_person, **more),
+    )
+    by_card(
+        "another provider than the card's",
+        "invalid",
+        name_card,
+        identity=dict(test_person, provider=citizen_office),
+    )
+    case(
+        "a username and a profile of a person without a name",
+        "invalid",
+        "fresh",
+        [disclosure("pseudonymous")],
+        identity=dict(unnamed, **more),
+    )
+    case(
+        "a username and a profile, without a disclosure caveat",
+        "invalid",
+        "fresh",
+        [],
+        identity=dict(ada, **more),
+    )
+    case(
+        "an invocation with another context than its ZCAP",
+        "invalid",
+        "fresh",
+        [disclosure("pseudonymous")],
+        identity=unnamed,
+        used_as=earlier_zcap_context,
+    )
+    case("no name, and none given", "not_named", "fresh", [disclosure("pseudonymous")], identity=unnamed)
+    case("a name that was to be left out", "invalid", "fresh", [disclosure("pseudonymous")])
+    case(
+        "a card that was to be left out",
+        "invalid",
+        "holder",
+        [disclosure("pseudonymous")],
+        [shown(name_card)],
+        unnamed,
+    )
+    case(
+        "a digest in a grant without a name",
+        "invalid",
+        "holder",
+        [dict(disclosure("public", name_card), attribution="pseudonymous")],
+        identity=unnamed,
+    )
+    case("two disclosure caveats", "invalid", "fresh", [disclosure("pseudonymous")] * 2, identity=unnamed)
+    case("no disclosure caveat, a name", "asserted", "fresh", [])
+    case("no disclosure caveat, no name", "not_named", "fresh", [], identity=unnamed)
+    case(
+        "no disclosure caveat, but a card",
+        "invalid",
+        "holder",
+        [],
+        [shown(name_card)],
+        test_person,
+    )
+    return {
+        "signed_at": iso(signed_at),
+        "trusted": {
+            "cards": [
+                {"issuer": citizen["issuer"]["id"], "type": citizen_card_type},
+                *cards,
+            ],
+            "root": b(der(authority)),
+        },
+        "did_documents": [citizen["issuer"]],
+        "later": later,
+        "cases": cases,
     }
 
 
@@ -968,16 +1623,31 @@ def cosign(stage):
     )
 
 
-def crl(revoked):
+def crl(
+    revoked=None, start=now, reason=None, invalid_from=None, delta=False, keeps_from=None
+):
     builder = (x509.CertificateRevocationListBuilder()
                .issuer_name(authority.subject)
-               .last_update(dt(now))
-               .next_update(dt(now + 3600)))
+               .last_update(dt(start))
+               .next_update(dt(start + 3600)))
     if revoked:
         entry = (x509.RevokedCertificateBuilder()
                  .serial_number(leaves["wallet"].serial_number)
-                 .revocation_date(dt(now)).build())
-        builder = builder.add_revoked_certificate(entry)
+                 .revocation_date(dt(revoked)))
+        if reason:
+            entry = entry.add_extension(x509.CRLReason(reason), critical=False)
+        if invalid_from:
+            # The library wants this one without a time zone
+            at = dt(invalid_from).replace(tzinfo=None)
+            entry = entry.add_extension(x509.InvalidityDate(at), critical=False)
+        builder = builder.add_revoked_certificate(entry.build())
+    if delta:
+        builder = builder.add_extension(x509.DeltaCRLIndicator(1), critical=True)
+    if keeps_from:
+        # A GeneralizedTime
+        when = dt(keeps_from).strftime("%Y%m%d%H%M%SZ").encode()
+        value = x509.UnrecognizedExtension(expired_certs_on_crl, b"\x18\x0f" + when)
+        builder = builder.add_extension(value, critical=False)
     return b(der(builder.sign(key("root"), None)))
 
 
@@ -1000,8 +1670,8 @@ def vectors():
             "root": b(der(authority)),
             "status": "active",
             "wallet_leaf": b(der(leaves["wallet"])),
-            "active_crl": crl(False),
-            "revoked_crl": crl(True),
+            "active_crl": crl(),
+            "revoked_crl": crl(now),
         },
     )
     yield "enrollment", enrollment("enrollment")
@@ -1022,6 +1692,7 @@ def vectors():
     for i, mode in enumerate(("public", "pseudonymous"), 2):
         yield "zcap-" + mode, zcap(mode, i)
         yield "zcap-card-" + mode, zcap(mode, i + 6, by_card=True)
+    yield "card-evidence", card_evidence()
     for level in ("preview", "asset", "all"):
         yield "direct-" + level, direct(level)
     yield "direct-consent", direct_consent()

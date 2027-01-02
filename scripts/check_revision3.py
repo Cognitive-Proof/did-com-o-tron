@@ -1,19 +1,27 @@
 """Check committed vectors, independent message signatures and mutation outcomes."""
 
 import base64
+import gzip
 import json
 from copy import deepcopy
+from datetime import datetime, timedelta
+from urllib.parse import unquote
 
 import cbor2
 from base58 import b58decode
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.x509.oid import NameOID
 from jsonschema import Draft202012Validator as Validator
 from revision3 import (
     b,
     ca_did,
+    citizen_card_type,
     digest,
+    disclosure,
+    earlier_zcap_context,
+    expired_certs_on_crl,
     j,
     key,
     key_fingerprint,
@@ -92,10 +100,6 @@ def expected_signers(m, opening, stored):
             public_grant = body["attribution"] == "public"
             assert public_grant or body["attribution"] == "pseudonymous"
             assert (body["principal_key"] == body["signer_key"]) == public_grant
-            if public_grant and "card" in attachments(m):
-                assert body.get("publish_card") is True
-            else:
-                assert "publish_card" not in body
             if not public_grant:
                 signers["principal-proof"] = body["principal_key"]
         return signers
@@ -159,6 +163,8 @@ def schema(name):
 wire = schema("revision-3")
 consent_schema = read(root / "schemas/cawg-consent-credential.schema.json")
 schema("cawg-consent-credential")
+card_evidence_schema = schema("card-evidence").schema
+ica_schema = schema("delegated-ica").schema
 subject = consent_schema["properties"]["credentialSubject"]["properties"]
 consent_credential = Validator(consent_schema)
 consent = Validator(subject["privateTermsDigest"])
@@ -180,6 +186,7 @@ zcap_context = [
     "https://w3id.org/security/data-integrity/v2",
     "https://cawg.io/identity/1.5/delegation/context/",
     "https://cawg.io/delegation/status/v3",
+    "https://cawg.io/delegation/disclosure/v3",
 ]
 delegation = schema("cawg-delegation-credential")
 
@@ -371,6 +378,253 @@ def check_file_consent(v, contents, issuer_keys):
     assert notice["body"]["agent"] == signer
     for field in ("asset_sha256", "manifest_label"):
         assert notice["body"][field] == ack["body"][field]
+
+
+def check_disclosure(cap, grant):
+    """The one disclosure caveat of a new grant fits its attribution and evidence."""
+    a = attachments(grant)
+    mode = grant["body"]["attribution"]
+    evidence = a["card" if "card" in a else "x5c"]["json"]
+    caveats = [c for c in cap["caveat"] if c["type"] == "CawgDelegationDisclosure"]
+    assert caveats == [disclosure(mode, evidence)]
+    assert valid("disclosure", caveats[0])
+
+
+CARDS = {
+    "CitizenCardCredential": (
+        "citizenCard",
+        citizen_card_type,
+        ("given_name", "family_name"),
+        {
+            "id": "https://citizens.utopia-world.dev",
+            "name": "Utopia Citizenship Office",
+        },
+    ),
+    "NameCard": (
+        "nameCard",
+        "NameCard",
+        ("name",),
+        {"id": "https://cards.example", "name": "Example Card Office"},
+    ),
+}
+document_signing = x509.ObjectIdentifier("1.3.6.1.5.5.7.3.36")
+# A check that passes by a list from before the file was signed
+FOR_NOW = "for now"
+
+
+def outcome(credential, vector, later=None):
+    """What a file verifier reports about the person. The ICA signature, its issuer and the
+    time stamp are taken as checked. `later` is what status lists and CRLs say now."""
+    try:
+        results = check_person(credential, vector, {**vector["later"], **(later or {})})
+    except (AssertionError, KeyError, ValueError, InvalidSignature):
+        return "invalid"
+    if isinstance(results, str):
+        return results
+    if False in results.values():
+        return "invalid"
+    if None in results.values():
+        return "undetermined"
+    return "provisionally_confirmed" if FOR_NOW in results.values() else "confirmed"
+
+
+def holds(check, *args):
+    return not rejected(check, *args)
+
+
+def check_person(credential, vector, later):
+    """An outcome, or for a public grant each check: True, FOR_NOW, False, or None if it can't
+    be done."""
+    about, signed_at = credential["credentialSubject"], vector["signed_at"]
+    evidence = {}
+    for e in credential["evidence"]:
+        evidence.setdefault(e["type"][0], []).append(e)
+    (used,) = evidence.pop("CawgDelegationEvidence")
+    invocation = used["invocation"]
+    cap = invocation["proof"]["capability"]
+    principal = cap["invocationTarget"]
+    verify_di(cap, [principal])
+    verify_di(invocation, [cap["controller"]])
+    assert invocation["c2paAsset"] == about["c2paAsset"]
+    assert about["id"] == invocation["proof"]["invocationTarget"] == principal
+    assert invocation["proof"]["created"] <= signed_at < cap["expires"]
+    # A file's delegation is invalid without this
+    contexts = {json.dumps(x["@context"]) for x in (cap, cap["proof"])}
+    contexts |= {json.dumps(x["@context"]) for x in (invocation, invocation["proof"])}
+    assert len(contexts) == 1
+    (identity,) = about["verifiedIdentities"]
+    caveats = cap["caveat"][2:]
+    if cap["@context"] == earlier_zcap_context:
+        assert not caveats and not evidence
+        assert fits("earlier", credential, ica_schema)
+        return "asserted" if "name" in identity else "not_named"
+    assert cap["@context"] == zcap_context
+    (caveat,) = caveats
+    assert valid("disclosure", caveat)
+    assert caveat["delegationService"] == credential["issuer"] == service
+    if caveat["attribution"] == "pseudonymous":
+        assert not evidence and fits("pseudonymous", credential, ica_schema)
+        assert identity["provider"]["id"] == web_origin(credential["issuer"])
+        return "not_named"
+    kind = {"card": "Card", "x5c": "Certificate"}[caveat["evidenceType"]]
+    assert list(evidence) == ["CawgPrincipal" + kind + "Evidence"]
+    ((shown,),) = evidence.values()
+    assert fits(kind.lower(), credential, ica_schema)
+    value = shown[caveat["evidenceType"]]
+    assert caveat == disclosure("public", value)
+    check = check_shown_certificate if kind == "Certificate" else check_shown_card
+    return check(value, principal, identity, vector, later)
+
+
+def web_origin(did):
+    return "https://" + unquote(did.split(":")[2])
+
+
+def fits(definition, value, within=card_evidence_schema):
+    return Validator(
+        {"$ref": "#/$defs/" + definition, "$defs": within["$defs"]}
+    ).is_valid(value)
+
+
+def check_shown_card(card, principal, identity, vector, later):
+    definition, kind, fields, provider = CARDS[card["type"][1]]
+    signed_at = vector["signed_at"]
+    subject = card["credentialSubject"]
+    results = {
+        "schema": fits(definition, card) and len(j(card)) <= 8192,
+        "holder": subject["id"] == principal,
+        "name": " ".join(str(subject.get(f)) for f in fields) == identity.get("name"),
+        "provider": identity["provider"] == provider,
+        "dates": card["validFrom"] <= signed_at < card["validUntil"],
+        "issuer": {"issuer": card["issuer"], "type": kind} in vector["trusted"]["cards"]
+        or None,
+        "status": card_status(card, signed_at, later),
+    }
+    # scripts/citizen_card.mjs checks the proof of a Citizen Card
+    if card["proof"]["cryptosuite"] == "eddsa-jcs-2022":
+        results["proof"] = holds(verify_di, card, [card["issuer"]])
+    return results
+
+
+def card_status(card, signed_at, later):
+    """Whether the card was good at the time of signing, by what its issuer says now."""
+    entry = card["credentialStatus"]
+    if entry.get("id") in later["supplied"]:
+        return {"active": True}[later["supplied"][entry["id"]]]
+
+    def current(doc, url):
+        return (
+            isinstance(doc, dict)
+            and doc["issuer"] == card["issuer"]
+            and doc["id"] == url
+            and doc["validFrom"] <= later["checked_at"] < doc.get("validUntil", "9999")
+            and holds(verify_di, doc, [card["issuer"]])
+        )
+
+    url, listed = entry["statusListCredential"], later["status_list"]
+    if not current(listed, url):
+        return None
+    assert listed["credentialSubject"]["statusPurpose"] == "revocation"
+    bits = gzip.decompress(decode(listed["credentialSubject"]["encodedList"][1:]))
+    index = int(entry["statusListIndex"])
+    revoked = bool(bits[index // 8] & (0x80 >> index % 8))
+    if not revoked:
+        return fresh(signed_at, listed["validFrom"])
+    # None if the issuer has no such document
+    date = later["revocation_date"]
+    if not current(date, url + "/dates/" + str(index)) or not fits("revocationDate", date):
+        return None
+    about = date["credentialSubject"]
+    if about["id"] != url or about["statusListIndex"] != entry["statusListIndex"]:
+        return None
+    since = about.get("compromisedSince")
+    return good_at(signed_at, about["revokedAt"], since, about.get("keyCompromised"))
+
+
+def fresh(signed_at, listed_at):
+    return True if listed_at > signed_at else FOR_NOW
+
+
+def good_at(signed_at, revoked_at, since, compromised):
+    if min(filter(None, (revoked_at, since))) <= signed_at:
+        return False
+    return None if compromised and not since else True
+
+
+def certified_name(leaf):
+    """The name by the certificate's profile, None without one, False if it's no person's."""
+    names = leaf.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+    san = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    uris = san.get_values_for_type(x509.UniformResourceIdentifier)
+    if any(uri.startswith("https:") for uri in uris):
+        return False
+    if len(names) == 1:
+        return names[0].value
+    dids = [uri for uri in uris if uri.startswith("did:")]
+    return dids[0] if not list(leaf.subject) and len(dids) == 1 else None
+
+
+def check_shown_certificate(x5c, principal, identity, vector, later):
+    certs = [x509.load_der_x509_certificate(base64.b64decode(c)) for c in x5c]
+    anchor = x509.load_der_x509_certificate(
+        base64.b64decode(vector["trusted"]["root"])
+    )
+    at = datetime.fromisoformat(vector["signed_at"])
+    leaf = certs[0]
+    name = certified_name(leaf)
+    for cert, issuer in zip(certs, [*certs[1:], anchor]):
+        cert.verify_directly_issued_by(issuer)
+    return {
+        "dates": all(
+            c.not_valid_before_utc <= at < c.not_valid_after_utc for c in certs
+        ),
+        "key": leaf.public_key() == public(principal),
+        "purpose": any(
+            use in (x509.oid.ExtendedKeyUsageOID.EMAIL_PROTECTION, document_signing)
+            for use in leaf.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
+        ),
+        "name": name and identity["name"] == name,
+        "provider": identity["provider"]["id"] == web_origin(service),
+        # The chain has the leaf and the root, so there is one CRL
+        "status": certificate_status(leaf, anchor, at, later),
+    }
+
+
+def certificate_status(cert, issuer, at, later):
+    """Whether the certificate was good at the time of signing, by the latest CRL."""
+    checked_at = datetime.fromisoformat(later["checked_at"])
+    latest = x509.load_der_x509_crl(base64.b64decode(later["crl"]))
+    if (
+        latest.issuer != issuer.subject
+        or not latest.is_signature_valid(issuer.public_key())
+        or not latest.last_update_utc <= checked_at < latest.next_update_utc
+    ):
+        return None
+    found = {e.oid: e.value for e in latest.extensions}
+    # Delta and partial CRLs say nothing about a certificate that isn't on them
+    oid = x509.oid.ExtensionOID
+    if oid.DELTA_CRL_INDICATOR in found or oid.ISSUING_DISTRIBUTION_POINT in found:
+        return None
+    end = cert.not_valid_after_utc
+    if latest.last_update_utc > end:
+        keeps = found.get(expired_certs_on_crl)
+        if not keeps:
+            return None
+        kept_from = datetime.strptime(keeps.value[2:].decode(), "%Y%m%d%H%M%SZ")
+        if kept_from.replace(tzinfo=end.tzinfo) > end:
+            return None
+    entry = latest.get_revoked_certificate_by_serial_number(cert.serial_number)
+    if entry is None:
+        return fresh(at, latest.last_update_utc)
+    about = {type(e.value): e.value for e in entry.extensions}
+    since = about.get(x509.InvalidityDate)
+    reason = about.get(x509.CRLReason)
+    return good_at(
+        at,
+        entry.revocation_date_utc,
+        since and since.invalidity_date_utc,
+        reason and reason.reason == x509.ReasonFlags.key_compromise,
+    )
 
 
 def check_card(card, request, holder):
@@ -593,6 +847,19 @@ def run():
             assert cap["caveat"][1] == dict(
                 type="CawgDelegationStatus", statusPurpose="revocation", **status
             )
+            check_disclosure(cap, messages[1])
+            mode = messages[1]["body"]["attribution"]
+            other = {"public": "pseudonymous", "pseudonymous": "public"}[mode]
+            good = cap["caveat"][2]
+            for caveats in (
+                [],
+                [good, good],
+                [dict(good, attribution=other)],
+                [dict(good, evidenceType="card", evidenceDigest="A" * 43)],
+                [dict(good, name="Test Person")],
+            ):
+                changed = dict(cap, caveat=cap["caveat"][:2] + caveats)
+                assert rejected(check_disclosure, changed, messages[1]), caveats
             assert not valid(
                 "status", {k: v for k, v in status.items() if k != "statusListIssuer"}
             )
@@ -609,10 +876,17 @@ def run():
             assert authorized(status, service, {**methods, status_did: rotated})
             grant = messages[1]
             pseudonymous = name.endswith("pseudonymous")
+            elsewhere = dict(good, delegationService=service + ":other")
+            changed = dict(cap, caveat=[*cap["caveat"][:2], elsewhere])
+            assert rejected(check_disclosure, changed, messages[1])
             assert ("card" in attachments(grant)) == ("card" in name)
             if "card" in name:
                 card = attachments(grant)["card"]["json"]
                 check_card(card, messages[0], grant["body"]["signer_key"])
+                # In both modes: the service learns no more than the name either
+                assert fits("nameCard", card)
+                about = dict(card["credentialSubject"], birth_date="1990-01-01")
+                assert not fits("nameCard", dict(card, credentialSubject=about))
                 assert "x5c" not in attachments(grant)
                 link = messages[2]["body"]["link_url"]
                 assert link.startswith("https://" + host(service) + "/")
@@ -628,6 +902,10 @@ def run():
                 == messages[2]["body"]["attribution"]
                 == name.rsplit("-", 1)[1]
             )
+        if name == "card-evidence":
+            for c in v["cases"]:
+                found = outcome(c["credential"], v, c.get("later"))
+                assert found == c["outcome"], (c["case"], found)
         if name in ("revoke", "withdraw"):
             body = messages[1]["body"]
             assert valid("revoked", body) and body == dict(

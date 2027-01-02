@@ -1,0 +1,503 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cawg.io/protocols/delegated-ica.schema.json",
+  "title": "ICA credentials for files signed under a ZCAP",
+  "description": "One definition for each kind in the CAWG ZCAP Delegation Profile. Every member is listed, so that nothing else about a person is published.",
+  "$defs": {
+    "card": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "@context",
+        "type",
+        "issuer",
+        "validFrom",
+        "credentialSubject",
+        "evidence"
+      ],
+      "properties": {
+        "@context": {
+          "const": [
+            "https://www.w3.org/ns/credentials/v2",
+            "https://cawg.io/identity/1.1/ica/context/",
+            "https://cawg.io/identity/1.5/delegation/context/"
+          ]
+        },
+        "type": {
+          "const": [
+            "VerifiableCredential",
+            "IdentityClaimsAggregationCredential"
+          ]
+        },
+        "issuer": {
+          "type": "string",
+          "pattern": "^did:web:[^#/? ]+$"
+        },
+        "validFrom": {
+          "$ref": "#/$defs/time"
+        },
+        "credentialSubject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "verifiedIdentities",
+            "c2paAsset"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^did:key:z6Mk[1-9A-HJ-NP-Za-km-z]+$"
+            },
+            "verifiedIdentities": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "$ref": "#/$defs/documentIdentity"
+              }
+            },
+            "c2paAsset": {
+              "$ref": "#/$defs/asset"
+            }
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/delegationEvidence"
+            },
+            {
+              "$ref": "#/$defs/cardEvidence"
+            }
+          ],
+          "items": false,
+          "minItems": 2
+        }
+      }
+    },
+    "certificate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "@context",
+        "type",
+        "issuer",
+        "validFrom",
+        "credentialSubject",
+        "evidence"
+      ],
+      "properties": {
+        "@context": {
+          "const": [
+            "https://www.w3.org/ns/credentials/v2",
+            "https://cawg.io/identity/1.1/ica/context/",
+            "https://cawg.io/identity/1.5/delegation/context/"
+          ]
+        },
+        "type": {
+          "const": [
+            "VerifiableCredential",
+            "IdentityClaimsAggregationCredential"
+          ]
+        },
+        "issuer": {
+          "type": "string",
+          "pattern": "^did:web:[^#/? ]+$"
+        },
+        "validFrom": {
+          "$ref": "#/$defs/time"
+        },
+        "credentialSubject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "verifiedIdentities",
+            "c2paAsset"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^did:key:z6Mk[1-9A-HJ-NP-Za-km-z]+$"
+            },
+            "verifiedIdentities": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "$ref": "#/$defs/certificateIdentity"
+              }
+            },
+            "c2paAsset": {
+              "$ref": "#/$defs/asset"
+            }
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/delegationEvidence"
+            },
+            {
+              "$ref": "#/$defs/certificateEvidence"
+            }
+          ],
+          "items": false,
+          "minItems": 2
+        }
+      }
+    },
+    "pseudonymous": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "@context",
+        "type",
+        "issuer",
+        "validFrom",
+        "credentialSubject",
+        "evidence"
+      ],
+      "properties": {
+        "@context": {
+          "const": [
+            "https://www.w3.org/ns/credentials/v2",
+            "https://cawg.io/identity/1.1/ica/context/",
+            "https://cawg.io/identity/1.5/delegation/context/"
+          ]
+        },
+        "type": {
+          "const": [
+            "VerifiableCredential",
+            "IdentityClaimsAggregationCredential"
+          ]
+        },
+        "issuer": {
+          "type": "string",
+          "pattern": "^did:web:[^#/? ]+$"
+        },
+        "validFrom": {
+          "$ref": "#/$defs/time"
+        },
+        "credentialSubject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "verifiedIdentities",
+            "c2paAsset"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^did:key:z6Mk[1-9A-HJ-NP-Za-km-z]+$"
+            },
+            "verifiedIdentities": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "$ref": "#/$defs/pseudonym"
+              }
+            },
+            "c2paAsset": {
+              "$ref": "#/$defs/asset"
+            }
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/delegationEvidence"
+            }
+          ],
+          "items": false,
+          "minItems": 1
+        }
+      }
+    },
+    "earlier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "@context",
+        "type",
+        "issuer",
+        "validFrom",
+        "credentialSubject",
+        "evidence"
+      ],
+      "properties": {
+        "@context": {
+          "const": [
+            "https://www.w3.org/ns/credentials/v2",
+            "https://cawg.io/identity/1.1/ica/context/",
+            "https://cawg.io/identity/1.5/delegation/context/"
+          ]
+        },
+        "type": {
+          "const": [
+            "VerifiableCredential",
+            "IdentityClaimsAggregationCredential"
+          ]
+        },
+        "issuer": {
+          "description": "No caveat names it, so any DID method that the verifier accepts.",
+          "type": "string",
+          "pattern": "^did:[a-z0-9]+:[^#/? ]+$"
+        },
+        "validFrom": {
+          "$ref": "#/$defs/time"
+        },
+        "credentialSubject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "verifiedIdentities",
+            "c2paAsset"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^did:key:z6Mk[1-9A-HJ-NP-Za-km-z]+$"
+            },
+            "verifiedIdentities": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/documentIdentity"
+                  },
+                  {
+                    "$ref": "#/$defs/pseudonym"
+                  }
+                ]
+              }
+            },
+            "c2paAsset": {
+              "$ref": "#/$defs/asset"
+            }
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/delegationEvidence"
+            }
+          ],
+          "items": false,
+          "minItems": 1
+        }
+      }
+    },
+    "documentIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "name",
+        "provider",
+        "verifiedAt"
+      ],
+      "properties": {
+        "type": {
+          "const": "cawg.document_verification"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "provider": {
+          "$ref": "#/$defs/provider"
+        },
+        "verifiedAt": {
+          "$ref": "#/$defs/time"
+        }
+      }
+    },
+    "certificateIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "name",
+        "provider",
+        "verifiedAt"
+      ],
+      "properties": {
+        "type": {
+          "const": "dev.utopia-world.certificate"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "provider": {
+          "$ref": "#/$defs/provider"
+        },
+        "verifiedAt": {
+          "$ref": "#/$defs/time"
+        }
+      }
+    },
+    "pseudonym": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "provider",
+        "verifiedAt"
+      ],
+      "properties": {
+        "type": {
+          "const": "dev.utopia-world.pseudonym"
+        },
+        "provider": {
+          "$ref": "#/$defs/provider"
+        },
+        "verifiedAt": {
+          "$ref": "#/$defs/time"
+        }
+      }
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^https://[^/?#]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      }
+    },
+    "time": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "referenced_assertions",
+        "sig_type",
+        "role"
+      ],
+      "properties": {
+        "referenced_assertions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "url",
+              "hash"
+            ],
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "hash": {
+                "type": "string"
+              },
+              "alg": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "sig_type": {
+          "const": "cawg.identity_claims_aggregation"
+        },
+        "role": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "delegationEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "invocation"
+      ],
+      "properties": {
+        "type": {
+          "const": [
+            "CawgDelegationEvidence"
+          ]
+        },
+        "invocation": {
+          "description": "Checked by the rules for invocations and ZCAPs.",
+          "type": "object"
+        }
+      }
+    },
+    "cardEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "card"
+      ],
+      "properties": {
+        "type": {
+          "const": [
+            "CawgPrincipalCardEvidence"
+          ]
+        },
+        "card": {
+          "description": "Checked by card-evidence.schema.json.",
+          "type": "object"
+        }
+      }
+    },
+    "certificateEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "x5c"
+      ],
+      "properties": {
+        "type": {
+          "const": [
+            "CawgPrincipalCertificateEvidence"
+          ]
+        },
+        "x5c": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]+=*$"
+          }
+        }
+      }
+    }
+  }
+}

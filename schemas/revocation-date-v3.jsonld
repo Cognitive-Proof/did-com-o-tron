@@ -1,0 +1,20 @@
+{
+  "@context": {
+    "@protected": true,
+    "RevocationDateCredential": "https://cawg.io/delegation/revocation-date/v3#RevocationDateCredential",
+    "RevocationDate": "https://cawg.io/delegation/revocation-date/v3#RevocationDate",
+    "statusListIndex": "https://www.w3.org/ns/credentials/status#statusListIndex",
+    "revokedAt": {
+      "@id": "https://cawg.io/delegation/revocation-date/v3#revokedAt",
+      "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+    },
+    "keyCompromised": {
+      "@id": "https://cawg.io/delegation/revocation-date/v3#keyCompromised",
+      "@type": "http://www.w3.org/2001/XMLSchema#boolean"
+    },
+    "compromisedSince": {
+      "@id": "https://cawg.io/delegation/revocation-date/v3#compromisedSince",
+      "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+    }
+  }
+}

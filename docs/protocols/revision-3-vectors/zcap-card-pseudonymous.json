@@ -98,7 +98,8 @@
                 "https://w3id.org/zcap/v1",
                 "https://w3id.org/security/data-integrity/v2",
                 "https://cawg.io/identity/1.5/delegation/context/",
-                "https://cawg.io/delegation/status/v3"
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
               ],
               "id": "urn:uuid:fe9f4e2f-5015-564d-938c-c5f909b92e93",
               "invocationTarget": "did:key:z6MkqwktmexyjgBQjEozor5QFwZvF5rpK8wGEzm5kCo1t2bV",
@@ -120,6 +121,11 @@
                   "statusListIssuer": "did:web:example.org:status",
                   "statusListIndex": "9",
                   "statusListCredential": "https://example.org/status/1"
+                },
+                {
+                  "type": "CawgDelegationDisclosure",
+                  "delegationService": "did:web:example.org",
+                  "attribution": "pseudonymous"
                 }
               ],
               "proof": {
@@ -127,7 +133,8 @@
                   "https://w3id.org/zcap/v1",
                   "https://w3id.org/security/data-integrity/v2",
                   "https://cawg.io/identity/1.5/delegation/context/",
-                  "https://cawg.io/delegation/status/v3"
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
                 ],
                 "type": "DataIntegrityProof",
                 "cryptosuite": "eddsa-jcs-2022",
@@ -137,7 +144,7 @@
                 "capabilityChain": [
                   "urn:zcap:root:did%3Akey%3Az6MkqwktmexyjgBQjEozor5QFwZvF5rpK8wGEzm5kCo1t2bV"
                 ],
-                "proofValue": "z4E4tqXGmkVNMYTPwtG59uRdvAwmmPkKSZSCkvpvhjwtvzwUMe1QcEVLY6NTmg28FUwxMzJ3PP5khmn3CNRuYpRZZ"
+                "proofValue": "z2uhMcqwcgwfqrgHUS3RgFyKvqzX1nnrMJjYma9po9jcmmPqEdpRmrMakypomNjiwJmbpQAQsZ3ogMoYrxaEkUUio"
               }
             }
           }
@@ -156,6 +163,13 @@
               ],
               "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
               "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2028-01-15T08:00:00Z",
+              "credentialStatus": {
+                "type": "BitstringStatusListEntry",
+                "statusPurpose": "revocation",
+                "statusListIndex": "5",
+                "statusListCredential": "https://cards.example/status/1"
+              },
               "credentialSubject": {
                 "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
                 "name": "Test Person"
@@ -169,7 +183,7 @@
                 "verificationMethod": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg#z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
                 "proofPurpose": "assertionMethod",
                 "created": "2027-01-15T08:00:00Z",
-                "proofValue": "z4koE645b96dxHHnu2WMgfpM8AeWd21tmeHmcYP2AwyTu3cxF4ihvRo8qCzyPdAjUDS3DsuzQqcsJVCwqvPr3YaHk"
+                "proofValue": "z2aDSRg1iQbbt9o8ga3Y72VfKyepSc2Sg5De4muXVr8yv3Rg9TwghWCjNCnmN2rApeuvepSSQZkXnKTD9yMQm5ZX1"
               }
             }
           }
@@ -194,11 +208,11 @@
               },
               "body_sha256": "YD0wiFE3BeQUGuQLN53fYOma17TMw_1EbksgBNqyBjc",
               "attachments_sha256": {
-                "delegation": "PN38jpu7EK0cZu2RYJ1KqAbLnQjuN3qozy0rDNQfakQ",
-                "card": "YjBePVsLtMchCmbF9Y2LETpI5Ic4O5vNFl_9_pIOVFQ"
+                "delegation": "zbdPvFdjR32y6y5jlE4sp3o-U-selOHnXy1K19y6cX4",
+                "card": "8QvdQh37uCXLjnUoPhXtER5hO37dLz3gsfBXkRubZe4"
               }
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3ZDb0UxTEJqMTY1WHVLZnFMbllRaW1QS1FaNHNMcGRTUDJDNUV0TXp5Rzk0I3o2TWt2Q29FMUxCajE2NVh1S2ZxTG5ZUWltUEtRWjRzTHBkU1AyQzVFdE16eUc5NCJ9..VaKMmOnt4uXtWerDS_5AkNpT18G22n8v8z_ZZp9G1g_cwbQp9CHCcZYxrHby54ov64cWKPaoxQUZu2Mvnyh3DA"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3ZDb0UxTEJqMTY1WHVLZnFMbllRaW1QS1FaNHNMcGRTUDJDNUV0TXp5Rzk0I3o2TWt2Q29FMUxCajE2NVh1S2ZxTG5ZUWltUEtRWjRzTHBkU1AyQzVFdE16eUc5NCJ9..TXbVAn9vdg8saTxge3jWG7QFls2Ea8by9WEQ4Ra8MF2GQhZHuo5-n8tdxfREBSxfZEMk2yRxrfgIJXSBht9vDg"
           }
         },
         {
@@ -221,11 +235,11 @@
               },
               "body_sha256": "YD0wiFE3BeQUGuQLN53fYOma17TMw_1EbksgBNqyBjc",
               "attachments_sha256": {
-                "delegation": "PN38jpu7EK0cZu2RYJ1KqAbLnQjuN3qozy0rDNQfakQ",
-                "card": "YjBePVsLtMchCmbF9Y2LETpI5Ic4O5vNFl_9_pIOVFQ"
+                "delegation": "zbdPvFdjR32y6y5jlE4sp3o-U-selOHnXy1K19y6cX4",
+                "card": "8QvdQh37uCXLjnUoPhXtER5hO37dLz3gsfBXkRubZe4"
               }
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3F3a3RtZXh5amdCUWpFb3pvcjVRRndadkY1cnBLOHdHRXptNWtDbzF0MmJWI3o2TWtxd2t0bWV4eWpnQlFqRW96b3I1UUZ3WnZGNXJwSzh3R0V6bTVrQ28xdDJiViJ9..m2i6BvDGsEt86PHfDKDaIKTdpXEHE9TzfVrhd6sXy5qTaicQgZPm5gutDNu5vw8oUoZswkKwngilSCiDXHaOCw"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3F3a3RtZXh5amdCUWpFb3pvcjVRRndadkY1cnBLOHdHRXptNWtDbzF0MmJWI3o2TWtxd2t0bWV4eWpnQlFqRW96b3I1UUZ3WnZGNXJwSzh3R0V6bTVrQ28xdDJiViJ9..EoWub9mHWpE2ybyrS8ar91bva20TTQ7nIl7_5tcL_QoKRJZMgkp8jmqlyOwr4DTYYzGOTwV4NJ2Tk7b-OSgLDg"
           }
         }
       ]

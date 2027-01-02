@@ -28,6 +28,37 @@
         "statusListIssuer": { "description": "The status DID: a did:web with a path, on the requester's host.", "type": "string", "pattern": "^did:web:[^:#/? ]+(:[^:#/? ]+)+$" }
       }
     },
+    "disclosure": {
+      "description": "What a ZCAP allows to be published about the person: its disclosure caveat.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "delegationService", "attribution", "evidenceType", "evidenceDigest"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "CawgDelegationDisclosure"},
+            "delegationService": {"type": "string", "pattern": "^did:web:[^#/? ]+$"},
+            "attribution": {"const": "public"},
+            "evidenceType": {"enum": ["card", "x5c"]},
+            "evidenceDigest": {
+              "description": "SHA-256, base64url without padding: of the JCS of the card, or of the whole x5c array.",
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "delegationService", "attribution"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "CawgDelegationDisclosure"},
+            "delegationService": {"type": "string", "pattern": "^did:web:[^#/? ]+$"},
+            "attribution": {"const": "pseudonymous"}
+          }
+        }
+      ]
+    },
     "revoked": {
       "type": "object",
       "required": ["status"],

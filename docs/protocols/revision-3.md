@@ -31,7 +31,7 @@ the same display and digest checks. Number credentials consecutively from zero.
 |---|---|---|
 | consent | challenge, signer_key | x5c for certificate answers, card for card identify, credential-N for cosign, consent if requested, delegation for delegated |
 | grant (VC) | challenge, signer_key | x5c, delegation |
-| grant (ZCAP) | challenge, attribution, signer_key, principal_key, publish_card for public with a card | delegation and exactly one of card or x5c |
+| grant (ZCAP) | challenge, attribution, signer_key, principal_key | delegation and exactly one of card or x5c |
 | acceptance | challenge, grant_id, signer_key | delegation, x5c |
 | sign-request | alg, to_be_signed | payloads required by content and assurance level, asset-layout for verified levels |
 | signature | signature | — |
@@ -57,8 +57,8 @@ signed selection unchanged in the granted ack. The request cannot set it.
 Only the ZCAP grant and its granted ack carry this DIDComm body field.
 A public grant requires only `proof` as a proof attachment. A pseudonymous grant
 requires both `proof` and `principal-proof`. Both carry the signed capability.
-`publish_card` MUST be `true` in a public grant answered with a card, and absent from every
-other grant. It approves the [card evidence](cawg-zcap-delegation-1.0.md#card-evidence) in files.
+The capability MUST have a [disclosure caveat](cawg-zcap-delegation-1.0.md#disclosure-caveat) with the same
+attribution, this service as `delegationService` and, for a public grant, the digest of the attached card or whole `x5c` array.
 
 ## Enrollment
 
@@ -148,14 +148,31 @@ Run each mutation independently against a fresh receiver unless stated otherwise
 | Status key rotated, lists signed again | Existing grants stay usable |
 | List still signed by a removed status key | Unknown, refuse new use |
 | Consent status without statusListIssuer | Reject schema |
-| Public card grant without publish_card, or with false | Refuse delegation-invalid |
-| publish_card in a pseudonymous or certificate grant | Refuse delegation-invalid |
-| Public card grant whose card also discloses a birth date | Refuse untrusted-cert |
-| ICA credential with a name and no card or certificate evidence | Verifier shows the name as Asserted |
-| Card evidence of another person, with a valid proof | Verifier reports the delegation invalid |
-| Card evidence with the right holder, another name in verifiedIdentities | Verifier reports the delegation invalid |
-| Card evidence by an issuer only the ICA service vouches for | Undetermined, never Confirmed |
-| Card that is revoked now, every other check passes | Confirmed, with the current status and the time of signing shown separately |
+| Renewal with the status entry of an earlier grant | Refuse before approval if the wallet knows it, service never assigns it |
+| Grant without a disclosure caveat, with two, or with the earlier four-entry context | Refuse delegation-invalid |
+| Disclosure caveat with another attribution than the body, or another digest than the attached card's | Refuse delegation-invalid |
+| Pseudonymous disclosure caveat with a digest | Refuse delegation-invalid |
+| Card grant in either mode whose card also discloses a birth date, or has an extra member in its status entry or proof | Refuse untrusted-cert |
+| ICA credentials in the [card evidence vector](revision-3-vectors/card-evidence.json) | The stated outcome for each |
+| Card revoked after signing, every other check passes | Confirmed, with the current status shown separately |
+| Card or certificate revoked before signing, and the service put a good list from before that in the file | Invalid |
+| Card revoked, issuer publishes no date | Undetermined |
+| Card of an untrusted issuer, and with another name | Invalid, not Undetermined |
+| Missing time stamp, or an ICA issuer the verifier doesn't trust | Delegation unconfirmed, no outcome for the person |
+| Invocation after the grant message's expires_time, within the ZCAP's dates | Accept |
+| Disclosure caveat for another delegation service | Refuse delegation-invalid. In a file, Invalid |
+| A second entry in verifiedIdentities, or a username, uri, address or other member in the first | Invalid, in every mode |
+| Card revoked, and its revocation date is for another index, or not signed by the card's issuer | Undetermined |
+| Card not revoked by the status list | The verifier doesn't ask for a revocation date |
+| Not revoked, in a list from before signing | Provisionally confirmed |
+| Two people's cards under one holder key, one of them linked | Grants with the other card stay inactive until it is linked to its own account |
+| Invocation with another context than its ZCAP | Refuse. In a file, the delegation is invalid |
+| Certificate for a DID of over 64 characters, without a common name | Confirmed, with the DID as the name |
+| Grant without a disclosure caveat, no record of how it was given | Issue nothing |
+| Revoked grant, its original message sent again | The stored ack, and the grant stays revoked |
+| Card grant whose card is not linked | Store the grant, issue nothing |
+| Sign-in answer for another client, or of another sign-in | No link, grant stays inactive |
+| New certificate with the same email address as an earlier grant's | No access to the earlier grant |
 | created_time 60 seconds ahead, then 61 | Accept, then reject |
 | Reply expires after the opening message | Reject |
 | Challenge without ca-proof, or with one by another DID | Refuse, send no code or presentation |
@@ -209,7 +226,7 @@ Run each mutation independently against a fresh receiver unless stated otherwise
 | Withdraw naming an unknown consent, or signed by an unrelated key | Same key-binding reply for both |
 | ZCAP certificate default, matching leaf and principal, proof attachment only | Public after approval, retain certificate key |
 | Card presented without a holder selection | No grant, including at renewal |
-| Explicit public card, matching keys, proof only | Publish verified name and holder DID, keep card private |
+| Explicit public card, matching keys, proof only | Publish the verified name, the holder DID and the approved card. Keep the DIDComm messages and the account private |
 | Public grant with an extra principal-proof or different keys | Reject |
 | Pseudonymous card or certificate, fresh key and both proofs | Publish fresh principal DID, keep identity private |
 | Pseudonymous principal reused or missing second proof | Reject |

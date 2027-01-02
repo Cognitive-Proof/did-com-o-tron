@@ -1,0 +1,326 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cawg.io/protocols/card-evidence.schema.json",
+  "title": "Cards in ZCAP grants and files, and the dates of their revocation",
+  "description": "One definition for each card type of the CAWG ZCAP Delegation Profile. Every member is listed: a card with any other is refused.",
+  "$defs": {
+    "citizenCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "@context",
+        "type",
+        "issuer",
+        "validFrom",
+        "validUntil",
+        "credentialStatus",
+        "credentialSubject",
+        "proof"
+      ],
+      "properties": {
+        "@context": {
+          "const": [
+            "https://www.w3.org/ns/credentials/v2",
+            "https://citizens.utopia-world.dev/contexts/CitizenCard/v1.jsonld"
+          ]
+        },
+        "type": {
+          "const": [
+            "VerifiableCredential",
+            "CitizenCardCredential"
+          ]
+        },
+        "issuer": {
+          "$ref": "#/$defs/did"
+        },
+        "validFrom": {
+          "$ref": "#/$defs/time"
+        },
+        "validUntil": {
+          "$ref": "#/$defs/time"
+        },
+        "credentialStatus": {
+          "$ref": "#/$defs/status"
+        },
+        "credentialSubject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "given_name",
+            "family_name"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/holder"
+            },
+            "given_name": {
+              "$ref": "#/$defs/text"
+            },
+            "family_name": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        },
+        "proof": {
+          "$ref": "#/$defs/derivedProof"
+        }
+      }
+    },
+    "nameCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "@context",
+        "type",
+        "issuer",
+        "validFrom",
+        "validUntil",
+        "credentialStatus",
+        "credentialSubject",
+        "proof"
+      ],
+      "properties": {
+        "@context": {
+          "const": [
+            "https://www.w3.org/ns/credentials/v2"
+          ]
+        },
+        "type": {
+          "const": [
+            "VerifiableCredential",
+            "NameCard"
+          ]
+        },
+        "issuer": {
+          "$ref": "#/$defs/did"
+        },
+        "validFrom": {
+          "$ref": "#/$defs/time"
+        },
+        "validUntil": {
+          "$ref": "#/$defs/time"
+        },
+        "credentialStatus": {
+          "$ref": "#/$defs/status"
+        },
+        "credentialSubject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "name"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/holder"
+            },
+            "name": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        },
+        "proof": {
+          "$ref": "#/$defs/wholeProof"
+        }
+      }
+    },
+    "did": {
+      "type": "string",
+      "pattern": "^did:(web|key):[^ #?/]+$"
+    },
+    "holder": {
+      "type": "string",
+      "pattern": "^did:key:z6Mk[1-9A-HJ-NP-Za-km-z]+$"
+    },
+    "time": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "statusPurpose",
+        "statusListIndex",
+        "statusListCredential"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "type": {
+          "const": "BitstringStatusListEntry"
+        },
+        "statusPurpose": {
+          "const": "revocation"
+        },
+        "statusListIndex": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "statusListCredential": {
+          "type": "string",
+          "pattern": "^https://"
+        }
+      }
+    },
+    "derivedProof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "cryptosuite",
+        "verificationMethod",
+        "proofPurpose",
+        "proofValue"
+      ],
+      "properties": {
+        "type": {
+          "const": "DataIntegrityProof"
+        },
+        "cryptosuite": {
+          "const": "ecdsa-sd-2023"
+        },
+        "created": {
+          "$ref": "#/$defs/time"
+        },
+        "verificationMethod": {
+          "type": "string",
+          "pattern": "^did:(web|key):[^ #?/]+#[^ #]+$"
+        },
+        "proofPurpose": {
+          "const": "assertionMethod"
+        },
+        "proofValue": {
+          "type": "string",
+          "pattern": "^[uz][A-Za-z0-9_-]+$"
+        }
+      }
+    },
+    "wholeProof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "@context",
+        "type",
+        "cryptosuite",
+        "verificationMethod",
+        "proofPurpose",
+        "proofValue"
+      ],
+      "properties": {
+        "@context": {
+          "const": [
+            "https://www.w3.org/ns/credentials/v2"
+          ]
+        },
+        "type": {
+          "const": "DataIntegrityProof"
+        },
+        "cryptosuite": {
+          "const": "eddsa-jcs-2022"
+        },
+        "created": {
+          "$ref": "#/$defs/time"
+        },
+        "verificationMethod": {
+          "type": "string",
+          "pattern": "^did:(web|key):[^ #?/]+#[^ #]+$"
+        },
+        "proofPurpose": {
+          "const": "assertionMethod"
+        },
+        "proofValue": {
+          "type": "string",
+          "pattern": "^[uz][A-Za-z0-9_-]+$"
+        }
+      }
+    },
+    "revocationDate": {
+      "description": "Published by a card issuer for each card it revoked.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "@context",
+        "id",
+        "type",
+        "issuer",
+        "validFrom",
+        "credentialSubject",
+        "proof"
+      ],
+      "properties": {
+        "@context": {
+          "const": [
+            "https://www.w3.org/ns/credentials/v2",
+            "https://cawg.io/delegation/revocation-date/v3"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^https://.+/dates/(0|[1-9][0-9]*)$"
+        },
+        "type": {
+          "const": [
+            "VerifiableCredential",
+            "RevocationDateCredential"
+          ]
+        },
+        "issuer": {
+          "$ref": "#/$defs/did"
+        },
+        "validFrom": {
+          "$ref": "#/$defs/time"
+        },
+        "credentialSubject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "type",
+            "statusListIndex",
+            "revokedAt"
+          ],
+          "dependentRequired": {
+            "compromisedSince": [
+              "keyCompromised"
+            ]
+          },
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^https://"
+            },
+            "type": {
+              "const": "RevocationDate"
+            },
+            "statusListIndex": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$"
+            },
+            "revokedAt": {
+              "$ref": "#/$defs/time"
+            },
+            "keyCompromised": {
+              "const": true
+            },
+            "compromisedSince": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        "proof": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}
