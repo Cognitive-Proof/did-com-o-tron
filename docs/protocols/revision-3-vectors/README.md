@@ -53,9 +53,10 @@ within the stated scope. The outer fields supply test state.
 ## Card evidence
 
 [card-evidence.json](card-evidence.json) has the trusted time of signing, the card issuers and root that the verifier trusts, their
-DID documents, and the cases. `later` is what the verifier
-finds at `checked_at`: the name card's status list and revocation dates, and the CRL. `supplied` stands in for the list of the
-Citizen Card's issuer, whose key is gone. A case may have its own `later`, which replaces only the members it has. Each `credential` is the payload of an ICA credential whose COSE signature, issuer and
+DID documents, and the cases. `later` is what the verifier finds at `checked_at`: the name card's status list and revocation dates, and the CRL. `"unavailable"` is one that can't be
+fetched, and `null` for the dates means that the issuer has none (404). `supplied` stands in for the list of the
+Citizen Card's issuer, whose key is gone. A case may have its own `later`, which replaces only the members it has. Each `credential` is
+the payload of an ICA credential whose COSE signature, issuer and
 time stamp are taken as checked. The ZCAP and invocation in it have real signatures, also where the case is invalid, so
 that only the stated reason decides.
 

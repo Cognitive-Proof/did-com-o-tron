@@ -599,7 +599,7 @@ def card_evidence():
     }
 
     def credential(
-        t, principal, caveats, evidence=(), identity=ada, issuer=service, others=()
+        t, principal, caveats, evidence=(), identity=ada, issuer=service, others=(), used_as=None
     ):
         target = did(principal)
         parent = "urn:zcap:root:" + quote(target, safe="")
@@ -638,7 +638,7 @@ def card_evidence():
             "role": ["cawg.editor"],
         }
         invocation = {
-            "@context": context,
+            "@context": used_as or context,
             "id": uid("card-evidence-use-" + t),
             "type": "CawgSignerPayloadInvocation",
             "c2paAsset": asset,
@@ -681,6 +681,7 @@ def card_evidence():
     later = {
         "checked_at": iso(now + 7210),
         "status_list": card_status_list(start=now + 7200),
+        "revocation_dates": revocation_dates([]),
         "crl": crl(start=now + 7200),
         # No key of this issuer is left to sign a list with
         "supplied": {citizen_card["credentialStatus"]["id"]: "active"},
@@ -695,7 +696,18 @@ def card_evidence():
         }
 
     test_person = dict(ada, name="Test Person")
-    certified = dict(ada, name=email)
+    by_service = {"id": "https://example.org", "name": "Example service"}
+    certified = {
+        "type": "dev.utopia-world.certificate",
+        "name": email,
+        "provider": by_service,
+        "verifiedAt": iso(now),
+    }
+    citizen_office = {
+        "id": "https://citizens.utopia-world.dev",
+        "name": "Utopia Citizenship Office",
+    }
+    ada_citizen = dict(ada, provider=citizen_office)
     chain_evidence = {
         "type": ["CawgPrincipalCertificateEvidence"],
         "x5c": certificates,
@@ -726,7 +738,11 @@ def card_evidence():
 
     public_citizen = [disclosure("public", citizen_card)]
     by_card(
-        "a Citizen Card", "confirmed", citizen_card, principal="citizen", identity=ada
+        "a Citizen Card",
+        "confirmed",
+        citizen_card,
+        principal="citizen",
+        identity=ada_citizen,
     )
     by_card("a name card", "confirmed", name_card)
     case(
@@ -737,13 +753,14 @@ def card_evidence():
         [chain_evidence],
         certified,
     )
-    case("the card was left out", "invalid", "citizen", public_citizen)
+    case("the card was left out", "invalid", "citizen", public_citizen, (), ada_citizen)
     case(
         "two cards",
         "invalid",
         "citizen",
         public_citizen,
         [shown(citizen_card), shown(citizen_card)],
+        ada_citizen,
     )
     case(
         "a certificate instead of the card",
@@ -751,6 +768,7 @@ def card_evidence():
         "citizen",
         public_citizen,
         [chain_evidence],
+        ada_citizen,
     )
     renamed = deepcopy(citizen_card)
     renamed["credentialSubject"]["given_name"] = "Eve"
@@ -760,7 +778,7 @@ def card_evidence():
         "citizen",
         public_citizen,
         [shown(renamed)],
-        dict(ada, name="Eve Example"),
+        dict(ada_citizen, name="Eve Example"),
     )
     case(
         "another good card of the same person, not the approved one",
@@ -770,7 +788,7 @@ def card_evidence():
         [shown(signed(validFrom=iso(now - 1)))],
         test_person,
     )
-    by_card("the card of somebody else", "invalid", citizen_card, identity=ada)
+    by_card("the card of somebody else", "invalid", citizen_card, identity=ada_citizen)
     by_card("another name than the card's", "invalid", name_card, identity=ada)
     by_card(
         "the card ended before signing", "invalid", signed(validUntil=iso(now + 30))
@@ -815,10 +833,9 @@ def card_evidence():
         later=dated(now + 30),
     )
     by_card(
-        "the same, and the file has an older list that says good",
+        "a status list in the file, beside the card",
         "invalid",
         name_card,
-        later=dated(now + 30),
         more={"statusList": card_status_list()},
     )
     by_card(
@@ -849,7 +866,58 @@ def card_evidence():
         "the card is revoked, without a date",
         "undetermined",
         name_card,
+        later={
+            "status_list": card_status_list(fifth_revoked, now + 7200),
+            "revocation_dates": None,
+        },
+    )
+    by_card(
+        "the card is good, and its issuer publishes no dates",
+        "confirmed",
+        name_card,
+        later={"revocation_dates": None},
+    )
+    by_card(
+        "the card is good by the status list, and the revocation dates can't be fetched",
+        "undetermined",
+        name_card,
+        later={"revocation_dates": "unavailable"},
+    )
+    by_card(
+        "only the revocation dates say that the card was revoked",
+        "undetermined",
+        name_card,
+        later={"revocation_dates": dated(now + 30)["revocation_dates"]},
+    )
+    by_card(
+        "only the status list says that the card was revoked",
+        "undetermined",
+        name_card,
         later={"status_list": card_status_list(fifth_revoked, now + 7200)},
+    )
+    early = {
+        "checked_at": iso(now + 600),
+        "status_list": card_status_list(),
+        "revocation_dates": revocation_dates([], start=now),
+    }
+    by_card(
+        "the latest lists are from before signing",
+        "provisionally_confirmed",
+        name_card,
+        later=early,
+    )
+    by_card(
+        "only the latest revocation dates are from before signing",
+        "provisionally_confirmed",
+        name_card,
+        later=dict(early, status_list=card_status_list(start=now + 300)),
+    )
+    by_card(
+        "the lists are from before signing, and the name is another",
+        "invalid",
+        name_card,
+        identity=ada,
+        later=early,
     )
     by_card(
         "the revocation dates are by somebody else",
@@ -866,7 +934,7 @@ def card_evidence():
         "the card's status list can't be fetched",
         "undetermined",
         name_card,
-        later={"status_list": None},
+        later={"status_list": "unavailable"},
     )
     by_card(
         "the card's status list has ended",
@@ -911,7 +979,7 @@ def card_evidence():
     )
     by_certificate(
         "the latest CRL is from before signing, and still current",
-        "confirmed",
+        "provisionally_confirmed",
         crl=crl(),
         checked_at=iso(now + 600),
     )
@@ -941,6 +1009,67 @@ def card_evidence():
         [dict(chain_evidence, x5c=certificates[:1])],
         certified,
     )
+
+    def other_certificate(name, principal, common_names, uri, outcome, shown_name):
+        leaf = (
+            x509.CertificateBuilder()
+            .subject_name(
+                x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, n) for n in common_names])
+            )
+            .issuer_name(authority.subject)
+            .serial_number(40 + len(cases))
+            .public_key(key(principal).public_key())
+            .not_valid_before(dt(now))
+            .not_valid_after(dt(now + 864000))
+            .add_extension(
+                x509.SubjectAlternativeName([x509.UniformResourceIdentifier(uri)]),
+                critical=not common_names,
+            )
+            .sign(key("root"), None)
+        )
+        x5c = [b(der(leaf)), certificates[1]]
+        case(
+            name,
+            outcome,
+            principal,
+            [disclosure("public", x5c)],
+            [dict(chain_evidence, x5c=x5c)],
+            dict(certified, name=shown_name),
+        )
+
+    long_did = "did:web:people.example:" + "a-long-name-" * 5 + "1"
+    other_certificate(
+        "a certificate for a DID that is too long for a common name",
+        "did-person",
+        [],
+        long_did,
+        "confirmed",
+        long_did,
+    )
+    other_certificate(
+        "the same, and another name",
+        "did-person",
+        [],
+        long_did,
+        "invalid",
+        "Ada Example",
+    )
+    other_certificate(
+        "a certificate that gives no name by the rules",
+        "did-person",
+        ["Ada Example", "Eve Example"],
+        "did:web:people.example",
+        "undetermined",
+        "Ada Example",
+    )
+    other_certificate(
+        "the certificate of a service, not a person",
+        "did-person",
+        ["Example service"],
+        "https://example.org",
+        "invalid",
+        "Example service",
+    )
     elsewhere = service + ":other"
     case(
         "issued by another service on the same host",
@@ -967,6 +1096,41 @@ def card_evidence():
         [shown(name_card)],
         test_person,
         others=[ada],
+    )
+    more = {"username": "ada", "uri": "https://social.example/ada"}
+    by_card(
+        "a username and a profile beside the confirmed name",
+        "invalid",
+        name_card,
+        identity=dict(test_person, **more),
+    )
+    by_card(
+        "another provider than the card's",
+        "invalid",
+        name_card,
+        identity=dict(test_person, provider=citizen_office),
+    )
+    case(
+        "a username and a profile of a person without a name",
+        "invalid",
+        "fresh",
+        [disclosure("pseudonymous")],
+        identity=dict(unnamed, **more),
+    )
+    case(
+        "a username and a profile, without a disclosure caveat",
+        "invalid",
+        "fresh",
+        [],
+        identity=dict(ada, **more),
+    )
+    case(
+        "an invocation with another context than its ZCAP",
+        "invalid",
+        "fresh",
+        [disclosure("pseudonymous")],
+        identity=unnamed,
+        used_as=earlier_zcap_context,
     )
     case("no name, and none given", "not_named", "fresh", [disclosure("pseudonymous")], identity=unnamed)
     case("a name that was to be left out", "invalid", "fresh", [disclosure("pseudonymous")])

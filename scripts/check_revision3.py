@@ -5,6 +5,7 @@ import gzip
 import json
 from copy import deepcopy
 from datetime import datetime, timedelta
+from urllib.parse import unquote
 
 import cbor2
 from base58 import b58decode
@@ -163,6 +164,7 @@ wire = schema("revision-3")
 consent_schema = read(root / "schemas/cawg-consent-credential.schema.json")
 schema("cawg-consent-credential")
 card_evidence_schema = schema("card-evidence").schema
+ica_schema = schema("delegated-ica").schema
 subject = consent_schema["properties"]["credentialSubject"]["properties"]
 consent_credential = Validator(consent_schema)
 consent = Validator(subject["privateTermsDigest"])
@@ -393,9 +395,20 @@ CARDS = {
         "citizenCard",
         citizen_card_type,
         ("given_name", "family_name"),
+        {
+            "id": "https://citizens.utopia-world.dev",
+            "name": "Utopia Citizenship Office",
+        },
     ),
-    "NameCard": ("nameCard", "NameCard", ("name",)),
+    "NameCard": (
+        "nameCard",
+        "NameCard",
+        ("name",),
+        {"id": "https://cards.example", "name": "Example Card Office"},
+    ),
 }
+# A check that passes by a list from before the file was signed
+FOR_NOW = "for now"
 
 
 def outcome(credential, vector, later=None):
@@ -409,7 +422,9 @@ def outcome(credential, vector, later=None):
         return results
     if False in results.values():
         return "invalid"
-    return "undetermined" if None in results.values() else "confirmed"
+    if None in results.values():
+        return "undetermined"
+    return "provisionally_confirmed" if FOR_NOW in results.values() else "confirmed"
 
 
 def holds(check, *args):
@@ -417,7 +432,8 @@ def holds(check, *args):
 
 
 def check_person(credential, vector, later):
-    """An outcome, or for a public grant each check: True, False, or None if it can't be done."""
+    """An outcome, or for a public grant each check: True, FOR_NOW, False, or None if it can't
+    be done."""
     about, signed_at = credential["credentialSubject"], vector["signed_at"]
     evidence = {}
     for e in credential["evidence"]:
@@ -431,41 +447,53 @@ def check_person(credential, vector, later):
     assert invocation["c2paAsset"] == about["c2paAsset"]
     assert about["id"] == invocation["proof"]["invocationTarget"] == principal
     assert invocation["proof"]["created"] <= signed_at < cap["expires"]
+    # A file's delegation is invalid without this
+    contexts = {json.dumps(x["@context"]) for x in (cap, cap["proof"])}
+    contexts |= {json.dumps(x["@context"]) for x in (invocation, invocation["proof"])}
+    assert len(contexts) == 1
     (identity,) = about["verifiedIdentities"]
     caveats = cap["caveat"][2:]
     if cap["@context"] == earlier_zcap_context:
         assert not caveats and not evidence
+        assert fits("earlier", credential, ica_schema)
         return "asserted" if "name" in identity else "not_named"
     assert cap["@context"] == zcap_context
     (caveat,) = caveats
     assert valid("disclosure", caveat)
     assert caveat["delegationService"] == credential["issuer"] == service
     if caveat["attribution"] == "pseudonymous":
-        assert not evidence and "name" not in identity
+        assert not evidence and fits("pseudonymous", credential, ica_schema)
+        assert identity["provider"]["id"] == web_origin(credential["issuer"])
         return "not_named"
     kind = {"card": "Card", "x5c": "Certificate"}[caveat["evidenceType"]]
     assert list(evidence) == ["CawgPrincipal" + kind + "Evidence"]
     ((shown,),) = evidence.values()
+    assert fits(kind.lower(), credential, ica_schema)
     value = shown[caveat["evidenceType"]]
     assert caveat == disclosure("public", value)
     check = check_shown_certificate if kind == "Certificate" else check_shown_card
     return check(value, principal, identity, vector, later)
 
 
-def fits(definition, value):
+def web_origin(did):
+    return "https://" + unquote(did.split(":")[2])
+
+
+def fits(definition, value, within=card_evidence_schema):
     return Validator(
-        {"$ref": "#/$defs/" + definition, "$defs": card_evidence_schema["$defs"]}
+        {"$ref": "#/$defs/" + definition, "$defs": within["$defs"]}
     ).is_valid(value)
 
 
 def check_shown_card(card, principal, identity, vector, later):
-    definition, kind, fields = CARDS[card["type"][1]]
+    definition, kind, fields, provider = CARDS[card["type"][1]]
     signed_at = vector["signed_at"]
     subject = card["credentialSubject"]
     results = {
         "schema": fits(definition, card) and len(j(card)) <= 8192,
         "holder": subject["id"] == principal,
         "name": " ".join(str(subject.get(f)) for f in fields) == identity.get("name"),
+        "provider": identity["provider"] == provider,
         "dates": card["validFrom"] <= signed_at < card["validUntil"],
         "issuer": {"issuer": card["issuer"], "type": kind} in vector["trusted"]["cards"]
         or None,
@@ -485,7 +513,7 @@ def card_status(card, signed_at, later):
 
     def current(doc, url):
         return (
-            doc
+            isinstance(doc, dict)
             and doc["issuer"] == card["issuer"]
             and doc["id"] == url
             and doc["validFrom"] <= later["checked_at"] < doc["validUntil"]
@@ -498,9 +526,11 @@ def card_status(card, signed_at, later):
     assert listed["credentialSubject"]["statusPurpose"] == "revocation"
     bits = gzip.decompress(decode(listed["credentialSubject"]["encodedList"][1:]))
     index = int(entry["statusListIndex"])
-    if not bits[index // 8] & (0x80 >> index % 8):
-        return True
-    dates = later.get("revocation_dates")
+    revoked = bool(bits[index // 8] & (0x80 >> index % 8))
+    dates = later["revocation_dates"]
+    # The issuer has no such document
+    if dates is None:
+        return None if revoked else fresh(signed_at, listed["validFrom"])
     if not current(dates, url + "/dates") or not fits("revocationDates", dates):
         return None
     found = [
@@ -508,17 +538,36 @@ def card_status(card, signed_at, later):
         for r in dates["credentialSubject"]["revocations"]
         if r["statusListIndex"] == entry["statusListIndex"]
     ]
-    if len(found) != 1:
+    if len(found) != revoked:
         return None
+    if not revoked:
+        return fresh(signed_at, min(listed["validFrom"], dates["validFrom"]))
     (r,) = found
     since = r.get("compromisedSince")
     return good_at(signed_at, r["revokedAt"], since, r.get("keyCompromised"))
+
+
+def fresh(signed_at, listed_at):
+    return True if listed_at > signed_at else FOR_NOW
 
 
 def good_at(signed_at, revoked_at, since, compromised):
     if min(filter(None, (revoked_at, since))) <= signed_at:
         return False
     return None if compromised and not since else True
+
+
+def certified_name(leaf):
+    """The name by the certificate's profile, None without one, False if it's no person's."""
+    names = leaf.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+    san = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    uris = san.get_values_for_type(x509.UniformResourceIdentifier)
+    if any(uri.startswith("https:") for uri in uris):
+        return False
+    if len(names) == 1:
+        return names[0].value
+    dids = [uri for uri in uris if uri.startswith("did:")]
+    return dids[0] if not list(leaf.subject) and len(dids) == 1 else None
 
 
 def check_shown_certificate(x5c, principal, identity, vector, later):
@@ -528,7 +577,7 @@ def check_shown_certificate(x5c, principal, identity, vector, later):
     )
     at = datetime.fromisoformat(vector["signed_at"])
     leaf = certs[0]
-    name = leaf.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value
+    name = certified_name(leaf)
     for cert, issuer in zip(certs, [*certs[1:], anchor]):
         cert.verify_directly_issued_by(issuer)
     return {
@@ -536,7 +585,8 @@ def check_shown_certificate(x5c, principal, identity, vector, later):
             c.not_valid_before_utc <= at < c.not_valid_after_utc for c in certs
         ),
         "key": leaf.public_key() == public(principal),
-        "name": identity.get("name") == name,
+        "name": name and identity["name"] == name,
+        "provider": identity["provider"]["id"] == web_origin(service),
         # The chain has the leaf and the root, so there is one CRL
         "status": certificate_status(leaf, anchor, at, later),
     }
@@ -567,7 +617,7 @@ def certificate_status(cert, issuer, at, later):
             return None
     entry = latest.get_revoked_certificate_by_serial_number(cert.serial_number)
     if entry is None:
-        return True
+        return fresh(at, latest.last_update_utc)
     about = {type(e.value): e.value for e in entry.extensions}
     since = about.get(x509.InvalidityDate)
     reason = about.get(x509.CRLReason)

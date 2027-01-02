@@ -161,10 +161,15 @@ Run each mutation independently against a fresh receiver unless stated otherwise
 | Missing time stamp, or an ICA issuer the verifier doesn't trust | Delegation unconfirmed, no outcome for the person |
 | Invocation after the grant message's expires_time, within the ZCAP's dates | Accept |
 | Disclosure caveat for another delegation service | Refuse delegation-invalid. In a file, Invalid |
-| A second entry in verifiedIdentities | Invalid |
+| A second entry in verifiedIdentities, or a username, uri, address or other member in the first | Invalid, in every mode |
+| Status list and revocation dates that disagree, in either direction, also when fetched again | Undetermined |
+| Not revoked, in a list from before signing | Provisionally confirmed |
+| Two people's cards under one holder key, one of them linked | Grants with the other card stay inactive until it is linked to its own account |
+| Invocation with another context than its ZCAP | Refuse. In a file, the delegation is invalid |
+| Certificate for a DID of over 64 characters, without a common name | Confirmed, with the DID as the name |
 | Grant without a disclosure caveat, no record of how it was given | Issue nothing |
 | Revoked grant, its original message sent again | The stored ack, and the grant stays revoked |
-| Card grant whose holder key is not linked | Store the grant, issue nothing |
+| Card grant whose card is not linked | Store the grant, issue nothing |
 | Sign-in answer for another client, or of another sign-in | No link, grant stays inactive |
 | New certificate with the same email address as an earlier grant's | No access to the earlier grant |
 | created_time 60 seconds ahead, then 61 | Accept, then reject |
@@ -220,7 +225,7 @@ Run each mutation independently against a fresh receiver unless stated otherwise
 | Withdraw naming an unknown consent, or signed by an unrelated key | Same key-binding reply for both |
 | ZCAP certificate default, matching leaf and principal, proof attachment only | Public after approval, retain certificate key |
 | Card presented without a holder selection | No grant, including at renewal |
-| Explicit public card, matching keys, proof only | Publish verified name and holder DID, keep card private |
+| Explicit public card, matching keys, proof only | Publish the verified name, the holder DID and the approved card. Keep the DIDComm messages and the account private |
 | Public grant with an extra principal-proof or different keys | Reject |
 | Pseudonymous card or certificate, fresh key and both proofs | Publish fresh principal DID, keep identity private |
 | Pseudonymous principal reused or missing second proof | Reject |

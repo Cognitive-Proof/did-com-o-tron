@@ -4,7 +4,7 @@
 
 This proposed profile uses [Sign-off](cawg-signoff-1.0.md) threading, messages, errors and
 PIURI. The delegation service is the requester. The X.509 agent acceptance exchange does
-not apply. DIDComm support in the service is pending.
+not apply. What is built so far is under [Needed in Utopia first](#needed-in-utopia-first).
 
 The ZCAP form of `delegate` lets a person with a CAWG certificate or a W3C identity credential (card) allow an agent to sign for them, from their
 wallet. The permission is an authorization capability ([ZCAP](https://w3c-ccg.github.io/zcap-spec/v0.4.0/)) in the
@@ -162,6 +162,10 @@ profile's example, then the revision 3 extensions for status and [disclosure](..
 
 The service refuses any other array with `…delegation-invalid`.
 
+An invocation, and its proof's own `@context`, MUST have exactly the array of the ZCAP that it uses: these five, or the
+four of a ZCAP [without a disclosure caveat](#grants-without-a-disclosure-caveat). Otherwise it is refused, and in a file
+the delegation is invalid.
+
 #### Disclosure caveat
 
 The ZCAP says what may be published about the person, so that anyone with a file can check that they agreed to it. It
@@ -283,19 +287,25 @@ acceptance only. Check current status separately before every invocation.
 
 ### Linking the wallet
 
-A card discloses the verified name to the service in either mode, and two people can have the same one. The service MUST therefore link each card's
-`signer_key` once to an account that stays the same whatever wallet the person uses, so that they can see and revoke all
+A card discloses the verified name to the service in either mode, and two people can have the same one. The service MUST therefore link each card
+once to an account that stays the same whatever wallet the person uses, so that they can see and revoke all
 their grants in one place. In Utopia, that account is the pairwise `sub` that Utopia ID gives the service.
 
-1. If a card answered and `signer_key` has no link, the `ack` of the `grant` has a `link_url`: an `https` page on the host of the service's
+What is linked is the card together with its holder key, not the key alone: a wallet may use one key for the cards of two
+people. The card is known by its **status entry**, `statusListCredential`, `#` and `statusListIndex`, which is
+different for every card of an issuer and is always disclosed.
+
+1. If a card answered and has no link, the `ack` of the `grant` has a `link_url`: an `https` page on the host of the service's
    `did:web`. The ZCAP is stored, but the service issues nothing for it yet.
 2. The wallet MUST refuse a `link_url` on another host. It tells the person that the permission doesn't work until they
    finish, and opens the page in the browser.
-3. The person signs in at the login provider with a card that has the **same holder key**. It needn't be the same card: whoever
-   holds the key gave the grant, and a renewed card may keep it. The provider gives the service the person's account
-   identifier, and the `did:key` that presented the card (its **holder key**).
-4. The service links that holder key to that account. Every grant by that key, waiting or later, now belongs to the
-   account, subject to the activation checks below.
+3. The person signs in at the login provider with the **same card**. The provider gives the service the person's account
+   identifier, the `did:key` that presented the card (its **holder key**), and the card's status entry.
+4. The service links that card and holder key to that account. Every grant given with both, waiting or later, now belongs to
+   the account, subject to the activation checks below. Grants with another card under the same key do not.
+
+A card that replaces another is a new card, and is linked by signing in with it. The login provider recognizes the
+person by what the issuer says of them, in Utopia the citizen number, so it gives the same account, which keeps the grants of both.
 
 Linking changes ownership only. Before activating each waiting grant and before
 each invocation, verify the stored grant, ZCAP signature and mode-specific proofs, holder/account match
@@ -313,18 +323,18 @@ the dates of the card or certificates, and current status limit its use.
 
 The link is only as good as the sign-in, so:
 
-- the login provider MUST report a holder key only if that key signed a fresh challenge of the provider's in this same
+- the login provider MUST report a card and holder key only if that key signed a fresh challenge of the provider's in this same
   sign-in, and the card it presented is good;
 - the service MUST check that the provider's answer is authentic, is meant for this service, and belongs to the sign-in
-  that this browser started. With OpenID Connect those are the issuer, `aud`, `state`, `nonce` and PKCE. The holder key may come
+  that this browser started. With OpenID Connect those are the issuer, `aud`, `state`, `nonce` and PKCE. The card and key may come
   from the UserInfo endpoint, if its `sub` is that of the ID token.
 
-The service MUST link only the holder key that the login provider reports. It MUST NOT take a key from the URL, the page or
+The service MUST link only the card and holder key that the login provider reports. It MUST NOT take them from the URL, the page or
 the browser's session. Then one key has signed both the `grant` and the sign-in, and a `link_url` sent to somebody
-else is harmless: it links their key to their own account. The service MUST NOT move a linked key to another account.
+else is harmless: it links their card to their own account. The service MUST NOT move a linked card to another account.
 
 Any sign-in with a card makes the link, so a person who used the service's web page with this card needs no `link_url`. After
-that, the login provider isn't needed for a `grant` or a `revoke`. A new wallet, or a card with a new key, is linked once in
+that, the login provider isn't needed for a `grant` or a `revoke`. A new card, such as one in a new wallet, is linked once in
 the same way, and the grants of both are listed together.
 
 This is for cards. With a certificate no link is needed: a grant belongs to the certificate's key. The same email address in
@@ -346,7 +356,8 @@ The private DIDComm approval is unavailable to file verifiers.
 - **Public certificate** — include the approved `x5c` chain, as
   `{ "type": ["CawgPrincipalCertificateEvidence"], "x5c": [ … ] }` in `evidence`. Verify the chain
   at the trusted time of signing, and match the whole array to the disclosure caveat and the leaf's key to the ZCAP invocationTarget,
-  before reporting the certified identity. The identity in `verifiedIdentities` has to be the one in the certificate.
+  before reporting the certified identity. The identity in `verifiedIdentities` has to be the one that the
+  [rules for identities](#the-identity) take from the certificate.
 - **Public card** — include the exact approved name from the verified card and holder DID matching
   invocationTarget as claims attested by the ICA service, and the card as [card evidence](#card-evidence).
   The card proves whose key it is, and the ZCAP proves that the key authorized this agent, so the
@@ -399,10 +410,10 @@ These hold for the card in every grant, also a pseudonymous one, where only the 
 Every card type that is used this way needs a schema, and a fixed rule for the name, which becomes `name` in
 `verifiedIdentities` with no other change:
 
-| Card type | Schema | Name |
-|---|---|---|
-| Citizen Card, `https://citizens.utopia-world.dev/credentials/CitizenCard/v1` | `$defs/citizenCard` | `given_name`, a space, `family_name` |
-| `NameCard`, in the test vectors only | `$defs/nameCard` | `name` |
+| Card type | Schema | Name | `provider` |
+|---|---|---|---|
+| Citizen Card, `https://citizens.utopia-world.dev/credentials/CitizenCard/v1` | `$defs/citizenCard` | `given_name`, a space, `family_name` | `https://citizens.utopia-world.dev`, Utopia Citizenship Office |
+| `NameCard`, in the test vectors only | `$defs/nameCard` | `name` | `https://cards.example`, Example Card Office |
 
 Besides the name, both always disclose `issuer`, `validFrom`, `validUntil`, `credentialStatus` and `credentialSubject.id`.
 The service refuses a type without a schema and a rule. A verifier that doesn't have them can't check the card.
@@ -424,7 +435,7 @@ verifier it trusts other than the ICA issuer, it checks that:
    and the card can't establish that;
 3. the card's proof verifies with a key its issuer authorizes for assertions;
 4. `credentialSubject.id` is the ZCAP's `invocationTarget` and the ICA credential's subject;
-5. the name made from the card is exactly the `name` in `verifiedIdentities`;
+5. the name made from the card is exactly the `name` in `verifiedIdentities`, and the `provider` there is the one for the card's type;
 6. the trusted time of signing is not before the card's `validFrom`, and is before its `validUntil`;
 7. the card was [not revoked when the file was signed](#revoked-before-signing).
 
@@ -438,12 +449,14 @@ file counts: it could choose a list from before the revocation.
 Get the issuer's latest list. It has to be authentic, and current now by the
 [status decisions](cawg-didcomm-common-1.0.md#status-decisions). For a certificate, it is a complete CRL for its issuer: not
 a delta CRL, and not limited to some certificates or reasons. Once the certificate has ended, the CRL also has to be one
-that keeps ended ones since before that (`expiredCertsOnCRL`), or from before the end. For a card, it is the status list and, if
-the card is revoked, the [revocation dates](#revocation-dates).
+that keeps ended ones since before that (`expiredCertsOnCRL`), or from before the end. For a card, it is the status list and
+always also the [revocation dates](#revocation-dates), which have to agree. If they don't, get both again: one may have
+changed in between.
 
 | The issuer's latest list says | The check |
 |---|---|
-| not revoked | passes |
+| not revoked, in a list from after the time of signing | passes |
+| not revoked, in a list from that time or before | passes for now |
 | revoked, or the key compromised since, at or before the time of signing | fails |
 | revoked after it, and nothing about a compromised key, or compromised only since after it | passes |
 | revoked after it because the key was compromised, without since when | can't be done |
@@ -452,8 +465,10 @@ the card is revoked, the [revocation dates](#revocation-dates).
 
 In a CRL the dates are `revocationDate` and `invalidityDate`, and the reason is `keyCompromise`.
 
-The outcome is as good as that list. If it was issued before the file was signed, a revocation in between may not show yet, so
-show the time of the list, and check again later rather than keep the outcome. Issuers SHOULD publish a revocation at once.
+A list from before the file was signed can't show a revocation in between, so the check passes only **for now**: see
+[outcomes](#outcomes). The time of a list is its `validFrom` or `thisUpdate`, and for a card the earlier of the two
+documents. Issuers SHOULD publish a revocation at once, and renew their lists often: until they do, new files stay
+provisional.
 
 #### Revocation dates
 
@@ -486,8 +501,10 @@ credential, at the URL of the status list followed by `/dates`. It has this form
   together with the status list.
 - `revokedAt` is when the revocation was published, and never an earlier time. If the key was stolen before that, `keyCompromised`
   is `true`, with `compromisedSince` if it is known.
-- The verifier checks it like the status list: its proof by the card's issuer, its `id`, and its dates. An index that is in one and
-  not in the other is a contradiction. If the list isn't there, the card is revoked without a date.
+- The verifier checks it like the status list: its proof by the card's issuer, its `id`, and its dates. An index that is
+  revoked in one and not in the other is a contradiction, whichever it is.
+- If the issuer has no such document (404), the status list counts alone, and a revoked card has no date. If it has
+  one that can't be fetched, isn't current or doesn't verify, the check can't be done.
 - It is public, and says when each index was revoked. It MUST NOT say whose card that is, or why beyond this.
 
 #### Outcomes
@@ -498,9 +515,10 @@ a missing time stamp, it is unconfirmed. Report that, and none of the outcomes b
 
 **Then the person.** What they signed in the ZCAP decides what the ICA credential must have:
 
-The credential MUST have exactly one entry in `verifiedIdentities`, so that no other identity can pass for a confirmed one.
-The ZCAP's `delegationService` MUST be the requester DID that the verifier's [trusted mapping](#status-authority) has for the
-ICA issuer. In Utopia the two DIDs are the same.
+The credential MUST keep to its [schema](#the-identity), which allows one identity and no other claims about the person.
+If the ZCAP has a disclosure caveat, its `delegationService` MUST be the requester DID that the verifier's
+[trusted mapping](#status-authority) has for the ICA issuer. In Utopia the two DIDs are the same. A ZCAP without the caveat names no
+service, and its status authority MUST be on the ICA issuer's host, as before.
 
 | Disclosure caveat | Must have | Must not have | If so |
 |---|---|---|---|
@@ -515,24 +533,55 @@ identity and [revocation](#revoked-before-signing). Do every check that can be d
 
 1. if any check fails, the outcome is **Invalid**, whatever else can't be checked;
 2. otherwise, if any check can't be done, it is **Undetermined**;
-3. otherwise it is **Confirmed**.
+3. otherwise, if the revocation check passed only for now, it is **Provisionally confirmed**;
+4. otherwise it is **Confirmed**.
 
 A check can't be done when something it needs can't be obtained: a DID document, the key that the proof names, a context,
 a card type's schema, or whether it was revoked before signing. An issuer or root that the verifier doesn't trust counts as
 such a check too. It is no reason to skip the others.
 
-- **Confirmed:** show the name, as confirmed by the issuer of the card or certificate.
+- **Confirmed:** show the name, as confirmed by the issuer of the card or certificate. It means that the issuer attested this name
+  for this key, and that the key allowed the agent to sign. It doesn't mean that the name is true: that depends on how the issuer
+  checks it. Utopia's Citizen Card, for one, is self-declared.
+- **Provisionally confirmed:** the same, with the time of the list, and that a later revocation may not show yet. Don't
+  keep this outcome: check again when there should be a newer list.
 - **Asserted:** show the name, as stated by the delegation service only.
 - **Undetermined:** as Asserted, with the reason, such as "the card was revoked, perhaps before this was signed".
 - **Not named:** say that the person isn't named.
 - **Invalid:** the delegation doesn't hold.
 
-The verifier MUST show the difference between Confirmed and Asserted where it shows the name, not only in details. The
+The verifier MUST show the difference between Confirmed, Provisionally confirmed and Asserted where it shows the name, not only in details. The
 caveat can't replace this label: a compromised service can't leave the card out of a grant that the person signed, but it
 can make a key and a ZCAP of its own without a caveat, and state any name. A verifier's policy MAY refuse Asserted names.
 
 Show a card or certificate that is revoked now [separately](cawg-didcomm-common-1.0.md#status-decisions), with the time of
 signing, whatever the outcome.
+
+#### The identity
+
+Everything in the ICA credential is public, so it says no more than the person agreed to. It MUST be valid by the
+[schema](../../schemas/delegated-ica.schema.json) for its kind, which lists every member but those of the
+invocation. `verifiedIdentities` has one entry, with these members and no others, so no `username`, `uri` or `address`:
+
+| Kind | `type` | `name` | `provider` |
+|---|---|---|---|
+| a card, `$defs/card` | `cawg.document_verification` | by the rule for the card's type | as in the [table of card types](#rules-for-cards) |
+| a certificate, `$defs/certificate` | `dev.utopia-world.certificate` | by the rule below | the delegation service |
+| `pseudonymous`, `$defs/pseudonymous` | `dev.utopia-world.pseudonym` | none | the delegation service |
+| no disclosure caveat, `$defs/earlier` | the first, or the last without a name | as the service states it | as the service states it |
+
+Each also has `verifiedAt`. When the delegation service is the `provider`, its `id` is `https://` and the host of `delegationService`.
+For a confirmed name, the verifier shows who confirmed it from the card or certificate, not from `provider`.
+
+The name of a certificate, by its [profile](cawg-cert-enroll-1.0.md):
+
+1. its one common name, if it has one: an email address, a DID or a verified name;
+2. without a common name, and with an empty subject: the one DID among its `uniformResourceIdentifier` names. This is for a DID of over
+   64 characters;
+3. otherwise it has none. The service refuses it for a public grant, and for a verifier the name check can't be done.
+
+An `agent` certificate identifies a service and not a person, so it can't give a grant, and for a verifier the name check
+fails. It is known by its `uniformResourceIdentifier`, an `https` origin.
 
 #### Grants without a disclosure caveat
 
@@ -572,14 +621,14 @@ table of outcomes says.
 
 ### Needed in Utopia first
 
-- **Utopia ID** has to report the holder key to the Delegation Service at sign-in. It knows the key already, but its ID
-  tokens don't say it. Only this client should get it: the key is the same everywhere, so it would let other services track
-  a person.
-- **The Delegation Service** has to speak DIDComm, call the Utopia Verifier, and keep the links. It sees the card, with only
-  the name shown. Today it doesn't see the card at all.
+Built: the Delegation Service speaks DIDComm, has the Utopia Verifier check cards, and links them. Utopia ID reports the
+holder key, to this client only, because a key could let other services track a person. Still needed:
+
+- **Linking by card:** the service links the holder key alone today. Utopia ID has to report the card's status entry too, also
+  to this client only, and the service has to link both.
 - **For card evidence:** the wallet has to show the card and sign the disclosure caveat. The Delegation Service has to
   require it, refuse a card that discloses more than the name, and embed the card. The Utopia Verifier has to check the
-  card against its own trusted issuers and show the [outcomes](#outcomes). Both refuse unknown caveats and contexts today, so they have
+  card against its own trusted issuers, keep to the [credential's schema](#the-identity), and show the [outcomes](#outcomes). Both refuse unknown caveats and contexts today, so they have
   to change before wallets do.
 - **Status entries:** the Delegation Service gives the entry of an ended grant to a new one, 30 days after the end. It has to
   keep those [out of use](#status-authority).
@@ -588,8 +637,8 @@ table of outcomes says.
 
 ### Open questions on card evidence
 
-- `CawgPrincipalCardEvidence`, `CawgPrincipalCertificateEvidence` and `CawgDelegationDisclosure` are names of this proposal. CAWG's delegation context has
-  to define them.
+- `CawgPrincipalCardEvidence`, `CawgPrincipalCertificateEvidence`, `CawgDelegationDisclosure` and the identity types that start with
+  `dev.utopia-world` are names of this proposal. CAWG has to define them.
 - A Citizen Card that shows the name takes about 1.2 KiB, well under the 8 KiB limit. The space that agents reserve for the whole
   signature still has to be tried.
 - The card's issuer has to keep its old public keys available. Otherwise files change from Confirmed to Undetermined
@@ -599,8 +648,8 @@ table of outcomes says.
 
 ## Trust and privacy
 
-- **Linking someone else's wallet:** the login provider reports which key presented the card, so a link can't be made for
-  a key the person doesn't hold.
+- **Linking someone else's wallet:** the login provider reports which card was presented, and by which key, so a link can't be
+  made for a card the person doesn't hold.
 - **Copied grants.** Require the identity signature and mode-specific possession
   checks for each fresh challenge.
 - **Service trust.** The service sees both identities and could disclose their
