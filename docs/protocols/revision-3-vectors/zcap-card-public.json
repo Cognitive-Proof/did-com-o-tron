@@ -85,7 +85,8 @@
         "challenge": "_7_7ITxhZCPlNZUYUHgrsE-b4b_FZ7JwmPcvXtmEGtQ",
         "attribution": "public",
         "signer_key": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
-        "principal_key": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94"
+        "principal_key": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+        "publish_card": true
       },
       "thid": "zcap-card-public",
       "attachments": [
@@ -192,13 +193,13 @@
                 "expires_time": 1800000300,
                 "thid": "zcap-card-public"
               },
-              "body_sha256": "JPGsc4_5ZO67h7r63Ypo0iQJhhKAcbZQEez3iLPKHKM",
+              "body_sha256": "Z6nGg7JbC1_0QeoFWsOly3L8vZoMxbMe7oybYKhALwA",
               "attachments_sha256": {
                 "delegation": "E-g0dH3AwBNZ8UUVUDICec_IFmq9hARQHqaac_R4sRo",
                 "card": "YjBePVsLtMchCmbF9Y2LETpI5Ic4O5vNFl_9_pIOVFQ"
               }
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3ZDb0UxTEJqMTY1WHVLZnFMbllRaW1QS1FaNHNMcGRTUDJDNUV0TXp5Rzk0I3o2TWt2Q29FMUxCajE2NVh1S2ZxTG5ZUWltUEtRWjRzTHBkU1AyQzVFdE16eUc5NCJ9..kBivNxWdReayiGOUEzaKsznmHJhUM6-vHNdrgl5OplI47GDrkTCQH3KWCNpz1olHYugJrpFBrRmvMYNy2VaSBQ"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3ZDb0UxTEJqMTY1WHVLZnFMbllRaW1QS1FaNHNMcGRTUDJDNUV0TXp5Rzk0I3o2TWt2Q29FMUxCajE2NVh1S2ZxTG5ZUWltUEtRWjRzTHBkU1AyQzVFdE16eUc5NCJ9..GNwBx94U3XVHZ6zweSqJTFb5pVa7fm8eQIBfFmgNi4EToAg36oeyaf_d6LAebuBTmRUbnh3fIPol_eg1uftLAQ"
           }
         }
       ]
