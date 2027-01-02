@@ -86,7 +86,7 @@ The requester MUST NOT choose it. Every ZCAP grant MUST carry the explicit signe
 | Evidence | Wallet choice | Public principal | Grant proof attachments |
 |---|---|---|---|
 | CAWG certificate | Default to `public` | Leaf key and certificate chain, including the certified identity | `proof` |
-| W3C card | Explicit `public` | Holder key and approved verified display name | `proof` |
+| W3C card | Explicit `public` | Holder key and the card itself, showing only the name | `proof` |
 | W3C card | Explicit `pseudonymous` | Fresh key for this grant | `proof`, `principal-proof` |
 | CAWG certificate via ZCAP | Explicit opt-in to `pseudonymous` | Fresh key for this grant | `proof`, `principal-proof` |
 
@@ -95,6 +95,16 @@ renewal. No choice means no grant. Never infer publication consent from account
 linking, a previous grant or an agent preference. A certificate default still
 requires approval. The separate certificate-backed delegation VC embeds the
 principal chain and is always public.
+
+A public card grant publishes the card, as [card evidence](#card-evidence) in every file signed under the grant. Before
+approval the wallet MUST say so, and show:
+
+- the name, the card's issuer, and everything else the published card discloses, including its holder key, dates and
+  status entry;
+- that anyone with a file can read and copy it, and that revoking the grant or the card doesn't remove it from files.
+
+The person's approval is the signed `body.publish_card: true`. It is separate from `attribution`, so that a wallet
+that only asked about the name can't be taken to have agreed to more.
 
 Show the verified requester domain, agent name, kind and DID, roles, end date
 and the exact public identity fields before approval. For pseudonymous grants
@@ -170,7 +180,7 @@ The service refuses any other array with `…delegation-invalid`.
 
 For a public certificate grant use the following body, attach `x5c` instead of
 `card`, and omit `principal-proof`. For a public card grant use the holder key
-in both fields and attach `card` instead of `x5c`.
+in both fields, attach `card` instead of `x5c`, and add `"publish_card": true`. No other grant has `publish_card`.
 
 ```json
 {
@@ -191,7 +201,8 @@ Before accepting a new grant, the service MUST check that:
 1. the thread, `challenge` (single use) and `expires_time` hold;
 2. `proof` verifies with `signer_key`, and that is the card's `credentialSubject.id`, or the leaf certificate's key;
 3. the card is of an issuer and type in `cards`, its proof verifies, and it is valid and not revoked; or the chain passes
-   the checks under [`consent`](cawg-signoff-1.0.md#consent-signed-direct-delegated);
+   the checks under [`consent`](cawg-signoff-1.0.md#consent-signed-direct-delegated). For a public card grant,
+   `publish_card` is `true` and the card can be used as [card evidence](#card-evidence). Any other grant has no `publish_card`;
 4. `principal_key` equals the ZCAP invocationTarget and verifies the ZCAP proof.
    Require a known attribution value. For public require key equality and forbid
    `principal-proof`. For pseudonymous require a fresh key distinct from signer and agent and verify
@@ -205,7 +216,7 @@ Before accepting a new grant, the service MUST check that:
    exact retry lookup and atomically with registration.
 
 It refuses with `…expired` or `…invalid-challenge` (1), `…key-binding` (2 and 4), `…untrusted-cert` (3) or
-`…delegation-invalid` (5 and 6). When the status of the card, a certificate or the grant is
+`…delegation-invalid` (5 and 6, and a missing or unexpected `publish_card`). When the status of the card, a certificate or the grant is
 [unknown](cawg-didcomm-common-1.0.md#status-decisions), it refuses with `…status-unavailable` instead.
 Otherwise it ties the ZCAP to the person and sends `ack`: `status: "granted"`, `grant_id`, `delegation_url` and the accepted `attribution`.
 Include `link_url` only for an unlinked card holder.
@@ -279,16 +290,17 @@ invocation signer against the controller and the action against the grant. It
 binds the supplied hard binding without seeing the asset. The file verifier
 validates the ICA signature, capability and invocation, repeats those checks
 and compares the invocation binding with the verified file binding. Report the
-principal and agent separately. The service attests to the selected disclosure.
+principal and agent separately. The service attests to the selected disclosure, and for a
+public grant the file also holds the evidence for it.
 The private DIDComm approval is unavailable to file verifiers.
 
 - **Public certificate** — include the approved `x5c` chain. Verify the chain
   and match its leaf key to the ZCAP invocationTarget before reporting the
   certified identity.
 - **Public card** — include the exact approved name from the verified card and holder DID matching
-  invocationTarget as claims attested by the ICA service. Never embed the raw card.
-  The verifier relies on the service for the name. The ZCAP proves the holder
-  key authorized this agent.
+  invocationTarget as claims attested by the ICA service, and the card as [card evidence](#card-evidence).
+  The card proves whose key it is, and the ZCAP proves that the key authorized this agent, so the
+  verifier doesn't rely on the service for either.
 - **Pseudonymous** — identify the principal only by invocationTarget. Omit the
   principal’s name, email, certificate, card, holder DID, account identifiers and any link
   to the underlying identity from all public outputs, including URLs and status
@@ -298,6 +310,83 @@ Keep the DIDComm plaintext, proof attachments and account linkage private in
 both modes. Serve only the signed capability at `delegation_url`. Reject missing
 or inconsistent attribution evidence. If the ICA format mandates a real name,
 pseudonymous issuance is unavailable. Never fill it with the private identity.
+
+### Card evidence
+
+Without the card, only the service says that the principal key is this person's. A service that is dishonest or
+compromised could make a key, sign a ZCAP with it and attest any name. With the card, a verifier can check each step:
+
+| Statement | Signed by |
+|---|---|
+| This key belongs to this person | the card's issuer, in the card |
+| This agent may sign in this role until this date | that key, in the ZCAP |
+| The agent uses that permission for this file | the agent, in the invocation |
+
+For every file signed under a public card grant, the service MUST add the `card` attachment of the accepted grant to the
+ICA credential's `evidence`, beside the delegation evidence:
+
+```jsonc
+"evidence": [
+  { "type": ["CawgDelegationEvidence"], "invocation": { /* with the ZCAP */ } },
+  { "type": ["CawgPrincipalCardEvidence"], "card": { /* the card, exactly as the wallet sent it */ } }
+]
+```
+
+The card MUST:
+
+- have a proof with selective disclosure, such as a derived `ecdsa-sd-2023` proof, unless it has no claims but the name.
+  Never embed a base proof: whoever has it can disclose the other claims;
+- disclose only the name, the holder key as `credentialSubject.id`, and what its issuer makes mandatory. For a Citizen
+  Card those are `issuer`, `validFrom`, `validUntil` and `credentialStatus`. The wallet MUST NOT send more, and the service
+  MUST refuse more with `…untrusted-cert`;
+- be at most 8 KiB as JCS, so that the agent can reserve space for the signature.
+
+The `name` in `verifiedIdentities` is made from the card by a rule fixed for its type. For a Citizen Card it is
+`given_name`, a space and `family_name`, with no other change.
+
+The service MUST NOT add card evidence to any other credential. For a pseudonymous grant that would reveal the person,
+and the card's holder key wouldn't match the ZCAP. If it has no usable card for a public card grant, it issues nothing.
+
+Anyone can copy a card out of a file, so a card alone MUST NOT be taken as proof that its holder is present. Require a
+fresh proof by the holder key as well.
+
+#### Checking card evidence
+
+The verifier first checks the ICA credential, ZCAP, invocation and time stamp as above. Then, with its own code or a
+verifier it trusts other than the ICA issuer, it checks that:
+
+1. there is one `CawgPrincipalCardEvidence`, and the card keeps to the rules above;
+2. the card's `issuer` and type are ones the verifier itself trusts to identify people. The ICA credential, the grant
+   and the card can't establish that;
+3. the card's proof verifies with a key its issuer authorizes for assertions;
+4. `credentialSubject.id` is the ZCAP's `invocationTarget` and the ICA credential's subject;
+5. the name made from the card is exactly the `name` in `verifiedIdentities`;
+6. the trusted time of signing is not before the card's `validFrom`, and is before its `validUntil`.
+
+| Result | When | What to show |
+|---|---|---|
+| **Confirmed** | every check passes | the name, as confirmed by the card's issuer |
+| **Asserted** | a name, but no card or certificate evidence | the name, as stated by the delegation service only |
+| **Undetermined** | the issuer isn't trusted, its DID document or the card's contexts can't be obtained, or the document doesn't have the key that the proof names | as Asserted, with the reason |
+| **Invalid** | there is card evidence and another check fails | the delegation doesn't hold |
+
+The verifier MUST show the difference between Confirmed and Asserted where it shows the name, not only in details. A
+compromised service can always leave the card out, so this label is what makes the evidence worth having. A verifier's
+policy MAY refuse Asserted names.
+
+A status list gives the card's status now, not when the file was signed. Show a card that is revoked now
+[separately](cawg-didcomm-common-1.0.md#status-decisions), with the time of signing. It doesn't make the file invalid, but the service's
+word is then the only evidence that the card was good at the time.
+
+A permission given on a service's web page with a key made for it has no card evidence, because no card
+names that key. Its names are Asserted. Supporting it would need a proof by the card's holder key over the ZCAP's digest,
+which this revision doesn't define.
+
+#### Grants made before this change
+
+A grant without `publish_card` carries no approval to publish the card. The service MUST NOT embed a card for it, and MUST
+stop issuing public card credentials under it. The person gives a new permission. Files signed
+earlier keep their proofs, and their names are Asserted.
 
 ### After the `grant`
 
@@ -320,6 +409,16 @@ pseudonymous issuance is unavailable. Never fill it with the private identity.
   a person.
 - **The Delegation Service** has to speak DIDComm, call the Utopia Verifier, and keep the links. It sees the card, with only
   the name shown. Today it doesn't see the card at all.
+- **For card evidence:** the wallet has to ask for and sign `publish_card`. The Delegation Service has to require it, refuse
+  a card that discloses more than the name, and embed the card. The Utopia Verifier has to check the card against its own trusted issuers
+  and label names that are only Asserted.
+
+### Open questions on card evidence
+
+- `CawgPrincipalCardEvidence` and `card` are names of this proposal. CAWG's delegation context has to define them.
+- The 8 KiB limit has to be tried with real cards, along with the space that agents reserve.
+- The card's issuer has to keep its old public keys available. Otherwise files change from Confirmed to Undetermined
+  when it changes its key.
 
 
 ## Trust and privacy
@@ -331,3 +430,9 @@ pseudonymous issuance is unavailable. Never fill it with the private identity.
 - **Service trust.** The service sees both identities and could disclose their
   relationship. Pseudonymity limits public disclosure and does not protect
   against a dishonest service or identifying information elsewhere in the asset.
+- **What card evidence protects against.** A dishonest or compromised service, or login provider, can't produce a Confirmed
+  name for a permission the person didn't sign. It still can produce an Asserted one, ignore a revocation, or refuse to
+  issue. Whoever holds the card issuer's key or the person's holder key can still produce a Confirmed name.
+- **What card evidence discloses.** It is lasting, transferable proof by the issuer of the person's name. The holder key,
+  status entry and proof are the same or comparable wherever the card was shown, so files can be linked to those
+  uses. The status entry also lets anyone follow whether the card is revoked. Someone who doesn't want this chooses `pseudonymous`.

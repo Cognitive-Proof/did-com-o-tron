@@ -488,6 +488,11 @@ def zcap(mode, index, by_card=False):
                     "attribution": mode,
                     "signer_key": did(signer),
                     "principal_key": target,
+                    **(
+                        {"publish_card": True}
+                        if mode == "public" and evidence["id"] == "card"
+                        else {}
+                    ),
                 },
                 [attachment("delegation", cap), evidence],
                 proofs,

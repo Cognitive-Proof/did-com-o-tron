@@ -92,6 +92,10 @@ def expected_signers(m, opening, stored):
             public_grant = body["attribution"] == "public"
             assert public_grant or body["attribution"] == "pseudonymous"
             assert (body["principal_key"] == body["signer_key"]) == public_grant
+            if public_grant and "card" in attachments(m):
+                assert body.get("publish_card") is True
+            else:
+                assert "publish_card" not in body
             if not public_grant:
                 signers["principal-proof"] = body["principal_key"]
         return signers
