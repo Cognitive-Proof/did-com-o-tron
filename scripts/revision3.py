@@ -443,8 +443,36 @@ def disclosure(mode, evidence=None):
         return caveat
     if isinstance(evidence, dict):
         return dict(caveat, evidenceType="card", evidenceDigest=u(digest(j(evidence))))
-    leaf = base64.b64decode(evidence[0])
-    return dict(caveat, evidenceType="x5c", evidenceDigest=u(digest(leaf)))
+    return dict(caveat, evidenceType="x5c", evidenceDigest=u(digest(j(evidence))))
+
+
+# Gzipped here and not by the script: other zlib versions give other bytes
+empty_list = (
+    "uH4sIAAAAAAAC_-3BMQEAAADCoPVPbQwfoAAAAAAAAAAAAAAAAAAAAIC3AYbSVKsAQAAA"
+)
+fifth_revoked = (
+    "uH4sIAAAAAAAC_-3BIQEAAAACIIP_NzvDAjQAAAAAAAAAAAAAAAAAAADA2wC5foOwAEAAAA"
+)
+
+
+def card_status_list(encoded=empty_list, start=now, by="issuer"):
+    """What the card's issuer said of its cards for a day."""
+    url = "https://cards.example/status/1"
+    doc = {
+        "@context": [vc],
+        "id": url,
+        "type": ["VerifiableCredential", "BitstringStatusListCredential"],
+        "issuer": did("issuer"),
+        "validFrom": iso(start),
+        "validUntil": iso(start + 86400),
+        "credentialSubject": {
+            "id": url + "#list",
+            "type": "BitstringStatusList",
+            "statusPurpose": "revocation",
+            "encodedList": encoded,
+        },
+    }
+    return dict(doc, proof=data_proof(doc, by))
 
 
 cards = [{"issuer": did("issuer"), "type": "NameCard"}]
@@ -618,8 +646,12 @@ def card_evidence():
             ],
         }
 
-    def shown(value):
-        return {"type": ["CawgPrincipalCardEvidence"], "card": value}
+    def shown(value, **status_evidence):
+        return {
+            "type": ["CawgPrincipalCardEvidence"],
+            "card": value,
+            **status_evidence,
+        }
 
     def signed(by="issuer", **changes):
         doc = {k: v for k, v in card().items() if k != "proof"} | changes
@@ -633,9 +665,16 @@ def card_evidence():
     }
     cases = []
 
-    def case(title, outcome, *args, **kwargs):
+    def case(title, outcome, *args, later=None, **kwargs):
         made = credential(str(len(cases)), *args, **kwargs)
-        cases.append({"case": title, "outcome": outcome, "credential": made})
+        cases.append(
+            {
+                "case": title,
+                "outcome": outcome,
+                **({"later": later} if later else {}),
+                "credential": made,
+            }
+        )
 
     def by_card(title, outcome, value, **kwargs):
         case(
@@ -643,7 +682,7 @@ def card_evidence():
             outcome,
             kwargs.pop("principal", "holder"),
             [disclosure("public", value)],
-            [shown(value)],
+            [shown(value, **kwargs.pop("status_evidence", {}))],
             kwargs.pop("identity", test_person),
             **kwargs,
         )
@@ -719,6 +758,111 @@ def card_evidence():
         "undetermined",
         signed("stranger", issuer=did("stranger")),
     )
+    by_card(
+        "a card of an untrusted issuer, and another name",
+        "invalid",
+        signed("stranger", issuer=did("stranger")),
+        identity=ada,
+    )
+    by_card(
+        "an extra member in the card's status entry",
+        "invalid",
+        signed(
+            credentialStatus=dict(name_card["credentialStatus"], note="UT-00000001")
+        ),
+    )
+    revoked = {"status": "revoked"}
+    by_card("the card is revoked now", "undetermined", name_card, later=revoked)
+    by_card(
+        "the card's status can't be read now",
+        "undetermined",
+        name_card,
+        later={"status": "unknown"},
+    )
+    by_card(
+        "revoked now, good in status evidence from the time of signing",
+        "confirmed",
+        name_card,
+        later=revoked,
+        status_evidence={"statusList": card_status_list()},
+    )
+    by_card(
+        "revoked in status evidence from the time of signing",
+        "invalid",
+        name_card,
+        later=revoked,
+        status_evidence={"statusList": card_status_list(fifth_revoked)},
+    )
+    by_card(
+        "revoked now, status evidence from the day before",
+        "undetermined",
+        name_card,
+        later=revoked,
+        status_evidence={"statusList": card_status_list(start=now - 86400)},
+    )
+    by_card(
+        "revoked now, status evidence by somebody else",
+        "undetermined",
+        name_card,
+        later=revoked,
+        status_evidence={"statusList": card_status_list(by="stranger")},
+    )
+
+    def by_certificate(title, outcome, later, **status_evidence):
+        case(
+            title,
+            outcome,
+            "wallet",
+            [disclosure("public", certificates)],
+            [dict(chain_evidence, **status_evidence)],
+            certified,
+            later=later,
+        )
+
+    compromised = x509.ReasonFlags.key_compromise
+    by_certificate(
+        "the certificate was revoked before signing",
+        "invalid",
+        {"crl": crl(now + 30, start=now + 7200)},
+    )
+    by_certificate(
+        "the certificate was revoked after signing",
+        "confirmed",
+        {"crl": crl(now + 3600, start=now + 7200)},
+    )
+    by_certificate(
+        "revoked after signing for a compromised key, since an unknown time",
+        "undetermined",
+        {"crl": crl(now + 3600, start=now + 7200, reason=compromised)},
+    )
+    by_certificate(
+        "revoked after signing, for a key compromised before it",
+        "invalid",
+        {
+            "crl": crl(
+                now + 3600, start=now + 7200, reason=compromised, invalid_from=now + 30
+            )
+        },
+    )
+    by_certificate(
+        "the only CRL is from before signing",
+        "undetermined",
+        {"crl": crl(start=now)},
+    )
+    by_certificate(
+        "the same, with that CRL as status evidence",
+        "confirmed",
+        {"crl": crl(start=now)},
+        crls=[crl(start=now)],
+    )
+    case(
+        "another chain than the approved one, with the same leaf",
+        "invalid",
+        "wallet",
+        [disclosure("public", certificates)],
+        [dict(chain_evidence, x5c=certificates[:1])],
+        certified,
+    )
     case("no name, and none given", "not_named", "fresh", [disclosure("pseudonymous")], identity=unnamed)
     case("a name that was to be left out", "invalid", "fresh", [disclosure("pseudonymous")])
     case(
@@ -757,6 +901,7 @@ def card_evidence():
             "root": b(der(authority)),
         },
         "did_documents": [citizen["issuer"]],
+        "later": {"status": "active", "crl": crl(start=now + 7200)},
         "cases": cases,
     }
 
@@ -1216,16 +1361,22 @@ def cosign(stage):
     )
 
 
-def crl(revoked):
+def crl(revoked=None, start=now, reason=None, invalid_from=None):
     builder = (x509.CertificateRevocationListBuilder()
                .issuer_name(authority.subject)
-               .last_update(dt(now))
-               .next_update(dt(now + 3600)))
+               .last_update(dt(start))
+               .next_update(dt(start + 3600)))
     if revoked:
         entry = (x509.RevokedCertificateBuilder()
                  .serial_number(leaves["wallet"].serial_number)
-                 .revocation_date(dt(now)).build())
-        builder = builder.add_revoked_certificate(entry)
+                 .revocation_date(dt(revoked)))
+        if reason:
+            entry = entry.add_extension(x509.CRLReason(reason), critical=False)
+        if invalid_from:
+            # The library wants this one without a time zone
+            at = dt(invalid_from).replace(tzinfo=None)
+            entry = entry.add_extension(x509.InvalidityDate(at), critical=False)
+        builder = builder.add_revoked_certificate(entry.build())
     return b(der(builder.sign(key("root"), None)))
 
 
@@ -1248,8 +1399,8 @@ def vectors():
             "root": b(der(authority)),
             "status": "active",
             "wallet_leaf": b(der(leaves["wallet"])),
-            "active_crl": crl(False),
-            "revoked_crl": crl(True),
+            "active_crl": crl(),
+            "revoked_crl": crl(now),
         },
     )
     yield "enrollment", enrollment("enrollment")

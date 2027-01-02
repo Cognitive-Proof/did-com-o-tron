@@ -58,7 +58,7 @@ Only the ZCAP grant and its granted ack carry this DIDComm body field.
 A public grant requires only `proof` as a proof attachment. A pseudonymous grant
 requires both `proof` and `principal-proof`. Both carry the signed capability.
 The capability MUST have a [disclosure caveat](cawg-zcap-delegation-1.0.md#disclosure-caveat) with the same
-attribution and, for a public grant, the digest of the attached card or leaf certificate.
+attribution and, for a public grant, the digest of the attached card or whole `x5c` array.
 
 ## Enrollment
 
@@ -152,9 +152,13 @@ Run each mutation independently against a fresh receiver unless stated otherwise
 | Grant without a disclosure caveat, with two, or with the earlier four-entry context | Refuse delegation-invalid |
 | Disclosure caveat with another attribution than the body, or another digest than the attached card's | Refuse delegation-invalid |
 | Pseudonymous disclosure caveat with a digest | Refuse delegation-invalid |
-| Public card grant whose card also discloses a birth date | Refuse untrusted-cert |
+| Public card grant whose card also discloses a birth date, or has an extra member in its status entry or proof | Refuse untrusted-cert |
 | ICA credentials in the [card evidence vector](revision-3-vectors/card-evidence.json) | The stated outcome for each |
-| Card that is revoked now, every other check passes | Confirmed, with the current status and the time of signing shown separately |
+| Card that is revoked now, every other check passes | Undetermined. Confirmed only with status evidence from the time of signing |
+| Card of an untrusted issuer, and with another name | Invalid, not Undetermined |
+| Missing time stamp, or an ICA issuer the verifier doesn't trust | Delegation unconfirmed, no outcome for the person |
+| Invocation after the grant message's expires_time, within the ZCAP's dates | Accept |
+| Card grant whose holder key is not linked | Store the grant, issue nothing |
 | Sign-in answer for another client, or of another sign-in | No link, grant stays inactive |
 | New certificate with the same email address as an earlier grant's | No access to the earlier grant |
 | created_time 60 seconds ahead, then 61 | Accept, then reject |

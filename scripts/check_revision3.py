@@ -1,9 +1,10 @@
 """Check committed vectors, independent message signatures and mutation outcomes."""
 
 import base64
+import gzip
 import json
 from copy import deepcopy
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import cbor2
 from base58 import b58decode
@@ -160,6 +161,7 @@ def schema(name):
 wire = schema("revision-3")
 consent_schema = read(root / "schemas/cawg-consent-credential.schema.json")
 schema("cawg-consent-credential")
+card_evidence_schema = schema("card-evidence").schema
 subject = consent_schema["properties"]["credentialSubject"]["properties"]
 consent_credential = Validator(consent_schema)
 consent = Validator(subject["privateTermsDigest"])
@@ -385,38 +387,36 @@ def check_disclosure(cap, grant):
     assert valid("disclosure", caveats[0])
 
 
-CARD_FIELDS = {
-    citizen_card_type: ("given_name", "family_name"),
-    "NameCard": ("name",),
+CARDS = {
+    "CitizenCardCredential": (
+        "citizenCard",
+        citizen_card_type,
+        ("given_name", "family_name"),
+    ),
+    "NameCard": ("nameCard", "NameCard", ("name",)),
 }
 
 
-def card_type(card):
-    if "CitizenCardCredential" in card["type"]:
-        return citizen_card_type
-    return card["type"][1]
-
-
-def check_shown_card(card, signed_at):
-    """Shape, dates and name of card evidence. Gives the name."""
-    fields = CARD_FIELDS[card_type(card)]
-    always = {"@context", "type", "issuer", "validFrom", "validUntil"}
-    assert set(card) == always | {"credentialStatus", "credentialSubject", "proof"}
-    assert set(card["credentialSubject"]) == {"id", *fields}
-    assert len(j(card)) <= 8192
-    assert card["validFrom"] <= signed_at < card["validUntil"]
-    return " ".join(card["credentialSubject"][f] for f in fields)
-
-
-def outcome(credential, vector):
-    """What a file verifier reports. The ICA signature and time stamp are taken as checked."""
+def outcome(credential, vector, later=None):
+    """What a file verifier reports about the person. The ICA signature, its issuer and the
+    time stamp are taken as checked. `later` is what status lists and CRLs say now."""
     try:
-        return read_outcome(credential, vector)
+        results = check_person(credential, vector, {**vector["later"], **(later or {})})
     except (AssertionError, KeyError, ValueError, InvalidSignature):
         return "invalid"
+    if isinstance(results, str):
+        return results
+    if False in results.values():
+        return "invalid"
+    return "undetermined" if None in results.values() else "confirmed"
 
 
-def read_outcome(credential, vector):
+def holds(check, *args):
+    return not rejected(check, *args)
+
+
+def check_person(credential, vector, later):
+    """An outcome, or for a public grant each check: True, False, or None if it can't be done."""
     about, signed_at = credential["credentialSubject"], vector["signed_at"]
     evidence = {}
     for e in credential["evidence"]:
@@ -444,30 +444,103 @@ def read_outcome(credential, vector):
     kind = {"card": "Card", "x5c": "Certificate"}[caveat["evidenceType"]]
     assert list(evidence) == ["CawgPrincipal" + kind + "Evidence"]
     ((shown,),) = evidence.values()
+    extra = {"card": "statusList", "x5c": "crls"}[caveat["evidenceType"]]
+    assert set(shown) <= {"type", caveat["evidenceType"], extra}
     value = shown[caveat["evidenceType"]]
     assert caveat == disclosure("public", value)
-    if kind == "Certificate":
-        certs = [x509.load_der_x509_certificate(base64.b64decode(c)) for c in value]
-        anchor = x509.load_der_x509_certificate(
-            base64.b64decode(vector["trusted"]["root"])
-        )
-        for cert, issuer in zip(certs, [*certs[1:], anchor]):
-            cert.verify_directly_issued_by(issuer)
-            at = datetime.fromisoformat(signed_at)
-            assert cert.not_valid_before_utc <= at < cert.not_valid_after_utc
-        assert certs[0].public_key() == public(principal)
-        name = certs[0].subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value
-        assert identity["name"] == name
-        return "confirmed"
-    assert value["credentialSubject"]["id"] == principal
-    assert check_shown_card(value, signed_at) == identity["name"]
-    # scripts/citizen_card.mjs checks the other kind of proof
-    if value["proof"]["cryptosuite"] == "eddsa-jcs-2022":
-        verify_di(value, [value["issuer"]])
-    else:
-        assert value["proof"]["cryptosuite"] == "ecdsa-sd-2023"
-    trusted = {"issuer": value["issuer"], "type": card_type(value)}
-    return "confirmed" if trusted in vector["trusted"]["cards"] else "undetermined"
+    check = check_shown_certificate if kind == "Certificate" else check_shown_card
+    return check(value, shown.get(extra), principal, identity, vector, later)
+
+
+def check_shown_card(card, status_list, principal, identity, vector, later):
+    definition, kind, fields = CARDS[card["type"][1]]
+    signed_at = vector["signed_at"]
+    subject = card["credentialSubject"]
+    fits = Validator(
+        {"$ref": "#/$defs/" + definition, "$defs": card_evidence_schema["$defs"]}
+    ).is_valid(card)
+    results = {
+        "schema": fits and len(j(card)) <= 8192,
+        "holder": subject["id"] == principal,
+        "name": " ".join(str(subject.get(f)) for f in fields) == identity.get("name"),
+        "dates": card["validFrom"] <= signed_at < card["validUntil"],
+        "issuer": {"issuer": card["issuer"], "type": kind} in vector["trusted"]["cards"]
+        or None,
+        "status": card_status(card, status_list, signed_at, later["status"]),
+    }
+    # scripts/citizen_card.mjs checks the proof of a Citizen Card
+    if card["proof"]["cryptosuite"] == "eddsa-jcs-2022":
+        results["proof"] = holds(verify_di, card, [card["issuer"]])
+    return results
+
+
+def card_status(card, status_list, signed_at, current):
+    """Whether the card was good at the time of signing."""
+    entry = card["credentialStatus"]
+    if (
+        status_list
+        and status_list["issuer"] == card["issuer"]
+        and status_list["id"] == entry["statusListCredential"]
+        and status_list["credentialSubject"]["statusPurpose"] == "revocation"
+        and status_list["validFrom"] <= signed_at < status_list["validUntil"]
+        and holds(verify_di, status_list, [card["issuer"]])
+    ):
+        bits = gzip.decompress(decode(status_list["credentialSubject"]["encodedList"][1:]))
+        index = int(entry["statusListIndex"])
+        return not bits[index // 8] & (0x80 >> index % 8)
+    return {"active": True, "revoked": None, "unknown": None}[current]
+
+
+def check_shown_certificate(x5c, crls, principal, identity, vector, later):
+    certs = [x509.load_der_x509_certificate(base64.b64decode(c)) for c in x5c]
+    anchor = x509.load_der_x509_certificate(
+        base64.b64decode(vector["trusted"]["root"])
+    )
+    at = datetime.fromisoformat(vector["signed_at"])
+    leaf = certs[0]
+    name = leaf.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value
+    for cert, issuer in zip(certs, [*certs[1:], anchor]):
+        cert.verify_directly_issued_by(issuer)
+    return {
+        "dates": all(
+            c.not_valid_before_utc <= at < c.not_valid_after_utc for c in certs
+        ),
+        "key": leaf.public_key() == public(principal),
+        "name": identity.get("name") == name,
+        # The chain has the leaf and the root, so there is one CRL
+        "status": certificate_status(leaf, anchor, crls, at, later["crl"]),
+    }
+
+
+def certificate_status(cert, issuer, crls, at, current):
+    """Whether the certificate was good at the time of signing."""
+
+    def read_crl(text):
+        found = x509.load_der_x509_crl(base64.b64decode(text))
+        assert found.issuer == issuer.subject
+        assert found.is_signature_valid(issuer.public_key())
+        return found
+
+    for text in crls or []:
+        then = read_crl(text)
+        end = min(then.next_update_utc, then.last_update_utc + timedelta(days=1))
+        if then.last_update_utc <= at < end:
+            entry = then.get_revoked_certificate_by_serial_number(cert.serial_number)
+            return entry is None
+    later = read_crl(current)
+    if not at < later.last_update_utc < cert.not_valid_after_utc:
+        return None
+    entry = later.get_revoked_certificate_by_serial_number(cert.serial_number)
+    if entry is None:
+        return True
+    found = {type(e.value): e.value for e in entry.extensions}
+    since = found.get(x509.InvalidityDate)
+    dates = [entry.revocation_date_utc] + ([since.invalidity_date_utc] if since else [])
+    if min(dates) <= at:
+        return False
+    reason = found.get(x509.CRLReason)
+    compromised = reason and reason.reason == x509.ReasonFlags.key_compromise
+    return None if compromised and not since else True
 
 
 def check_card(card, request, holder):
@@ -740,7 +813,7 @@ def run():
             )
         if name == "card-evidence":
             for c in v["cases"]:
-                found = outcome(c["credential"], v)
+                found = outcome(c["credential"], v, c.get("later"))
                 assert found == c["outcome"], (c["case"], found)
         if name in ("revoke", "withdraw"):
             body = messages[1]["body"]

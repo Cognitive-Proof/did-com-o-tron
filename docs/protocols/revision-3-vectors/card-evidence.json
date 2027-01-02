@@ -46,6 +46,10 @@
       ]
     }
   ],
+  "later": {
+    "status": "active",
+    "crl": "MIGLMD8CAQEwBQYDK2VwMBUxEzARBgNVBAMMCkZpeHR1cmUgQ0EXDTI3MDExNTEwMDAwMFoXDTI3MDExNTExMDAwMFowBQYDK2VwA0EArsVM66gtmBVUi36E+u3lUzzsIK4WUxyLCGGbkqTkklTK6ybRlUe1zFMfm6Dp7dgFmyrBAO+sYsLrw1Whq9uaDg=="
+  },
   "cases": [
     {
       "case": "a Citizen Card",
@@ -529,7 +533,7 @@
                       "type": "CawgDelegationDisclosure",
                       "attribution": "public",
                       "evidenceType": "x5c",
-                      "evidenceDigest": "zYi1AHTEqQ8BdbEOseQYQ1iJ778EFxJy86luUPZeahY"
+                      "evidenceDigest": "iMF1msUAR2rmpBbGHrq9tK-Jk49WSis4T6vpPSVliS4"
                     }
                   ],
                   "proof": {
@@ -548,10 +552,10 @@
                     "capabilityChain": [
                       "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc"
                     ],
-                    "proofValue": "z5TtNmnwkpXjwHKozZo7xebM2kGEmF7Rp2DbQBKJSqvGJyHvW6ZKL9GXxLv1ArtZUMajBbMS5MqDnGDTgWWwGvd2D"
+                    "proofValue": "z2LaAKFr6BdUMRrFBYQ5ZDuKo89syTY1Qam1E2q1ScUdA1md29gXu2geYm8PyadBfDeYVzui6xk6PiGdcmJcK4wk1"
                   }
                 },
-                "proofValue": "z4HccAnKiVgCJtWGydULJfZXqap8ZxzaLhkYNNrdq4GCVAkEJzSfY3bv9Wx8GsYbXsjzFobpHFbzVW1iaCGHnLGub"
+                "proofValue": "z4PFCUqYTuUJsG8uUqE96hT3WuGYkaL9ueSk6cSzNBLsUMBoU4uZo6Da1KK82PNysp89UAcf5A5aCdjr5XLPtL6Ru"
               }
             }
           },
@@ -2553,8 +2557,8 @@
       }
     },
     {
-      "case": "no name, and none given",
-      "outcome": "not_named",
+      "case": "a card of an untrusted issuer, and another name",
+      "outcome": "invalid",
       "credential": {
         "@context": [
           "https://www.w3.org/ns/credentials/v2",
@@ -2568,13 +2572,14 @@
         "issuer": "did:web:example.org",
         "validFrom": "2027-01-15T08:00:00Z",
         "credentialSubject": {
-          "id": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+          "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
           "verifiedIdentities": [
             {
-              "type": "dev.utopia-world.pseudonym",
+              "type": "cawg.document_verification",
+              "name": "Ada Example",
               "provider": {
-                "id": "https://example.org",
-                "name": "Example service"
+                "id": "https://cards.example",
+                "name": "Example Card Office"
               },
               "verifiedAt": "2027-01-15T08:00:00Z"
             }
@@ -2632,7 +2637,7 @@
                 "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
                 "proofPurpose": "capabilityInvocation",
                 "created": "2027-01-15T08:00:00Z",
-                "invocationTarget": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+                "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
                 "capabilityAction": "cawg.editor",
                 "capability": {
                   "@context": [
@@ -2643,8 +2648,8 @@
                     "https://cawg.io/delegation/disclosure/v3"
                   ],
                   "id": "urn:uuid:c797495a-3312-5c46-a7d8-33cb5307153e",
-                  "invocationTarget": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
-                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+                  "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
                   "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
                   "allowedAction": [
                     "cawg.editor"
@@ -2665,7 +2670,9 @@
                     },
                     {
                       "type": "CawgDelegationDisclosure",
-                      "attribution": "pseudonymous"
+                      "attribution": "public",
+                      "evidenceType": "card",
+                      "evidenceDigest": "hROB1Zs9KvetV4lw05n5nug3hk9nfLXBTeUDnLtWC8A"
                     }
                   ],
                   "proof": {
@@ -2678,16 +2685,54 @@
                     ],
                     "type": "DataIntegrityProof",
                     "cryptosuite": "eddsa-jcs-2022",
-                    "verificationMethod": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy#z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+                    "verificationMethod": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94#z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
                     "proofPurpose": "capabilityDelegation",
                     "created": "2027-01-15T08:00:00Z",
                     "capabilityChain": [
-                      "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy"
+                      "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94"
                     ],
-                    "proofValue": "z5nrBChiVPh5LRJ64c9nLbXVFQ31CME8m6ZKHqRnNnp6owu5FFY3rZGkenztwfr3y651jUnRVrH6NeUnfKREweodW"
+                    "proofValue": "z2Hif9Ct3BYDMeYkj9cqDj77Yun8SnJ9aMH7Ce8HmF4XynYn8mxKwVs4GMJQej3EoNdpaZjD7Eqhra88xdPCCmtXf"
                   }
                 },
-                "proofValue": "z33r4qpnjCHAVDuxdLEecyTa2taBfyn8fVCWWeWv6iXMGeGbiwVK7jGvwfRk95Ae4mic5NZZ5CKhU9jJqmsqt2gHL"
+                "proofValue": "z2Tk6juSDyxWHCjhEDA96j8dCNTgBknLDsWiF23b51BVXj19w23qn52p59qgykbPpAQ1DsVS24k7xKXXQiYpBgJdZ"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCardEvidence"
+            ],
+            "card": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2"
+              ],
+              "type": [
+                "VerifiableCredential",
+                "NameCard"
+              ],
+              "issuer": "did:key:z6MkmktM7P96QtqSYRNjtJYEcKJTu1gMZaDmUq55fawW98ga",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2028-01-15T08:00:00Z",
+              "credentialStatus": {
+                "type": "BitstringStatusListEntry",
+                "statusPurpose": "revocation",
+                "statusListIndex": "5",
+                "statusListCredential": "https://cards.example/status/1"
+              },
+              "credentialSubject": {
+                "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                "name": "Test Person"
+              },
+              "proof": {
+                "@context": [
+                  "https://www.w3.org/ns/credentials/v2"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6MkmktM7P96QtqSYRNjtJYEcKJTu1gMZaDmUq55fawW98ga#z6MkmktM7P96QtqSYRNjtJYEcKJTu1gMZaDmUq55fawW98ga",
+                "proofPurpose": "assertionMethod",
+                "created": "2027-01-15T08:00:00Z",
+                "proofValue": "z2SCdHMh6k6UFLDS3gBK6zNxWQSjE5YPXNDptdZekWaEmj9W7EvECyEi2Px87pRXN6xPEdWzvuKSjVnCRM5JZou54"
               }
             }
           }
@@ -2695,7 +2740,7 @@
       }
     },
     {
-      "case": "a name that was to be left out",
+      "case": "an extra member in the card's status entry",
       "outcome": "invalid",
       "credential": {
         "@context": [
@@ -2710,11 +2755,11 @@
         "issuer": "did:web:example.org",
         "validFrom": "2027-01-15T08:00:00Z",
         "credentialSubject": {
-          "id": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+          "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
           "verifiedIdentities": [
             {
               "type": "cawg.document_verification",
-              "name": "Ada Example",
+              "name": "Test Person",
               "provider": {
                 "id": "https://cards.example",
                 "name": "Example Card Office"
@@ -2775,7 +2820,7 @@
                 "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
                 "proofPurpose": "capabilityInvocation",
                 "created": "2027-01-15T08:00:00Z",
-                "invocationTarget": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+                "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
                 "capabilityAction": "cawg.editor",
                 "capability": {
                   "@context": [
@@ -2786,8 +2831,8 @@
                     "https://cawg.io/delegation/disclosure/v3"
                   ],
                   "id": "urn:uuid:9750cf05-4854-58eb-9d16-1c2079be16b4",
-                  "invocationTarget": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
-                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+                  "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
                   "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
                   "allowedAction": [
                     "cawg.editor"
@@ -2808,7 +2853,9 @@
                     },
                     {
                       "type": "CawgDelegationDisclosure",
-                      "attribution": "pseudonymous"
+                      "attribution": "public",
+                      "evidenceType": "card",
+                      "evidenceDigest": "4sq6ZM-eC9E6rqPmZ6KCkxe0kYlnvpGco4lUOtFzMlA"
                     }
                   ],
                   "proof": {
@@ -2821,16 +2868,55 @@
                     ],
                     "type": "DataIntegrityProof",
                     "cryptosuite": "eddsa-jcs-2022",
-                    "verificationMethod": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy#z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+                    "verificationMethod": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94#z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
                     "proofPurpose": "capabilityDelegation",
                     "created": "2027-01-15T08:00:00Z",
                     "capabilityChain": [
-                      "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy"
+                      "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94"
                     ],
-                    "proofValue": "zNNWuzgQEvdGg75bByEhKJmHQEfjTXKwRBSQw864zTp5wRp5DuAePKVSHuKPagD8uFXAcKQozf4J846DSWvsfT7J"
+                    "proofValue": "z5AH14Fxx1qyyRPndJzLsUXnWACwKaHqjixehyk2a4TNyhPedhGTL7gDFXSWYgEzPU22BVREK8QyBBA4GpVJvmYV5"
                   }
                 },
-                "proofValue": "z4nAoRFFf3VYg5ZNJjryUmzSPRPWBzDmXFsMqZtG47FgKMA2kBttqFm5dTujSWFR9xRPF844787nTSYVoUqxiQT74"
+                "proofValue": "z4MDVMRV6JkdGF2EHD7xbX6w1TEAPk1UA1aYbFfRuxJ1Haoi6qQVsXZPSsEuf41y7hfxYDoSa75wu8goVEfkui4mU"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCardEvidence"
+            ],
+            "card": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2"
+              ],
+              "type": [
+                "VerifiableCredential",
+                "NameCard"
+              ],
+              "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2028-01-15T08:00:00Z",
+              "credentialStatus": {
+                "type": "BitstringStatusListEntry",
+                "statusPurpose": "revocation",
+                "statusListIndex": "5",
+                "statusListCredential": "https://cards.example/status/1",
+                "note": "UT-00000001"
+              },
+              "credentialSubject": {
+                "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                "name": "Test Person"
+              },
+              "proof": {
+                "@context": [
+                  "https://www.w3.org/ns/credentials/v2"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg#z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+                "proofPurpose": "assertionMethod",
+                "created": "2027-01-15T08:00:00Z",
+                "proofValue": "z2ANvKEvxz2VR2Q41nGM2uk9R2KZY4P6QXQNMDEsaBVnHk13aoyw3gqEpowHj4kNrwKSbGccKkNwNrxiGbDWM2z7Y"
               }
             }
           }
@@ -2838,8 +2924,11 @@
       }
     },
     {
-      "case": "a card that was to be left out",
-      "outcome": "invalid",
+      "case": "the card is revoked now",
+      "outcome": "undetermined",
+      "later": {
+        "status": "revoked"
+      },
       "credential": {
         "@context": [
           "https://www.w3.org/ns/credentials/v2",
@@ -2856,10 +2945,11 @@
           "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
           "verifiedIdentities": [
             {
-              "type": "dev.utopia-world.pseudonym",
+              "type": "cawg.document_verification",
+              "name": "Test Person",
               "provider": {
-                "id": "https://example.org",
-                "name": "Example service"
+                "id": "https://cards.example",
+                "name": "Example Card Office"
               },
               "verifiedAt": "2027-01-15T08:00:00Z"
             }
@@ -2950,6 +3040,2621 @@
                     },
                     {
                       "type": "CawgDelegationDisclosure",
+                      "attribution": "public",
+                      "evidenceType": "card",
+                      "evidenceDigest": "Nwvps7Dk0_bueR8E22VT6i2MT-e6IIVFvI0d5wSUMrc"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94#z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94"
+                    ],
+                    "proofValue": "z3i67kuPNpAawAszxw5bCWMqWbEFSghPYSqMLmex9HyKFBp7trR8aGxm5gqhF2RPswoSuBxzQbdsv15AqmJuTudVY"
+                  }
+                },
+                "proofValue": "z2RpW92TNyQh6cvEbWgy7gc9zTr7hxLPu7ysC2pSYXVtTn1cdsmCFo7CrSdfUhBnB6HL5HWdhc1Vtp7QFCTPengR1"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCardEvidence"
+            ],
+            "card": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2"
+              ],
+              "type": [
+                "VerifiableCredential",
+                "NameCard"
+              ],
+              "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2028-01-15T08:00:00Z",
+              "credentialStatus": {
+                "type": "BitstringStatusListEntry",
+                "statusPurpose": "revocation",
+                "statusListIndex": "5",
+                "statusListCredential": "https://cards.example/status/1"
+              },
+              "credentialSubject": {
+                "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                "name": "Test Person"
+              },
+              "proof": {
+                "@context": [
+                  "https://www.w3.org/ns/credentials/v2"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg#z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+                "proofPurpose": "assertionMethod",
+                "created": "2027-01-15T08:00:00Z",
+                "proofValue": "z2aDSRg1iQbbt9o8ga3Y72VfKyepSc2Sg5De4muXVr8yv3Rg9TwghWCjNCnmN2rApeuvepSSQZkXnKTD9yMQm5ZX1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "the card's status can't be read now",
+      "outcome": "undetermined",
+      "later": {
+        "status": "unknown"
+      },
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+          "verifiedIdentities": [
+            {
+              "type": "cawg.document_verification",
+              "name": "Test Person",
+              "provider": {
+                "id": "https://cards.example",
+                "name": "Example Card Office"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:443b31fa-7ff0-5941-a85d-91e966536a3e",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:99d42d4d-c13c-54d2-a366-9e898672e381",
+                  "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
+                      "attribution": "public",
+                      "evidenceType": "card",
+                      "evidenceDigest": "Nwvps7Dk0_bueR8E22VT6i2MT-e6IIVFvI0d5wSUMrc"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94#z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94"
+                    ],
+                    "proofValue": "z5ChtWe6LuwRLuFskeHTAcaxu7YHFETUSC7G1curhWm37McTcvTpZBkftKVW7JKXrdiY3M8g6mKShsRtyMqYx5DSx"
+                  }
+                },
+                "proofValue": "z2JJK2MfsgKEEyLFk8R9rMq4RxwHGAnXjQVaxiRY1aNk6ScNtfNpexHqFysmErNoXAu7Hi6EcyZUHknj2Lb1E77sQ"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCardEvidence"
+            ],
+            "card": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2"
+              ],
+              "type": [
+                "VerifiableCredential",
+                "NameCard"
+              ],
+              "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2028-01-15T08:00:00Z",
+              "credentialStatus": {
+                "type": "BitstringStatusListEntry",
+                "statusPurpose": "revocation",
+                "statusListIndex": "5",
+                "statusListCredential": "https://cards.example/status/1"
+              },
+              "credentialSubject": {
+                "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                "name": "Test Person"
+              },
+              "proof": {
+                "@context": [
+                  "https://www.w3.org/ns/credentials/v2"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg#z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+                "proofPurpose": "assertionMethod",
+                "created": "2027-01-15T08:00:00Z",
+                "proofValue": "z2aDSRg1iQbbt9o8ga3Y72VfKyepSc2Sg5De4muXVr8yv3Rg9TwghWCjNCnmN2rApeuvepSSQZkXnKTD9yMQm5ZX1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "revoked now, good in status evidence from the time of signing",
+      "outcome": "confirmed",
+      "later": {
+        "status": "revoked"
+      },
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+          "verifiedIdentities": [
+            {
+              "type": "cawg.document_verification",
+              "name": "Test Person",
+              "provider": {
+                "id": "https://cards.example",
+                "name": "Example Card Office"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:5b1db605-01e3-5ef6-b245-09298fc15d08",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:80488f74-e62e-5888-b539-8ca8d319e5b6",
+                  "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
+                      "attribution": "public",
+                      "evidenceType": "card",
+                      "evidenceDigest": "Nwvps7Dk0_bueR8E22VT6i2MT-e6IIVFvI0d5wSUMrc"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94#z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94"
+                    ],
+                    "proofValue": "z5aKMxMHdbKWFa9QxJ9wQBLrhCApirBaF9MPAhHmXyEA5fX5q5NjmfJZDstfiUap8jpoDzZoDHaVKojrrMQPC23BV"
+                  }
+                },
+                "proofValue": "z5K8GWpvDdxpxD6Skq8TLCmqSAs1Gm8yZWftQyvN5UpMqSd5YMqAiGPiNiRRFaHXt6Rc3zuep5rA95eF1MRG4LAUe"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCardEvidence"
+            ],
+            "card": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2"
+              ],
+              "type": [
+                "VerifiableCredential",
+                "NameCard"
+              ],
+              "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2028-01-15T08:00:00Z",
+              "credentialStatus": {
+                "type": "BitstringStatusListEntry",
+                "statusPurpose": "revocation",
+                "statusListIndex": "5",
+                "statusListCredential": "https://cards.example/status/1"
+              },
+              "credentialSubject": {
+                "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                "name": "Test Person"
+              },
+              "proof": {
+                "@context": [
+                  "https://www.w3.org/ns/credentials/v2"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg#z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+                "proofPurpose": "assertionMethod",
+                "created": "2027-01-15T08:00:00Z",
+                "proofValue": "z2aDSRg1iQbbt9o8ga3Y72VfKyepSc2Sg5De4muXVr8yv3Rg9TwghWCjNCnmN2rApeuvepSSQZkXnKTD9yMQm5ZX1"
+              }
+            },
+            "statusList": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2"
+              ],
+              "id": "https://cards.example/status/1",
+              "type": [
+                "VerifiableCredential",
+                "BitstringStatusListCredential"
+              ],
+              "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2027-01-16T08:00:00Z",
+              "credentialSubject": {
+                "id": "https://cards.example/status/1#list",
+                "type": "BitstringStatusList",
+                "statusPurpose": "revocation",
+                "encodedList": "uH4sIAAAAAAAC_-3BMQEAAADCoPVPbQwfoAAAAAAAAAAAAAAAAAAAAIC3AYbSVKsAQAAA"
+              },
+              "proof": {
+                "@context": [
+                  "https://www.w3.org/ns/credentials/v2"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg#z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+                "proofPurpose": "assertionMethod",
+                "created": "2027-01-15T08:00:00Z",
+                "proofValue": "z4UeUheqoNpThFmB3UDmN839AGZTd5AnMUxfbWqJum3GSsuZJuPnZ1KrcQPZxofhvWLCe151MVST2xuzZkUJCLVes"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "revoked in status evidence from the time of signing",
+      "outcome": "invalid",
+      "later": {
+        "status": "revoked"
+      },
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+          "verifiedIdentities": [
+            {
+              "type": "cawg.document_verification",
+              "name": "Test Person",
+              "provider": {
+                "id": "https://cards.example",
+                "name": "Example Card Office"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:a80dec5c-bde1-5877-9c68-0c1e38157834",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:4cb7840f-23a1-5faa-bd7b-09f09d51ff06",
+                  "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
+                      "attribution": "public",
+                      "evidenceType": "card",
+                      "evidenceDigest": "Nwvps7Dk0_bueR8E22VT6i2MT-e6IIVFvI0d5wSUMrc"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94#z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94"
+                    ],
+                    "proofValue": "zkKGorooxnmCbGFnRohuBLKYMQjZYJjUxkmDcZtkfgqB88BgXZWBWGf7qDpH1Hk8mLUqhEVjTc8fJppeTToZwXPW"
+                  }
+                },
+                "proofValue": "z2ahJkK3yRJGzzaMw1uBhuPf3kjgSxsxZ85J2QhvyWSEqBY1fjz51BatQqvBukJVZJzfb9VHmFrA1wQA8NAa4swzj"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCardEvidence"
+            ],
+            "card": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2"
+              ],
+              "type": [
+                "VerifiableCredential",
+                "NameCard"
+              ],
+              "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2028-01-15T08:00:00Z",
+              "credentialStatus": {
+                "type": "BitstringStatusListEntry",
+                "statusPurpose": "revocation",
+                "statusListIndex": "5",
+                "statusListCredential": "https://cards.example/status/1"
+              },
+              "credentialSubject": {
+                "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                "name": "Test Person"
+              },
+              "proof": {
+                "@context": [
+                  "https://www.w3.org/ns/credentials/v2"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg#z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+                "proofPurpose": "assertionMethod",
+                "created": "2027-01-15T08:00:00Z",
+                "proofValue": "z2aDSRg1iQbbt9o8ga3Y72VfKyepSc2Sg5De4muXVr8yv3Rg9TwghWCjNCnmN2rApeuvepSSQZkXnKTD9yMQm5ZX1"
+              }
+            },
+            "statusList": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2"
+              ],
+              "id": "https://cards.example/status/1",
+              "type": [
+                "VerifiableCredential",
+                "BitstringStatusListCredential"
+              ],
+              "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2027-01-16T08:00:00Z",
+              "credentialSubject": {
+                "id": "https://cards.example/status/1#list",
+                "type": "BitstringStatusList",
+                "statusPurpose": "revocation",
+                "encodedList": "uH4sIAAAAAAAC_-3BIQEAAAACIIP_NzvDAjQAAAAAAAAAAAAAAAAAAADA2wC5foOwAEAAAA"
+              },
+              "proof": {
+                "@context": [
+                  "https://www.w3.org/ns/credentials/v2"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg#z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+                "proofPurpose": "assertionMethod",
+                "created": "2027-01-15T08:00:00Z",
+                "proofValue": "zdU8zqvGVAbdf42nRvyRUmuSHB6Z5bKiKukbatV8BqTozWzh6kL25gXJWr5M9iHpeWmnEC6kXUbJQiK2xqZHThSg"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "revoked now, status evidence from the day before",
+      "outcome": "undetermined",
+      "later": {
+        "status": "revoked"
+      },
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+          "verifiedIdentities": [
+            {
+              "type": "cawg.document_verification",
+              "name": "Test Person",
+              "provider": {
+                "id": "https://cards.example",
+                "name": "Example Card Office"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:c4980e90-fb19-5f3a-95e7-f2e95118ec28",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:0cd1df7d-a808-5add-a160-b28d8bed99e0",
+                  "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
+                      "attribution": "public",
+                      "evidenceType": "card",
+                      "evidenceDigest": "Nwvps7Dk0_bueR8E22VT6i2MT-e6IIVFvI0d5wSUMrc"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94#z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94"
+                    ],
+                    "proofValue": "z48atnA1waUU5Y3sLmXy2R6PYq2NSVEwZ9E2n7sLFUhsSMvpuoL9uyLV4YHHJ21a65CGrrJWnP3NNtxjs9pm7M3v1"
+                  }
+                },
+                "proofValue": "z9yyYGkfBJkHumVEv35yVMT6SDgrV8xkuF24NhbsAPaKjzmxz46KpB6xoSe66c2YapqdCYYCzbEhVyze2ZRHhURK"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCardEvidence"
+            ],
+            "card": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2"
+              ],
+              "type": [
+                "VerifiableCredential",
+                "NameCard"
+              ],
+              "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2028-01-15T08:00:00Z",
+              "credentialStatus": {
+                "type": "BitstringStatusListEntry",
+                "statusPurpose": "revocation",
+                "statusListIndex": "5",
+                "statusListCredential": "https://cards.example/status/1"
+              },
+              "credentialSubject": {
+                "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                "name": "Test Person"
+              },
+              "proof": {
+                "@context": [
+                  "https://www.w3.org/ns/credentials/v2"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg#z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+                "proofPurpose": "assertionMethod",
+                "created": "2027-01-15T08:00:00Z",
+                "proofValue": "z2aDSRg1iQbbt9o8ga3Y72VfKyepSc2Sg5De4muXVr8yv3Rg9TwghWCjNCnmN2rApeuvepSSQZkXnKTD9yMQm5ZX1"
+              }
+            },
+            "statusList": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2"
+              ],
+              "id": "https://cards.example/status/1",
+              "type": [
+                "VerifiableCredential",
+                "BitstringStatusListCredential"
+              ],
+              "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+              "validFrom": "2027-01-14T08:00:00Z",
+              "validUntil": "2027-01-15T08:00:00Z",
+              "credentialSubject": {
+                "id": "https://cards.example/status/1#list",
+                "type": "BitstringStatusList",
+                "statusPurpose": "revocation",
+                "encodedList": "uH4sIAAAAAAAC_-3BMQEAAADCoPVPbQwfoAAAAAAAAAAAAAAAAAAAAIC3AYbSVKsAQAAA"
+              },
+              "proof": {
+                "@context": [
+                  "https://www.w3.org/ns/credentials/v2"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg#z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+                "proofPurpose": "assertionMethod",
+                "created": "2027-01-15T08:00:00Z",
+                "proofValue": "z5SyS6yv6QDHLp9nCDdmSauUABn1cGPq1U9rjgkPoCmsZNgGSwaGsxoq6Pox8NqseVdZPszH3CRzQ2GejRy1kKXrr"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "revoked now, status evidence by somebody else",
+      "outcome": "undetermined",
+      "later": {
+        "status": "revoked"
+      },
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+          "verifiedIdentities": [
+            {
+              "type": "cawg.document_verification",
+              "name": "Test Person",
+              "provider": {
+                "id": "https://cards.example",
+                "name": "Example Card Office"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:76cc2388-919a-519d-b93b-47a71edefb1b",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:7308c94e-92ae-5f67-8aee-1a5edfe59d52",
+                  "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
+                      "attribution": "public",
+                      "evidenceType": "card",
+                      "evidenceDigest": "Nwvps7Dk0_bueR8E22VT6i2MT-e6IIVFvI0d5wSUMrc"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94#z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94"
+                    ],
+                    "proofValue": "z2dYKSkSVyuu7P6R4jtBRGiwpEHkPLwPDDgDpmFYq2ypn8EYfjPgn9HH6EWwee7xsgK1aRyFpFRCX5bg5PosQSUrB"
+                  }
+                },
+                "proofValue": "z5EWYAPVgnixGcoBu1rcvTvJvuJwx7iyph22pnvwKqD3D4DystbnDNgQTBubEborbaJfuB3UW4Z4PKzdfASSgDcns"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCardEvidence"
+            ],
+            "card": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2"
+              ],
+              "type": [
+                "VerifiableCredential",
+                "NameCard"
+              ],
+              "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2028-01-15T08:00:00Z",
+              "credentialStatus": {
+                "type": "BitstringStatusListEntry",
+                "statusPurpose": "revocation",
+                "statusListIndex": "5",
+                "statusListCredential": "https://cards.example/status/1"
+              },
+              "credentialSubject": {
+                "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                "name": "Test Person"
+              },
+              "proof": {
+                "@context": [
+                  "https://www.w3.org/ns/credentials/v2"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg#z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+                "proofPurpose": "assertionMethod",
+                "created": "2027-01-15T08:00:00Z",
+                "proofValue": "z2aDSRg1iQbbt9o8ga3Y72VfKyepSc2Sg5De4muXVr8yv3Rg9TwghWCjNCnmN2rApeuvepSSQZkXnKTD9yMQm5ZX1"
+              }
+            },
+            "statusList": {
+              "@context": [
+                "https://www.w3.org/ns/credentials/v2"
+              ],
+              "id": "https://cards.example/status/1",
+              "type": [
+                "VerifiableCredential",
+                "BitstringStatusListCredential"
+              ],
+              "issuer": "did:key:z6Mkvj5jB36WZzBC7s1uz42fbRRqW2pZtNUdTJS8mgK9hQGg",
+              "validFrom": "2027-01-15T08:00:00Z",
+              "validUntil": "2027-01-16T08:00:00Z",
+              "credentialSubject": {
+                "id": "https://cards.example/status/1#list",
+                "type": "BitstringStatusList",
+                "statusPurpose": "revocation",
+                "encodedList": "uH4sIAAAAAAAC_-3BMQEAAADCoPVPbQwfoAAAAAAAAAAAAAAAAAAAAIC3AYbSVKsAQAAA"
+              },
+              "proof": {
+                "@context": [
+                  "https://www.w3.org/ns/credentials/v2"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6MkmktM7P96QtqSYRNjtJYEcKJTu1gMZaDmUq55fawW98ga#z6MkmktM7P96QtqSYRNjtJYEcKJTu1gMZaDmUq55fawW98ga",
+                "proofPurpose": "assertionMethod",
+                "created": "2027-01-15T08:00:00Z",
+                "proofValue": "z5o1Rvomfo4SmBJZu1cgF4KE1KCrpbuut1UhMDNeqXgrbi7M6PpGdvA3WXQNram2Sscv7QjQAEH32UTu8Juab4Hqr"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "the certificate was revoked before signing",
+      "outcome": "invalid",
+      "later": {
+        "crl": "MIGhMFUCAQEwBQYDK2VwMBUxEzARBgNVBAMMCkZpeHR1cmUgQ0EXDTI3MDExNTEwMDAwMFoXDTI3MDExNTExMDAwMFowFDASAgEQFw0yNzAxMTUwODAwMzBaMAUGAytlcANBAHM4R7xNK1B7Shlb394NGhshJ78MXHAjmyHcfq6fQCmHRcGFaRc3g6HycMQs0sI+goQcsfYq8P/+U8UGhvtoUAY="
+      },
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+          "verifiedIdentities": [
+            {
+              "type": "cawg.document_verification",
+              "name": "test@example.org",
+              "provider": {
+                "id": "https://cards.example",
+                "name": "Example Card Office"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:5f60b94e-6058-52a9-a4b9-e1d9a6e2ca91",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:f2097b71-0ddb-5cd7-acaa-dc8ce5f5bc19",
+                  "invocationTarget": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
+                      "attribution": "public",
+                      "evidenceType": "x5c",
+                      "evidenceDigest": "iMF1msUAR2rmpBbGHrq9tK-Jk49WSis4T6vpPSVliS4"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc"
+                    ],
+                    "proofValue": "z2XPg3cXavGCwK6V1H6PrwMeVJ1Ysrx5exbhy3c6fEpsq6JhisySwLZfBAVKMy3JYD4EZfVm6KJ4hESFVWxub2EKS"
+                  }
+                },
+                "proofValue": "z4A5tVy9o7aYgVcEmuKMhEwqhk5qs5pmEkpHguPQfj5cVTr1Xs8gRpwjMb1NUZFC47XaUCvoLjJLrJLsAJHzqre5e"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCertificateEvidence"
+            ],
+            "x5c": [
+              "MIIBfTCCAS+gAwIBAgIBEDAFBgMrZXAwFTETMBEGA1UEAwwKRml4dHVyZSBDQTAeFw0yNzAxMTUwODAwMDBaFw0yNzAxMjUwODAwMDBaMBsxGTAXBgNVBAMMEHRlc3RAZXhhbXBsZS5vcmcwKjAFBgMrZXADIQDCY+Rj5Hgq84OvUTT+JNBWmfUt3UajLQa2jQuQVgYakaOBnTCBmjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDAdBgNVHQ4EFgQUUIH3tRVUB5iljpyIPYuMu76P0a4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wGwYDVR0RBBQwEoEQdGVzdEBleGFtcGxlLm9yZzAdBgNVHSUEFjAUBggrBgEFBQcDBAYIKwYBBQUHAyQwBQYDK2VwA0EA0hdVqZWPIY4/IsUZ+g2KSR/J8WdErkfzUj6vhMCzgANLzcPVy+rO3kUg039OLXun9GrExjGrSpZWb6dV3vC6Dg==",
+              "MIIBOzCB7qADAgECAgEBMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNDA4MDAwMFoXDTI4MDExNTA4MDAwMFowFTETMBEGA1UEAwwKRml4dHVyZSBDQTAqMAUGAytlcAMhAJsb/QAQBbThZzqi8LuIsrfGvudOo0H3+5QtLsu4wNWJo2MwYTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUYYSfPK5OeCd2T+iYqkkhPfegFs4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wBQYDK2VwA0EAUGpfx8iWBPa0K5tFfKVi3DVcgqdlud6qUCJIs73ZIe1eDh5BHriIYmK5euuJq34UFrPMIQATcLlVS12DgRlvDg=="
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case": "the certificate was revoked after signing",
+      "outcome": "confirmed",
+      "later": {
+        "crl": "MIGhMFUCAQEwBQYDK2VwMBUxEzARBgNVBAMMCkZpeHR1cmUgQ0EXDTI3MDExNTEwMDAwMFoXDTI3MDExNTExMDAwMFowFDASAgEQFw0yNzAxMTUwOTAwMDBaMAUGAytlcANBAORobfAu12JhE5igU+t9lO1XLz0N3JH8DmQQVKWbHmGiFCbAnApEACBucPuXakSis1cwvEbvpDm7EFyuqHV/OQA="
+      },
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+          "verifiedIdentities": [
+            {
+              "type": "cawg.document_verification",
+              "name": "test@example.org",
+              "provider": {
+                "id": "https://cards.example",
+                "name": "Example Card Office"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:28d3fae0-5600-556a-ab1e-52b2ef3c9e8c",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:22e91821-88cf-586b-b5d2-e94fd05e56e9",
+                  "invocationTarget": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
+                      "attribution": "public",
+                      "evidenceType": "x5c",
+                      "evidenceDigest": "iMF1msUAR2rmpBbGHrq9tK-Jk49WSis4T6vpPSVliS4"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc"
+                    ],
+                    "proofValue": "z46efLYXuo1BiZEVRDM9CjSWTyd1WWNGkUgy455F35vPU8SyT6YFiDifJnAfBYTYihF2xk1KPDSniKGPeNScANesA"
+                  }
+                },
+                "proofValue": "z99f2eri2GGsKnFPViKNuqNwseyFRytE1UoaztVYicWSG7v5h9MjY4ZTMZzaca4WN3S1Ro6S64DDXhgirZ3uMQxv"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCertificateEvidence"
+            ],
+            "x5c": [
+              "MIIBfTCCAS+gAwIBAgIBEDAFBgMrZXAwFTETMBEGA1UEAwwKRml4dHVyZSBDQTAeFw0yNzAxMTUwODAwMDBaFw0yNzAxMjUwODAwMDBaMBsxGTAXBgNVBAMMEHRlc3RAZXhhbXBsZS5vcmcwKjAFBgMrZXADIQDCY+Rj5Hgq84OvUTT+JNBWmfUt3UajLQa2jQuQVgYakaOBnTCBmjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDAdBgNVHQ4EFgQUUIH3tRVUB5iljpyIPYuMu76P0a4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wGwYDVR0RBBQwEoEQdGVzdEBleGFtcGxlLm9yZzAdBgNVHSUEFjAUBggrBgEFBQcDBAYIKwYBBQUHAyQwBQYDK2VwA0EA0hdVqZWPIY4/IsUZ+g2KSR/J8WdErkfzUj6vhMCzgANLzcPVy+rO3kUg039OLXun9GrExjGrSpZWb6dV3vC6Dg==",
+              "MIIBOzCB7qADAgECAgEBMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNDA4MDAwMFoXDTI4MDExNTA4MDAwMFowFTETMBEGA1UEAwwKRml4dHVyZSBDQTAqMAUGAytlcAMhAJsb/QAQBbThZzqi8LuIsrfGvudOo0H3+5QtLsu4wNWJo2MwYTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUYYSfPK5OeCd2T+iYqkkhPfegFs4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wBQYDK2VwA0EAUGpfx8iWBPa0K5tFfKVi3DVcgqdlud6qUCJIs73ZIe1eDh5BHriIYmK5euuJq34UFrPMIQATcLlVS12DgRlvDg=="
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case": "revoked after signing for a compromised key, since an unknown time",
+      "outcome": "undetermined",
+      "later": {
+        "crl": "MIGvMGMCAQEwBQYDK2VwMBUxEzARBgNVBAMMCkZpeHR1cmUgQ0EXDTI3MDExNTEwMDAwMFoXDTI3MDExNTExMDAwMFowIjAgAgEQFw0yNzAxMTUwOTAwMDBaMAwwCgYDVR0VBAMKAQEwBQYDK2VwA0EAh1RYtkdWWEIgplIRj7QY/vj9G0wm0M/PY4a0FlGd6DJtm/D2WpQnhMVxgTUI/7/RuIiHy251TN5Jcbx8Klw0Cg=="
+      },
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+          "verifiedIdentities": [
+            {
+              "type": "cawg.document_verification",
+              "name": "test@example.org",
+              "provider": {
+                "id": "https://cards.example",
+                "name": "Example Card Office"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:45940635-321d-5873-b2da-c0b8223ca2ec",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:ce79e3f8-a7ec-5af8-986e-421814a4cd5d",
+                  "invocationTarget": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
+                      "attribution": "public",
+                      "evidenceType": "x5c",
+                      "evidenceDigest": "iMF1msUAR2rmpBbGHrq9tK-Jk49WSis4T6vpPSVliS4"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc"
+                    ],
+                    "proofValue": "z2NAgDP8EvHpQBJpnyhiBjNF86pA6aNyjDspE1qMdFoUzRGUD5Z2VJpFwQRdbNw458fJ1duBfPvoefXnkNsLo9aBa"
+                  }
+                },
+                "proofValue": "zvW1k2hePmksmMQcJFLherYqJw3Dr9LC7BMLVhqG6PeM1NWVjRFf69VURBodXMNui2WyVwt3souDtYpivDX5SeBi"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCertificateEvidence"
+            ],
+            "x5c": [
+              "MIIBfTCCAS+gAwIBAgIBEDAFBgMrZXAwFTETMBEGA1UEAwwKRml4dHVyZSBDQTAeFw0yNzAxMTUwODAwMDBaFw0yNzAxMjUwODAwMDBaMBsxGTAXBgNVBAMMEHRlc3RAZXhhbXBsZS5vcmcwKjAFBgMrZXADIQDCY+Rj5Hgq84OvUTT+JNBWmfUt3UajLQa2jQuQVgYakaOBnTCBmjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDAdBgNVHQ4EFgQUUIH3tRVUB5iljpyIPYuMu76P0a4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wGwYDVR0RBBQwEoEQdGVzdEBleGFtcGxlLm9yZzAdBgNVHSUEFjAUBggrBgEFBQcDBAYIKwYBBQUHAyQwBQYDK2VwA0EA0hdVqZWPIY4/IsUZ+g2KSR/J8WdErkfzUj6vhMCzgANLzcPVy+rO3kUg039OLXun9GrExjGrSpZWb6dV3vC6Dg==",
+              "MIIBOzCB7qADAgECAgEBMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNDA4MDAwMFoXDTI4MDExNTA4MDAwMFowFTETMBEGA1UEAwwKRml4dHVyZSBDQTAqMAUGAytlcAMhAJsb/QAQBbThZzqi8LuIsrfGvudOo0H3+5QtLsu4wNWJo2MwYTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUYYSfPK5OeCd2T+iYqkkhPfegFs4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wBQYDK2VwA0EAUGpfx8iWBPa0K5tFfKVi3DVcgqdlud6qUCJIs73ZIe1eDh5BHriIYmK5euuJq34UFrPMIQATcLlVS12DgRlvDg=="
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case": "revoked after signing, for a key compromised before it",
+      "outcome": "invalid",
+      "later": {
+        "crl": "MIHJMH0CAQEwBQYDK2VwMBUxEzARBgNVBAMMCkZpeHR1cmUgQ0EXDTI3MDExNTEwMDAwMFoXDTI3MDExNTExMDAwMFowPDA6AgEQFw0yNzAxMTUwOTAwMDBaMCYwCgYDVR0VBAMKAQEwGAYDVR0YBBEYDzIwMjcwMTE1MDgwMDMwWjAFBgMrZXADQQBN+nZp7EA2iB9ldA8g1tyAkHMM0tvqjd+e/iOPnUULuWtoyEZNBaNvrTsNILy+pDVn91T5BQ5Xt8sxITRG5pgN"
+      },
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+          "verifiedIdentities": [
+            {
+              "type": "cawg.document_verification",
+              "name": "test@example.org",
+              "provider": {
+                "id": "https://cards.example",
+                "name": "Example Card Office"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:668e6534-7a17-5d7d-9054-07df71dbd375",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:9eb635cc-9ee4-5c7f-97f4-bf13177f22c8",
+                  "invocationTarget": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
+                      "attribution": "public",
+                      "evidenceType": "x5c",
+                      "evidenceDigest": "iMF1msUAR2rmpBbGHrq9tK-Jk49WSis4T6vpPSVliS4"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc"
+                    ],
+                    "proofValue": "z48W2wuDknUXFcFGjxF6kA2jtcYgwqdygT1byWY7UhH9CKJK2Z2r4C7crab2m9zDzDg5MkiyuYtkMNXUMCdAZq8Fy"
+                  }
+                },
+                "proofValue": "zbzgSc55akUXpVVdd9eS9JkVpC9TK4zNHVpwPiouRAULUshYvri7cW7RsmDRvrizne6d24N215KY7hT7aBKU4mo6"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCertificateEvidence"
+            ],
+            "x5c": [
+              "MIIBfTCCAS+gAwIBAgIBEDAFBgMrZXAwFTETMBEGA1UEAwwKRml4dHVyZSBDQTAeFw0yNzAxMTUwODAwMDBaFw0yNzAxMjUwODAwMDBaMBsxGTAXBgNVBAMMEHRlc3RAZXhhbXBsZS5vcmcwKjAFBgMrZXADIQDCY+Rj5Hgq84OvUTT+JNBWmfUt3UajLQa2jQuQVgYakaOBnTCBmjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDAdBgNVHQ4EFgQUUIH3tRVUB5iljpyIPYuMu76P0a4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wGwYDVR0RBBQwEoEQdGVzdEBleGFtcGxlLm9yZzAdBgNVHSUEFjAUBggrBgEFBQcDBAYIKwYBBQUHAyQwBQYDK2VwA0EA0hdVqZWPIY4/IsUZ+g2KSR/J8WdErkfzUj6vhMCzgANLzcPVy+rO3kUg039OLXun9GrExjGrSpZWb6dV3vC6Dg==",
+              "MIIBOzCB7qADAgECAgEBMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNDA4MDAwMFoXDTI4MDExNTA4MDAwMFowFTETMBEGA1UEAwwKRml4dHVyZSBDQTAqMAUGAytlcAMhAJsb/QAQBbThZzqi8LuIsrfGvudOo0H3+5QtLsu4wNWJo2MwYTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUYYSfPK5OeCd2T+iYqkkhPfegFs4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wBQYDK2VwA0EAUGpfx8iWBPa0K5tFfKVi3DVcgqdlud6qUCJIs73ZIe1eDh5BHriIYmK5euuJq34UFrPMIQATcLlVS12DgRlvDg=="
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case": "the only CRL is from before signing",
+      "outcome": "undetermined",
+      "later": {
+        "crl": "MIGLMD8CAQEwBQYDK2VwMBUxEzARBgNVBAMMCkZpeHR1cmUgQ0EXDTI3MDExNTA4MDAwMFoXDTI3MDExNTA5MDAwMFowBQYDK2VwA0EAQ4QwOJCncBwacBJrsP81AD/Gtpr7DJVpfe9P/E3RWFyOkDSWf68+qEgWN4HgQpz2HnqJN0BPLRiKMDbQYue7Cw=="
+      },
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+          "verifiedIdentities": [
+            {
+              "type": "cawg.document_verification",
+              "name": "test@example.org",
+              "provider": {
+                "id": "https://cards.example",
+                "name": "Example Card Office"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:a4b65e7e-b4b3-531c-8996-c4c19bf86fd2",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:7396b22a-9923-567b-9101-a7fc701052a7",
+                  "invocationTarget": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
+                      "attribution": "public",
+                      "evidenceType": "x5c",
+                      "evidenceDigest": "iMF1msUAR2rmpBbGHrq9tK-Jk49WSis4T6vpPSVliS4"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc"
+                    ],
+                    "proofValue": "z5yyrhyfAsfaEwzUKN94NQLaGjNezPWv3rLbdkLSM7q7hG6hUF299XSHt3NM85Zt349ZvApR7meLxuwN2ZwB8HvuT"
+                  }
+                },
+                "proofValue": "z2MtGmXBP5aZvooajVcQSJYMVhWCCDQkanyDSqvkVPAz6UmJdQ4V1d4nN2Ygxky9YEWsQDFL1LXNvSo3XyAG3HR2n"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCertificateEvidence"
+            ],
+            "x5c": [
+              "MIIBfTCCAS+gAwIBAgIBEDAFBgMrZXAwFTETMBEGA1UEAwwKRml4dHVyZSBDQTAeFw0yNzAxMTUwODAwMDBaFw0yNzAxMjUwODAwMDBaMBsxGTAXBgNVBAMMEHRlc3RAZXhhbXBsZS5vcmcwKjAFBgMrZXADIQDCY+Rj5Hgq84OvUTT+JNBWmfUt3UajLQa2jQuQVgYakaOBnTCBmjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDAdBgNVHQ4EFgQUUIH3tRVUB5iljpyIPYuMu76P0a4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wGwYDVR0RBBQwEoEQdGVzdEBleGFtcGxlLm9yZzAdBgNVHSUEFjAUBggrBgEFBQcDBAYIKwYBBQUHAyQwBQYDK2VwA0EA0hdVqZWPIY4/IsUZ+g2KSR/J8WdErkfzUj6vhMCzgANLzcPVy+rO3kUg039OLXun9GrExjGrSpZWb6dV3vC6Dg==",
+              "MIIBOzCB7qADAgECAgEBMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNDA4MDAwMFoXDTI4MDExNTA4MDAwMFowFTETMBEGA1UEAwwKRml4dHVyZSBDQTAqMAUGAytlcAMhAJsb/QAQBbThZzqi8LuIsrfGvudOo0H3+5QtLsu4wNWJo2MwYTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUYYSfPK5OeCd2T+iYqkkhPfegFs4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wBQYDK2VwA0EAUGpfx8iWBPa0K5tFfKVi3DVcgqdlud6qUCJIs73ZIe1eDh5BHriIYmK5euuJq34UFrPMIQATcLlVS12DgRlvDg=="
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case": "the same, with that CRL as status evidence",
+      "outcome": "confirmed",
+      "later": {
+        "crl": "MIGLMD8CAQEwBQYDK2VwMBUxEzARBgNVBAMMCkZpeHR1cmUgQ0EXDTI3MDExNTA4MDAwMFoXDTI3MDExNTA5MDAwMFowBQYDK2VwA0EAQ4QwOJCncBwacBJrsP81AD/Gtpr7DJVpfe9P/E3RWFyOkDSWf68+qEgWN4HgQpz2HnqJN0BPLRiKMDbQYue7Cw=="
+      },
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+          "verifiedIdentities": [
+            {
+              "type": "cawg.document_verification",
+              "name": "test@example.org",
+              "provider": {
+                "id": "https://cards.example",
+                "name": "Example Card Office"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:00950a61-a6ed-5ddd-9810-67c9c1acab42",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:714d3873-8434-52af-ae16-511d206b4e1e",
+                  "invocationTarget": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
+                      "attribution": "public",
+                      "evidenceType": "x5c",
+                      "evidenceDigest": "iMF1msUAR2rmpBbGHrq9tK-Jk49WSis4T6vpPSVliS4"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc"
+                    ],
+                    "proofValue": "z2DbBUPoo44TXwaS6g7hvWgmRPW6v7L4RUhMDyrYLuEN1W5HqNttnojSBmYjWc2HYzZCDniPcoYZddYrXxLwhKgAs"
+                  }
+                },
+                "proofValue": "z3GvGu7wcqS7xG8zPptknHLE1eoKpA2po3FRNpPusQ3EBiTCHTXvfJr8862ZZFDFEyUJ44FNPa842YT5LKTWAJ2zc"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCertificateEvidence"
+            ],
+            "x5c": [
+              "MIIBfTCCAS+gAwIBAgIBEDAFBgMrZXAwFTETMBEGA1UEAwwKRml4dHVyZSBDQTAeFw0yNzAxMTUwODAwMDBaFw0yNzAxMjUwODAwMDBaMBsxGTAXBgNVBAMMEHRlc3RAZXhhbXBsZS5vcmcwKjAFBgMrZXADIQDCY+Rj5Hgq84OvUTT+JNBWmfUt3UajLQa2jQuQVgYakaOBnTCBmjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDAdBgNVHQ4EFgQUUIH3tRVUB5iljpyIPYuMu76P0a4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wGwYDVR0RBBQwEoEQdGVzdEBleGFtcGxlLm9yZzAdBgNVHSUEFjAUBggrBgEFBQcDBAYIKwYBBQUHAyQwBQYDK2VwA0EA0hdVqZWPIY4/IsUZ+g2KSR/J8WdErkfzUj6vhMCzgANLzcPVy+rO3kUg039OLXun9GrExjGrSpZWb6dV3vC6Dg==",
+              "MIIBOzCB7qADAgECAgEBMAUGAytlcDAVMRMwEQYDVQQDDApGaXh0dXJlIENBMB4XDTI3MDExNDA4MDAwMFoXDTI4MDExNTA4MDAwMFowFTETMBEGA1UEAwwKRml4dHVyZSBDQTAqMAUGAytlcAMhAJsb/QAQBbThZzqi8LuIsrfGvudOo0H3+5QtLsu4wNWJo2MwYTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUYYSfPK5OeCd2T+iYqkkhPfegFs4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wBQYDK2VwA0EAUGpfx8iWBPa0K5tFfKVi3DVcgqdlud6qUCJIs73ZIe1eDh5BHriIYmK5euuJq34UFrPMIQATcLlVS12DgRlvDg=="
+            ],
+            "crls": [
+              "MIGLMD8CAQEwBQYDK2VwMBUxEzARBgNVBAMMCkZpeHR1cmUgQ0EXDTI3MDExNTA4MDAwMFoXDTI3MDExNTA5MDAwMFowBQYDK2VwA0EAQ4QwOJCncBwacBJrsP81AD/Gtpr7DJVpfe9P/E3RWFyOkDSWf68+qEgWN4HgQpz2HnqJN0BPLRiKMDbQYue7Cw=="
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case": "another chain than the approved one, with the same leaf",
+      "outcome": "invalid",
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+          "verifiedIdentities": [
+            {
+              "type": "cawg.document_verification",
+              "name": "test@example.org",
+              "provider": {
+                "id": "https://cards.example",
+                "name": "Example Card Office"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:d4cd8593-9477-5b71-aa22-8bb4b67cc9d3",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:8345ba63-e365-5666-b03b-3774b0c24ebe",
+                  "invocationTarget": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
+                      "attribution": "public",
+                      "evidenceType": "x5c",
+                      "evidenceDigest": "iMF1msUAR2rmpBbGHrq9tK-Jk49WSis4T6vpPSVliS4"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc#z6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc"
+                    ],
+                    "proofValue": "z4yfa5WdCLg8Uqkf6ThQpSQrDxY3m3ZutbUiQ3yUQ5FKjQomnQpJcNG8igqa8c6b1H5a1SW9UacCVQ7f4VbwEu6YW"
+                  }
+                },
+                "proofValue": "z22tCQbj4HLQGQWaNMuj9tQRPMtwzKqExZBLBmnVrDX3mQ6UPWqkcvCpPpSeJE3acZYhJonbt4bf1wajNbMBuGnkY"
+              }
+            }
+          },
+          {
+            "type": [
+              "CawgPrincipalCertificateEvidence"
+            ],
+            "x5c": [
+              "MIIBfTCCAS+gAwIBAgIBEDAFBgMrZXAwFTETMBEGA1UEAwwKRml4dHVyZSBDQTAeFw0yNzAxMTUwODAwMDBaFw0yNzAxMjUwODAwMDBaMBsxGTAXBgNVBAMMEHRlc3RAZXhhbXBsZS5vcmcwKjAFBgMrZXADIQDCY+Rj5Hgq84OvUTT+JNBWmfUt3UajLQa2jQuQVgYakaOBnTCBmjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDAdBgNVHQ4EFgQUUIH3tRVUB5iljpyIPYuMu76P0a4wHwYDVR0jBBgwFoAUYYSfPK5OeCd2T+iYqkkhPfegFs4wGwYDVR0RBBQwEoEQdGVzdEBleGFtcGxlLm9yZzAdBgNVHSUEFjAUBggrBgEFBQcDBAYIKwYBBQUHAyQwBQYDK2VwA0EA0hdVqZWPIY4/IsUZ+g2KSR/J8WdErkfzUj6vhMCzgANLzcPVy+rO3kUg039OLXun9GrExjGrSpZWb6dV3vC6Dg=="
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case": "no name, and none given",
+      "outcome": "not_named",
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+          "verifiedIdentities": [
+            {
+              "type": "dev.utopia-world.pseudonym",
+              "provider": {
+                "id": "https://example.org",
+                "name": "Example service"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:0acd6725-e8b1-5cb7-a6ec-3eb7653d7eaa",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:f94d8030-1645-5188-b896-c0c4b2575dbf",
+                  "invocationTarget": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
+                      "attribution": "pseudonymous"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy#z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy"
+                    ],
+                    "proofValue": "z5W32Bpi16KbjEMhZv8RVWn1B7tf6vxZaoEcPgW3cvzFjotx6kmgtd1B8DZwExVzdvmyzueaRET6saEPvhj1tYsx9"
+                  }
+                },
+                "proofValue": "z64HRHH5EbXHhHim17JTiL5Qa7TqzkBkTi9AmCzGf4Mju4LePbhmZuBbDHFZ63NaAaEQLSSa2UEee7FvCQAqMdCNK"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "a name that was to be left out",
+      "outcome": "invalid",
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+          "verifiedIdentities": [
+            {
+              "type": "cawg.document_verification",
+              "name": "Ada Example",
+              "provider": {
+                "id": "https://cards.example",
+                "name": "Example Card Office"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:f2c0ee28-338b-5a84-825f-0c8fb7375126",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:87d377f7-03ca-537e-9a98-bf2936db29a5",
+                  "invocationTarget": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
+                      "attribution": "pseudonymous"
+                    }
+                  ],
+                  "proof": {
+                    "@context": [
+                      "https://w3id.org/zcap/v1",
+                      "https://w3id.org/security/data-integrity/v2",
+                      "https://cawg.io/identity/1.5/delegation/context/",
+                      "https://cawg.io/delegation/status/v3",
+                      "https://cawg.io/delegation/disclosure/v3"
+                    ],
+                    "type": "DataIntegrityProof",
+                    "cryptosuite": "eddsa-jcs-2022",
+                    "verificationMethod": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy#z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
+                    "proofPurpose": "capabilityDelegation",
+                    "created": "2027-01-15T08:00:00Z",
+                    "capabilityChain": [
+                      "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy"
+                    ],
+                    "proofValue": "z5KjzTsfD79ApHTjaEXcR7ynREXhs96J3eDo5gLByVDEY1152moAz4YzZqmQf9SVnrLcwDkDrv3SKgFmqfSSZZYN4"
+                  }
+                },
+                "proofValue": "z62Tqb8KbaYLMN7h8Cf1orQcqExRJRQvLtGNoHoZT1ezTapGBNmYKVHryk3XR8K2EFZeJcCXc8gH9uPbqjnFsaykX"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "a card that was to be left out",
+      "outcome": "invalid",
+      "credential": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          "https://cawg.io/identity/1.1/ica/context/",
+          "https://cawg.io/identity/1.5/delegation/context/"
+        ],
+        "type": [
+          "VerifiableCredential",
+          "IdentityClaimsAggregationCredential"
+        ],
+        "issuer": "did:web:example.org",
+        "validFrom": "2027-01-15T08:00:00Z",
+        "credentialSubject": {
+          "id": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+          "verifiedIdentities": [
+            {
+              "type": "dev.utopia-world.pseudonym",
+              "provider": {
+                "id": "https://example.org",
+                "name": "Example service"
+              },
+              "verifiedAt": "2027-01-15T08:00:00Z"
+            }
+          ],
+          "c2paAsset": {
+            "referenced_assertions": [
+              {
+                "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+              }
+            ],
+            "sig_type": "cawg.identity_claims_aggregation",
+            "role": [
+              "cawg.editor"
+            ]
+          }
+        },
+        "evidence": [
+          {
+            "type": [
+              "CawgDelegationEvidence"
+            ],
+            "invocation": {
+              "@context": [
+                "https://w3id.org/zcap/v1",
+                "https://w3id.org/security/data-integrity/v2",
+                "https://cawg.io/identity/1.5/delegation/context/",
+                "https://cawg.io/delegation/status/v3",
+                "https://cawg.io/delegation/disclosure/v3"
+              ],
+              "id": "urn:uuid:2dd35115-d290-56c0-8e24-3f7df2a57103",
+              "type": "CawgSignerPayloadInvocation",
+              "c2paAsset": {
+                "referenced_assertions": [
+                  {
+                    "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                    "hash": "Uwp4Sey/2tOs3sfTAOLPwJ/amn40qthmWA6BoLjhsto="
+                  }
+                ],
+                "sig_type": "cawg.identity_claims_aggregation",
+                "role": [
+                  "cawg.editor"
+                ]
+              },
+              "proof": {
+                "@context": [
+                  "https://w3id.org/zcap/v1",
+                  "https://w3id.org/security/data-integrity/v2",
+                  "https://cawg.io/identity/1.5/delegation/context/",
+                  "https://cawg.io/delegation/status/v3",
+                  "https://cawg.io/delegation/disclosure/v3"
+                ],
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "verificationMethod": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ#z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                "proofPurpose": "capabilityInvocation",
+                "created": "2027-01-15T08:00:00Z",
+                "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                "capabilityAction": "cawg.editor",
+                "capability": {
+                  "@context": [
+                    "https://w3id.org/zcap/v1",
+                    "https://w3id.org/security/data-integrity/v2",
+                    "https://cawg.io/identity/1.5/delegation/context/",
+                    "https://cawg.io/delegation/status/v3",
+                    "https://cawg.io/delegation/disclosure/v3"
+                  ],
+                  "id": "urn:uuid:5b8b6f9b-590f-5c40-900e-dc038b5f2976",
+                  "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                  "parentCapability": "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
+                  "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
+                  "allowedAction": [
+                    "cawg.editor"
+                  ],
+                  "expires": "2027-01-16T08:00:00Z",
+                  "caveat": [
+                    {
+                      "type": "CawgDelegatePolicy",
+                      "delegateType": "cawg.ai_agent",
+                      "delegateName": "Fixture agent"
+                    },
+                    {
+                      "type": "CawgDelegationStatus",
+                      "statusPurpose": "revocation",
+                      "statusListIssuer": "did:web:example.org:status",
+                      "statusListIndex": "20",
+                      "statusListCredential": "https://example.org/status/1"
+                    },
+                    {
+                      "type": "CawgDelegationDisclosure",
                       "attribution": "pseudonymous"
                     }
                   ],
@@ -2969,10 +5674,10 @@
                     "capabilityChain": [
                       "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94"
                     ],
-                    "proofValue": "z52keioStTWSY5RQoCu8StHEhX6b7eezHDvtjYjUdC8q7hDB516rRVCaQr2jh52DZ2QDmAt81b5FwG2VaM7YRKpdM"
+                    "proofValue": "z4CcscZeZBZ7BgctCJyS94oTFqS5LYfbTErtKHk8ikqXNT4b5mExSTzSW5eFJU4LJnycM2mVoj2HBA2CmNWmypcJk"
                   }
                 },
-                "proofValue": "z4rP8gVt6GcMJSzT3eadTJSQZF7rrBinhRSCeEJoSn8ZemRJTSEnK4kKoXwrapZFZr14iP32e7SLz4PRo9PCQbYRV"
+                "proofValue": "z2fXRKPTdGDwpPGAm4XQJjQyMcUAnDLnph1MB1oLMbNLnSwEqwgpT4q6NdjTfrfq7FHLYRmqZeBwetC6gxRqXvm1t"
               }
             }
           },
@@ -3070,7 +5775,7 @@
                 "https://cawg.io/delegation/status/v3",
                 "https://cawg.io/delegation/disclosure/v3"
               ],
-              "id": "urn:uuid:443b31fa-7ff0-5941-a85d-91e966536a3e",
+              "id": "urn:uuid:1e371d41-0352-5d93-b4c7-cb9c1a75aae2",
               "type": "CawgSignerPayloadInvocation",
               "c2paAsset": {
                 "referenced_assertions": [
@@ -3107,7 +5812,7 @@
                     "https://cawg.io/delegation/status/v3",
                     "https://cawg.io/delegation/disclosure/v3"
                   ],
-                  "id": "urn:uuid:99d42d4d-c13c-54d2-a366-9e898672e381",
+                  "id": "urn:uuid:2af818b3-7b4a-5b2e-a7fe-eef797fe71a7",
                   "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
                   "parentCapability": "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
                   "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
@@ -3151,10 +5856,10 @@
                     "capabilityChain": [
                       "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94"
                     ],
-                    "proofValue": "z5Qmzjdh2DpmrJVA2ZgaHAssFySAdqrzQyjHc2Z8unqA4ri4KXprmc4n5ChBhwnnfFfaHpQ6squBEewvWrbD78ZjB"
+                    "proofValue": "z4wBJVvnNhzK127Y9Wt51ysTgN1i81BxyCabB1MsVsFg1UEadfsGSVi6RzqtdyXzXWHkCPPqvDJJ58MRQxjzKPjE6"
                   }
                 },
-                "proofValue": "z5NrjZnsjEwWeCdP1u2Y2atoBXh4iinME5rzr7AskQVF4wpU8K7McCVCr9VFaighURNtXbtB9f6JugukjdGLAU185"
+                "proofValue": "z4omjq8pQAdk3QdxdCBRE5iB6tQXVsVATcQi6o8U9ZQNdZHXv15k8XJe6PGxkp32z1v7Gc9knDz1VaNn32QQUBu95"
               }
             }
           }
@@ -3214,7 +5919,7 @@
                 "https://cawg.io/delegation/status/v3",
                 "https://cawg.io/delegation/disclosure/v3"
               ],
-              "id": "urn:uuid:5b1db605-01e3-5ef6-b245-09298fc15d08",
+              "id": "urn:uuid:0df599df-ea78-5efa-af4f-a0101beb1fbc",
               "type": "CawgSignerPayloadInvocation",
               "c2paAsset": {
                 "referenced_assertions": [
@@ -3251,7 +5956,7 @@
                     "https://cawg.io/delegation/status/v3",
                     "https://cawg.io/delegation/disclosure/v3"
                   ],
-                  "id": "urn:uuid:80488f74-e62e-5888-b539-8ca8d319e5b6",
+                  "id": "urn:uuid:6722e1e7-fd24-5c67-b552-b3be427cb222",
                   "invocationTarget": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
                   "parentCapability": "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
                   "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
@@ -3297,10 +6002,10 @@
                     "capabilityChain": [
                       "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy"
                     ],
-                    "proofValue": "z4rN9VcAh24okU4JVzsGWJ47XUtkMHztQB3AxnPYPacRoaRXkquC5EoFDgQ4vdBjiCtkq9Pom6MwGMz1BE3R9vLjH"
+                    "proofValue": "z3cDB4YjjFFDBQGLsoj1WreTJDfSLeSGCRber8Z1vWZGTgGwr17GWapMf6HprGyFC1iAAPWdUCSEYeqLqv91AMZZQ"
                   }
                 },
-                "proofValue": "z3TeNGtsgDBfDe6JmQr9mkNCPfkFf4bn54XCeDQUghU4Rq5JyMriQ6JPeaBAKbKvkV1y64eNRtBpTM6BLmEcir1au"
+                "proofValue": "z7qTeJ9mAebJxgjWhZ9bcgnTdiQjKnoqRvnT3UjVz4Vuc9ttzPQRj3ZVZkYNh2uG3jUPjKwNowmiHhQAr84bN4Tp"
               }
             }
           }
@@ -3360,7 +6065,7 @@
                 "https://cawg.io/identity/1.5/delegation/context/",
                 "https://cawg.io/delegation/status/v3"
               ],
-              "id": "urn:uuid:a80dec5c-bde1-5877-9c68-0c1e38157834",
+              "id": "urn:uuid:4457c4f9-ea1e-5106-a73c-288ed21c382e",
               "type": "CawgSignerPayloadInvocation",
               "c2paAsset": {
                 "referenced_assertions": [
@@ -3395,7 +6100,7 @@
                     "https://cawg.io/identity/1.5/delegation/context/",
                     "https://cawg.io/delegation/status/v3"
                   ],
-                  "id": "urn:uuid:4cb7840f-23a1-5faa-bd7b-09f09d51ff06",
+                  "id": "urn:uuid:76106142-a8c2-59ff-af04-51c417cbe791",
                   "invocationTarget": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
                   "parentCapability": "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
                   "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
@@ -3432,10 +6137,10 @@
                     "capabilityChain": [
                       "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy"
                     ],
-                    "proofValue": "z5FLRmPXHmy3UFKCudt7gsKidtoGFfBEJcX3ZjbL9VcWjk9un5pwK2RmB7V8p3rZ3ANB6mdhF35vwj5YMyKwJrNTr"
+                    "proofValue": "z5DVgh7k3xqabWekoMfMnLnw2vfyaTsgqMB3S6JbYRVDpLJS2ntvhr4QNodF7bvp8gA9AiuTrnjZvsNcmNToe2NX9"
                   }
                 },
-                "proofValue": "zWwjxoLWMphxZmQQ2qTjed2wB1g77JBM2seALMn5CoFnACsiqv99AYzRL2iWQ5M85hTwaT1RbvafZzDEccU4p4c8"
+                "proofValue": "z3ACn2jyZQ4u7s84QJDFbgs6VJg39ZHZCJfU3nf7YC4nkpaGeteCcCLE4koTWXbhnuiWuTJ6EwgmYgzW38JzZkSeC"
               }
             }
           }
@@ -3494,7 +6199,7 @@
                 "https://cawg.io/identity/1.5/delegation/context/",
                 "https://cawg.io/delegation/status/v3"
               ],
-              "id": "urn:uuid:c4980e90-fb19-5f3a-95e7-f2e95118ec28",
+              "id": "urn:uuid:f484f54a-9975-55c2-8dda-a69fcd7c5ff0",
               "type": "CawgSignerPayloadInvocation",
               "c2paAsset": {
                 "referenced_assertions": [
@@ -3529,7 +6234,7 @@
                     "https://cawg.io/identity/1.5/delegation/context/",
                     "https://cawg.io/delegation/status/v3"
                   ],
-                  "id": "urn:uuid:0cd1df7d-a808-5add-a160-b28d8bed99e0",
+                  "id": "urn:uuid:ef8da678-e724-597c-8577-aea3d5232242",
                   "invocationTarget": "did:key:z6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
                   "parentCapability": "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy",
                   "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
@@ -3566,10 +6271,10 @@
                     "capabilityChain": [
                       "urn:zcap:root:did%3Akey%3Az6Mkfoy67YJ2sv4wU6VfxhWsXG2gnb9qNJeZszdDEdcFKFNy"
                     ],
-                    "proofValue": "z5QaNx2qf3grUXP3rQh9MhV3W7txvAdgxiuTJnQ4LCR2bq4XghAbSH8e4rTTTt9tPrtavw3t2XppYYbgwFUCVQkgu"
+                    "proofValue": "z4pBDFrYH5WdgSM3AdXVg96PgKY2uhdXQAq42dXWY2gPqRg84cUUbY9u2rYEDtN9bj15kLJFPyGeWF8rS5MYWrWcj"
                   }
                 },
-                "proofValue": "z5B9aCQwK2J5njFJPXLGHsF4dGRNqBRshQAxUdwCDXyZzhGYSiV9LVyif9KCpz2TK7q8NvNDZmm32nzsCvSsVhGJS"
+                "proofValue": "z63tZYXDU4ae5tasQwJbNrA7HLHVqroEWSRZVXCa9vnLMmF2R3CZA6U2rCxBGTT1PErsfp4xhNpuHB5zjSkQYX79X"
               }
             }
           }
@@ -3629,7 +6334,7 @@
                 "https://cawg.io/identity/1.5/delegation/context/",
                 "https://cawg.io/delegation/status/v3"
               ],
-              "id": "urn:uuid:76cc2388-919a-519d-b93b-47a71edefb1b",
+              "id": "urn:uuid:2a1f422e-ecef-5e08-987b-0e20bb0023ea",
               "type": "CawgSignerPayloadInvocation",
               "c2paAsset": {
                 "referenced_assertions": [
@@ -3664,7 +6369,7 @@
                     "https://cawg.io/identity/1.5/delegation/context/",
                     "https://cawg.io/delegation/status/v3"
                   ],
-                  "id": "urn:uuid:7308c94e-92ae-5f67-8aee-1a5edfe59d52",
+                  "id": "urn:uuid:46ff0086-01a5-53b8-95bd-6f8c84efc402",
                   "invocationTarget": "did:key:z6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
                   "parentCapability": "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94",
                   "controller": "did:key:z6Mkh17QYhxiUPSUd6r8xRa93Nz3X5RMpRsph1JYbwGVuwWQ",
@@ -3701,10 +6406,10 @@
                     "capabilityChain": [
                       "urn:zcap:root:did%3Akey%3Az6MkvCoE1LBj165XuKfqLnYQimPKQZ4sLpdSP2C5EtMzyG94"
                     ],
-                    "proofValue": "z3RSX4d4dKZrCLezqX2zovgyGfNGgScEUca6jskEZufEKVL9j4NYmaJFJsCEAYXmkwRKxxaYX31bvJFc2Qwi6ehjd"
+                    "proofValue": "z31JrcPCBmKNiYSY3DbhZFDwLHkz8nQ4F25wFZhw1iGCMhfFsq8CFWrZK3WZ16CF9y6XDNebXA8mFcZp94tfVNDZ9"
                   }
                 },
-                "proofValue": "z4i2jJhzJo6RzSYjb3QtB6TsmPFr51s97rWUkHaeWJugRkEkaGh4iSGriLCX8rPtXGmewYQwqND4LseTF5zhaKEEh"
+                "proofValue": "z3ziKz2qARGrk8ekBN5ucmAKPnVkTt5rA6vVY3qhoynT12uUpSzu3EmcTkRqWZXE2Lg8gB2GYXb8WA65h23ne3B4k"
               }
             }
           },

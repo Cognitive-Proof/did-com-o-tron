@@ -53,12 +53,12 @@ within the stated scope. The outer fields supply test state.
 ## Card evidence
 
 [card-evidence.json](card-evidence.json) has the trusted time of signing, the card issuers and root that the verifier trusts, their
-DID documents, and the cases. Each `credential` is the payload of an ICA credential whose COSE signature, issuer and
+DID documents, and the cases. `later` is what the verifier finds when it looks: the card's status, and the CRL. A case may have its own. Each `credential` is the payload of an ICA credential whose COSE signature, issuer and
 time stamp are taken as checked. The ZCAP and invocation in it have real signatures, also where the case is invalid, so
 that only the stated reason decides.
 
 [citizen-card.json](citizen-card.json) is a card of the real Citizen Card type with a derived `ecdsa-sd-2023` proof, showing
-the name only. Its issuer is an example, and the issuer's key was thrown away. The Python checker doesn't check
+the name only. It fits the [schema](../../../schemas/card-evidence.schema.json) for its type. Its issuer is an example, and the issuer's key was thrown away. The Python checker doesn't check
 `ecdsa-sd-2023` proofs: for the one case that has a changed card it relies on the digest. To check the proof, with
 [utopia-didcomm-kit](https://github.com/Cognitive-Proof/utopia-didcomm-kit) built:
 

@@ -126,7 +126,7 @@
                   "type": "CawgDelegationDisclosure",
                   "attribution": "public",
                   "evidenceType": "x5c",
-                  "evidenceDigest": "zYi1AHTEqQ8BdbEOseQYQ1iJ778EFxJy86luUPZeahY"
+                  "evidenceDigest": "iMF1msUAR2rmpBbGHrq9tK-Jk49WSis4T6vpPSVliS4"
                 }
               ],
               "proof": {
@@ -145,7 +145,7 @@
                 "capabilityChain": [
                   "urn:zcap:root:did%3Akey%3Az6MksY5V2Kgrw8mNABeNi6ELcLDUAQv2Ya1ANZCD7zNWPQWc"
                 ],
-                "proofValue": "z2nZzeU4kHiFkFNyCphW3csQf99zSgrA7umX9hAsdZsgcR7tEW7tQfkQCfoRihy169yUhRF7npZ4awzuRWk4MZ2a3"
+                "proofValue": "z5zmnyKwUnLGw6CobmqrjJXkNV1w5ScEb6LCYaEd4vXrESMQoka3X7eBbYCweorbopmD6vCdANUESzSaHjikwY6Xo"
               }
             }
           }
@@ -180,11 +180,11 @@
               },
               "body_sha256": "0BSMnwT5y1gAX2xlTok7nWTlNvwfJwQwsQFqxSzzWYw",
               "attachments_sha256": {
-                "delegation": "EvHwknVFpYjqxsrwPeAuU7SGGmN7YzvV-2aa0fuWUb4",
+                "delegation": "9L1-v76RoKTgzU2hyLaW680BShJs_QaCiaZN3_Z2rYA",
                 "x5c": "LMB4b7Fbw3rYzXabRkxB1tCeLWp8oBRMrtxEO12pgg8"
               }
             },
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3NZNVYyS2dydzhtTkFCZU5pNkVMY0xEVUFRdjJZYTFBTlpDRDd6TldQUVdjI3o2TWtzWTVWMktncnc4bU5BQmVOaTZFTGNMRFVBUXYyWWExQU5aQ0Q3ek5XUFFXYyJ9..ZbGtKiIIBij7Bjq_QY0JrNPpy5tUHbb9FtrLj_xfRPSV7zEHc7AoztcMJe-Ccbpf2s2TxdKUKujlIXREXkqRCA"
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDprZXk6ejZNa3NZNVYyS2dydzhtTkFCZU5pNkVMY0xEVUFRdjJZYTFBTlpDRDd6TldQUVdjI3o2TWtzWTVWMktncnc4bU5BQmVOaTZFTGNMRFVBUXYyWWExQU5aQ0Q3ek5XUFFXYyJ9..-9RfIJGbAXD1IQMjkE0S98Z9uLajgxgT_mVLfh1w8eGuiO4kfy6krzDe-EJDfFIfTbDmYzTO4W8yE8teeQDxBQ"
           }
         }
       ]

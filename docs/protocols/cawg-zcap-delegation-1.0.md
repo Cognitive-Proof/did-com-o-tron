@@ -177,8 +177,9 @@ MUST have exactly one of these, as in the [schema](../../schemas/revision-3.sche
 { "type": "CawgDelegationDisclosure", "attribution": "pseudonymous" }
 ```
 
-`evidenceDigest` is over the JCS of the `card` exactly as attached to the grant, with its proof, or over the DER of the
-leaf certificate in `x5c`. The wallet derives the card first, shows it, and only then signs the ZCAP with its digest.
+`evidenceDigest` is over the JCS of what the grant attaches and the files will have: the `card` with its proof, or the
+whole `x5c` array, every certificate in order. The wallet derives the card first, shows the person what will be published,
+and only then signs the ZCAP with its digest.
 
 `attribution` MUST equal `body.attribution`. A pseudonymous caveat MUST NOT have any other field: a digest would link the
 grant to the person for anyone who has seen or can guess the card or certificate.
@@ -277,7 +278,7 @@ acceptance only. Check current status separately before every invocation.
 
 ### Linking the wallet
 
-A card discloses the verified name to the service in either mode, and two people can have the same one. The service SHOULD therefore link each
+A card discloses the verified name to the service in either mode, and two people can have the same one. The service MUST therefore link each card's
 `signer_key` once to an account that stays the same whatever wallet the person uses, so that they can see and revoke all
 their grants in one place. In Utopia, that account is the pairwise `sub` that Utopia ID gives the service.
 
@@ -298,6 +299,11 @@ identity evidence. Serialize activation and issuance with revocation. Recheck at
 commit. Expired and revoked grants are terminal even after a later login. Unknown
 status blocks activation and use until fresh checks pass. Apply the same checks
 immediately for already linked holders and certificate grants.
+
+These later checks are about a grant that was accepted in time. Verify the stored signatures again, but not what only
+mattered on receipt: the `expires_time` and `created_time` of the messages, the single use of the challenge, the
+freshness of keys and IDs, and how recently the ZCAP was `created`. From then on only the ZCAP's own dates,
+the dates of the card or certificates, and current status limit its use.
 
 The link is only as good as the sign-in, so:
 
@@ -333,7 +339,7 @@ The private DIDComm approval is unavailable to file verifiers.
 
 - **Public certificate** — include the approved `x5c` chain, as
   `{ "type": ["CawgPrincipalCertificateEvidence"], "x5c": [ … ] }` in `evidence`. Verify the chain
-  at the trusted time of signing, and match its leaf to the disclosure caveat and the leaf's key to the ZCAP invocationTarget,
+  at the trusted time of signing, and match the whole array to the disclosure caveat and the leaf's key to the ZCAP invocationTarget,
   before reporting the certified identity. The identity in `verifiedIdentities` has to be the one in the certificate.
 - **Public card** — include the exact approved name from the verified card and holder DID matching
   invocationTarget as claims attested by the ICA service, and the card as [card evidence](#card-evidence).
@@ -375,21 +381,23 @@ The card MUST:
 
 - have a proof with selective disclosure, such as a derived `ecdsa-sd-2023` proof, unless it has no claims but the name.
   Never embed a base proof: whoever has it can disclose the other claims;
-- disclose only the name, the holder key as `credentialSubject.id`, and what its issuer makes mandatory. The table below
-  lists those. The wallet MUST NOT send more, and the service
+- be valid by the [schema](../../schemas/card-evidence.schema.json) of its type, which lists every member at every level.
+  So it discloses only the name, the holder key as `credentialSubject.id`, and what its issuer makes mandatory, and has
+  one subject, one status entry and one proof. The wallet MUST NOT send more, and the service
   MUST refuse more with `…untrusted-cert`;
-- have a `validFrom` and a `validUntil`;
+- be exactly as the wallet sent it: nobody removes a member to make it fit;
 - be at most 8 KiB as JCS, so that the agent can reserve space for the signature.
 
-Every card type that is used this way needs a fixed rule for the name, which becomes `name` in `verifiedIdentities` with no
-other change, and a list of what is always disclosed:
+Every card type that is used this way needs a schema, and a fixed rule for the name, which becomes `name` in
+`verifiedIdentities` with no other change:
 
-| Card type | Name | Also disclosed, always |
+| Card type | Schema | Name |
 |---|---|---|
-| Citizen Card, `https://citizens.utopia-world.dev/credentials/CitizenCard/v1` | `given_name`, a space, `family_name` | `issuer`, `validFrom`, `validUntil`, `credentialStatus`, `credentialSubject.id` |
-| `NameCard`, in the test vectors only | `name` | the same |
+| Citizen Card, `https://citizens.utopia-world.dev/credentials/CitizenCard/v1` | `$defs/citizenCard` | `given_name`, a space, `family_name` |
+| `NameCard`, in the test vectors only | `$defs/nameCard` | `name` |
 
-Neither the service nor the verifier accepts a type without such a rule.
+Besides the name, both always disclose `issuer`, `validFrom`, `validUntil`, `credentialStatus` and `credentialSubject.id`.
+The service refuses a type without a schema and a rule. A verifier that doesn't have them can't check the card.
 
 The service MUST NOT add card evidence to any other credential. For a pseudonymous grant that would reveal the person,
 and the card's holder key wouldn't match the ZCAP. If it has no usable card for a public card grant, it issues nothing.
@@ -409,28 +417,62 @@ verifier it trusts other than the ICA issuer, it checks that:
 3. the card's proof verifies with a key its issuer authorizes for assertions;
 4. `credentialSubject.id` is the ZCAP's `invocationTarget` and the ICA credential's subject;
 5. the name made from the card is exactly the `name` in `verifiedIdentities`;
-6. the trusted time of signing is not before the card's `validFrom`, and is before its `validUntil`.
+6. the trusted time of signing is not before the card's `validFrom`, and is before its `validUntil`;
+7. the card was [not revoked when the file was signed](#revoked-before-signing).
+
+#### Revoked before signing
+
+The service checks status before it issues anything, but a verifier that relies on that alone trusts the service again.
+Someone with a stolen card key and a compromised service could go on making files after the card was revoked. So the
+verifier decides for itself, by the first of these that it can:
+
+1. **Status evidence in the file.** The service MAY add to the card or certificate evidence what it checked: `"statusList"`, the
+   signed `BitstringStatusListCredential` of the card, or `"crls"`, a base64 DER CRL for each certificate but the root. It
+   counts only if it is by the issuer, is for this entry or certificate, and was current at the trusted time of signing:
+   from its `validFrom` or `thisUpdate`, and before its `validUntil` or `nextUpdate`, at most 24 hours later. If it says good, the
+   check passes, whatever the status is now. If it says revoked, the check fails. If it doesn't count, go on as if it
+   weren't there.
+2. **A current CRL,** for a certificate, issued after the time of signing. It has to be from before the
+   certificate ended, or keep ended ones (`expiredCertsOnCRL`). Not listed: the check passes. Listed with a
+   `revocationDate` or `invalidityDate` at or before the time of signing: it fails. Listed with later dates only: it
+   passes, unless the reason is `keyCompromise` and there is no `invalidityDate`. Then the check can't be done.
+3. **The current status list,** for a card. It has no dates. Good now: the check passes, because a revocation is never undone.
+   Revoked now: the check can't be done, as nobody can tell whether it was before signing.
+
+If none gives an answer, for example because a list can't be fetched, the check can't be done. Status evidence is optional
+because it makes files larger. Without it, all of a person's files go from Confirmed to Undetermined when their card is
+revoked, also for a lost phone. Leave it out if it is over 16 KiB.
 
 #### Outcomes
 
-Report one outcome, from the first row that fits. What the person signed in the ZCAP decides what must be there:
+**First the delegation.** Check the ICA credential and its issuer, the ZCAP, the invocation and the time stamp. If any of
+them is wrong, the delegation is invalid. If one can't be confirmed, such as an ICA issuer that the verifier doesn't trust or
+a missing time stamp, it is unconfirmed. Report that, and none of the outcomes below.
 
-| Disclosure caveat | In the ICA credential | Outcome |
-|---|---|---|
-| `public` | no evidence of the kind it names, more than one, another kind as well, or another digest | **Invalid** |
-| `public` | evidence that fails a check, other than as in the next row | **Invalid** |
-| `public` | evidence whose issuer the verifier doesn't trust, or can't check because its DID document, the key that the proof names, a context or a CRL can't be obtained | **Undetermined** |
-| `public` | evidence that passes every check | **Confirmed** |
-| `pseudonymous` | a name, card, certificate or other identity than the pseudonym | **Invalid** |
-| `pseudonymous` | only the pseudonym | **Not named** |
-| none, and the ZCAP has the [earlier context](#grants-without-a-disclosure-caveat) | a card or certificate | **Invalid** |
-| none, as above | a name | **Asserted** |
-| none, as above | no name | **Not named** |
-| anything else | | **Invalid** |
+**Then the person.** What they signed in the ZCAP decides what the ICA credential must have:
+
+| Disclosure caveat | Must have | Must not have | If so |
+|---|---|---|---|
+| `public` | one evidence of the kind it names, with its digest, and the name | evidence of the other kind | go on to the checks |
+| `pseudonymous` | the pseudonym | a name, card, certificate or any other identity | **Not named** |
+| none, and the ZCAP has the [earlier context](#grants-without-a-disclosure-caveat) | | a card or certificate | **Asserted** with a name, **Not named** without |
+
+Anything else, including more than one caveat, is **Invalid**.
+
+**Then the checks,** for `public`: those for a [card](#checking-card-evidence), or for a certificate its chain, dates, key,
+identity and [revocation](#revoked-before-signing). Do every check that can be done, in any order:
+
+1. if any check fails, the outcome is **Invalid**, whatever else can't be checked;
+2. otherwise, if any check can't be done, it is **Undetermined**;
+3. otherwise it is **Confirmed**.
+
+A check can't be done when something it needs can't be obtained: a DID document, the key that the proof names, a context,
+a card type's schema, or the status at the time of signing. An issuer or root that the verifier doesn't trust counts as
+such a check too. It is no reason to skip the others.
 
 - **Confirmed:** show the name, as confirmed by the issuer of the card or certificate.
 - **Asserted:** show the name, as stated by the delegation service only.
-- **Undetermined:** as Asserted, with the reason.
+- **Undetermined:** as Asserted, with the reason, such as "the card was revoked, perhaps before this was signed".
 - **Not named:** say that the person isn't named.
 - **Invalid:** the delegation doesn't hold.
 
@@ -438,9 +480,8 @@ The verifier MUST show the difference between Confirmed and Asserted where it sh
 caveat can't replace this label: a compromised service can't leave the card out of a grant that the person signed, but it
 can make a key and a ZCAP of its own without a caveat, and state any name. A verifier's policy MAY refuse Asserted names.
 
-A status list gives the card's status now, not when the file was signed. Show a card that is revoked now
-[separately](cawg-didcomm-common-1.0.md#status-decisions), with the time of signing. It doesn't make the file invalid, but the service's
-word is then the only evidence that the card was good at the time.
+Show a card or certificate that is revoked now [separately](cawg-didcomm-common-1.0.md#status-decisions), with the time of
+signing, whatever the outcome.
 
 #### Grants without a disclosure caveat
 
@@ -499,6 +540,8 @@ table of outcomes says.
   when it changes its key.
 
 
+- Status evidence has to be tried with real status lists: its size, and how often the service needs a new one.
+
 ## Trust and privacy
 
 - **Linking someone else's wallet:** the login provider reports which key presented the card, so a link can't be made for
@@ -511,7 +554,8 @@ table of outcomes says.
 - **What card evidence protects against.** A dishonest or compromised service, or login provider, can't produce a Confirmed
   name for a permission the person didn't sign, or for a card they didn't agree to publish. It has seen the card, so it
   could still publish it elsewhere. It still can produce an Asserted one, ignore a revocation, or refuse to
-  issue. Whoever holds the card issuer's key or the person's holder key can still produce a Confirmed name.
+  issue. Whoever holds the card issuer's key can still produce a Confirmed name. So can whoever holds the person's holder
+  key, until the card is revoked.
 - **What card evidence discloses.** It is lasting, transferable proof by the issuer of the person's name. The holder key,
   status entry and proof are the same or comparable wherever the card was shown, so files can be linked to those
   uses. The status entry also lets anyone follow whether the card is revoked. Someone who doesn't want this chooses `pseudonymous`.

@@ -40,7 +40,7 @@
             "attribution": {"const": "public"},
             "evidenceType": {"enum": ["card", "x5c"]},
             "evidenceDigest": {
-              "description": "SHA-256, base64url without padding: of the card's JCS, or of the leaf certificate's DER.",
+              "description": "SHA-256, base64url without padding: of the JCS of the card, or of the whole x5c array.",
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{43}$"
             }
