@@ -162,7 +162,8 @@ Run each mutation independently against a fresh receiver unless stated otherwise
 | Invocation after the grant message's expires_time, within the ZCAP's dates | Accept |
 | Disclosure caveat for another delegation service | Refuse delegation-invalid. In a file, Invalid |
 | A second entry in verifiedIdentities, or a username, uri, address or other member in the first | Invalid, in every mode |
-| Status list and revocation dates that disagree, in either direction, also when fetched again | Undetermined |
+| Card revoked, and its revocation date is for another index, or not signed by the card's issuer | Undetermined |
+| Card not revoked by the status list | The verifier doesn't ask for a revocation date |
 | Not revoked, in a list from before signing | Provisionally confirmed |
 | Two people's cards under one holder key, one of them linked | Grants with the other card stay inactive until it is linked to its own account |
 | Invocation with another context than its ZCAP | Refuse. In a file, the delegation is invalid |

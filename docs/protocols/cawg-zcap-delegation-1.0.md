@@ -449,9 +449,8 @@ file counts: it could choose a list from before the revocation.
 Get the issuer's latest list. It has to be authentic, and current now by the
 [status decisions](cawg-didcomm-common-1.0.md#status-decisions). For a certificate, it is a complete CRL for its issuer: not
 a delta CRL, and not limited to some certificates or reasons. Once the certificate has ended, the CRL also has to be one
-that keeps ended ones since before that (`expiredCertsOnCRL`), or from before the end. For a card, it is the status list and
-always also the [revocation dates](#revocation-dates), which have to agree. If they don't, get both again: one may have
-changed in between.
+that keeps ended ones since before that (`expiredCertsOnCRL`), or from before the end. For a card, it is the status list, which
+alone says whether the card is revoked. Only if it is, get the card's [revocation date](#revocation-date) too.
 
 | The issuer's latest list says | The check |
 |---|---|
@@ -461,51 +460,52 @@ changed in between.
 | revoked after it, and nothing about a compromised key, or compromised only since after it | passes |
 | revoked after it because the key was compromised, without since when | can't be done |
 | revoked, without a date | can't be done |
-| nothing: it can't be fetched, isn't current or complete, or contradicts itself | can't be done |
+| nothing: it can't be fetched, or isn't current or complete | can't be done |
 
 In a CRL the dates are `revocationDate` and `invalidityDate`, and the reason is `keyCompromise`.
 
 A list from before the file was signed can't show a revocation in between, so the check passes only **for now**: see
-[outcomes](#outcomes). The time of a list is its `validFrom` or `thisUpdate`, and for a card the earlier of the two
-documents. Issuers SHOULD publish a revocation at once, and renew their lists often: until they do, new files stay
+[outcomes](#outcomes). The time of a list is its `validFrom` or `thisUpdate`. Issuers SHOULD publish a revocation at once, and renew their lists often: until they do, new files stay
 provisional.
 
-#### Revocation dates
+#### Revocation date
 
-A W3C status list says that a card is revoked, and not since when. The card's issuer therefore publishes a second
-credential, at the URL of the status list followed by `/dates`. It has this form, in the [schema](../../schemas/card-evidence.schema.json)
-`$defs/revocationDates`:
+A W3C status list says that a card is revoked, and not since when. For each card it revokes, the issuer therefore
+publishes a second credential, at the URL of the status list followed by `/dates/` and the card's `statusListIndex`. It has
+this form, in the [schema](../../schemas/card-evidence.schema.json) `$defs/revocationDate`:
 
 ```jsonc
 {
-  "@context": ["https://www.w3.org/ns/credentials/v2", "https://cawg.io/delegation/revocation-dates/v3"],
-  "id": "https://citizens.utopia-world.dev/status/1/dates",
-  "type": ["VerifiableCredential", "RevocationDatesCredential"],
+  "@context": ["https://www.w3.org/ns/credentials/v2", "https://cawg.io/delegation/revocation-date/v3"],
+  "id": "https://citizens.utopia-world.dev/status/1/dates/9",
+  "type": ["VerifiableCredential", "RevocationDateCredential"],
   "issuer": "did:web:citizens.utopia-world.dev",   // the issuer of the cards
-  "validFrom": "2027-01-15T08:00:00Z",
-  "validUntil": "2027-01-16T08:00:00Z",            // at most 24 hours later
+  "validFrom": "2027-01-14T11:00:00Z",             // when it was signed
   "credentialSubject": {
     "id": "https://citizens.utopia-world.dev/status/1",
-    "type": "RevocationDates",
-    "revocations": [
-      { "statusListIndex": "5", "revokedAt": "2027-01-14T10:00:00Z" },
-      { "statusListIndex": "9", "revokedAt": "2027-01-14T11:00:00Z",
-        "keyCompromised": true, "compromisedSince": "2027-01-12T00:00:00Z" }
-    ]
+    "type": "RevocationDate",
+    "statusListIndex": "9",
+    "revokedAt": "2027-01-14T11:00:00Z",
+    "keyCompromised": true,                        // only if the key was stolen
+    "compromisedSince": "2027-01-12T00:00:00Z"     // only if that is known
   },
   "proof": { }
 }
 ```
 
-- The issuer MUST have one entry for each revoked index, keep it for as long as files may be checked, and publish it
-  together with the status list.
+- The issuer signs it once, when it revokes the card. It MUST publish it no later than the status list that shows the
+  revocation, and keep it for as long as files may be checked. It has no `validUntil`, as a revocation is for good.
 - `revokedAt` is when the revocation was published, and never an earlier time. If the key was stolen before that, `keyCompromised`
-  is `true`, with `compromisedSince` if it is known.
-- The verifier checks it like the status list: its proof by the card's issuer, its `id`, and its dates. An index that is
-  revoked in one and not in the other is a contradiction, whichever it is.
-- If the issuer has no such document (404), the status list counts alone, and a revoked card has no date. If it has
-  one that can't be fetched, isn't current or doesn't verify, the check can't be done.
-- It is public, and says when each index was revoked. It MUST NOT say whose card that is, or why beyond this.
+  is `true`, with `compromisedSince` if it is known. An issuer that learns this later signs the document again, with the
+  same `revokedAt`, and publishes only the new one.
+- The verifier MUST get it from the issuer each time, and never from the file or the service: an earlier one may say
+  nothing about a stolen key. It checks the proof by the card's issuer, that `validFrom` is not in the future, and that `id`,
+  `credentialSubject.id` and `statusListIndex` are those of the card's status entry.
+- If there is no such document (404), the revoked card has no date. If it can't be fetched or doesn't verify, the check
+  can't be done either.
+- It is public, and says when that index was revoked. It MUST NOT say whose card that is, or why beyond this.
+- Asking for it tells the issuer which revoked card somebody is checking. The status list alone doesn't, and for a card that isn't
+  revoked the verifier asks for nothing else.
 
 #### Outcomes
 
@@ -632,8 +632,7 @@ holder key, to this client only, because a key could let other services track a 
   to change before wallets do.
 - **Status entries:** the Delegation Service gives the entry of an ended grant to a new one, 30 days after the end. It has to
   keep those [out of use](#status-authority).
-- **Revocation dates:** the Citizenship Office has to publish [when it revoked each card](#revocation-dates). It stores that
-  already. The certificate authority has to keep ended certificates on its CRL, with `expiredCertsOnCRL`.
+- **Revocation dates:** the Citizenship Office has to publish [when it revoked each card](#revocation-date). The certificate authority has to keep ended certificates on its CRL, with `expiredCertsOnCRL`.
 
 ### Open questions on card evidence
 
@@ -643,7 +642,7 @@ holder key, to this client only, because a key could let other services track a 
   signature still has to be tried.
 - The card's issuer has to keep its old public keys available. Otherwise files change from Confirmed to Undetermined
   when it changes its key.
-- The revocation dates are this proposal's own. W3C's status list has none, and other card issuers would have to adopt them.
+- The revocation date is this proposal's own. W3C's status list has none, and other card issuers would have to adopt them.
   Until then, revoking one of their cards makes the files signed under it Undetermined.
 
 ## Trust and privacy

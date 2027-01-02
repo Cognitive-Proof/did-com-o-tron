@@ -244,8 +244,8 @@
         }
       }
     },
-    "revocationDates": {
-      "description": "Published by a card issuer beside its status list.",
+    "revocationDate": {
+      "description": "Published by a card issuer for each card it revoked.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -254,7 +254,6 @@
         "type",
         "issuer",
         "validFrom",
-        "validUntil",
         "credentialSubject",
         "proof"
       ],
@@ -262,17 +261,17 @@
         "@context": {
           "const": [
             "https://www.w3.org/ns/credentials/v2",
-            "https://cawg.io/delegation/revocation-dates/v3"
+            "https://cawg.io/delegation/revocation-date/v3"
           ]
         },
         "id": {
           "type": "string",
-          "pattern": "^https://.+/dates$"
+          "pattern": "^https://.+/dates/(0|[1-9][0-9]*)$"
         },
         "type": {
           "const": [
             "VerifiableCredential",
-            "RevocationDatesCredential"
+            "RevocationDateCredential"
           ]
         },
         "issuer": {
@@ -281,55 +280,40 @@
         "validFrom": {
           "$ref": "#/$defs/time"
         },
-        "validUntil": {
-          "$ref": "#/$defs/time"
-        },
         "credentialSubject": {
           "type": "object",
           "additionalProperties": false,
           "required": [
             "id",
             "type",
-            "revocations"
+            "statusListIndex",
+            "revokedAt"
           ],
+          "dependentRequired": {
+            "compromisedSince": [
+              "keyCompromised"
+            ]
+          },
           "properties": {
             "id": {
               "type": "string",
               "pattern": "^https://"
             },
             "type": {
-              "const": "RevocationDates"
+              "const": "RevocationDate"
             },
-            "revocations": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "statusListIndex",
-                  "revokedAt"
-                ],
-                "dependentRequired": {
-                  "compromisedSince": [
-                    "keyCompromised"
-                  ]
-                },
-                "properties": {
-                  "statusListIndex": {
-                    "type": "string",
-                    "pattern": "^(0|[1-9][0-9]*)$"
-                  },
-                  "revokedAt": {
-                    "$ref": "#/$defs/time"
-                  },
-                  "keyCompromised": {
-                    "const": true
-                  },
-                  "compromisedSince": {
-                    "$ref": "#/$defs/time"
-                  }
-                }
-              }
+            "statusListIndex": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$"
+            },
+            "revokedAt": {
+              "$ref": "#/$defs/time"
+            },
+            "keyCompromised": {
+              "const": true
+            },
+            "compromisedSince": {
+              "$ref": "#/$defs/time"
             }
           }
         },

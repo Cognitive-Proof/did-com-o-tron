@@ -517,7 +517,7 @@ def card_status(card, signed_at, later):
             isinstance(doc, dict)
             and doc["issuer"] == card["issuer"]
             and doc["id"] == url
-            and doc["validFrom"] <= later["checked_at"] < doc["validUntil"]
+            and doc["validFrom"] <= later["checked_at"] < doc.get("validUntil", "9999")
             and holds(verify_di, doc, [card["issuer"]])
         )
 
@@ -528,24 +528,17 @@ def card_status(card, signed_at, later):
     bits = gzip.decompress(decode(listed["credentialSubject"]["encodedList"][1:]))
     index = int(entry["statusListIndex"])
     revoked = bool(bits[index // 8] & (0x80 >> index % 8))
-    dates = later["revocation_dates"]
-    # The issuer has no such document
-    if dates is None:
-        return None if revoked else fresh(signed_at, listed["validFrom"])
-    if not current(dates, url + "/dates") or not fits("revocationDates", dates):
-        return None
-    found = [
-        r
-        for r in dates["credentialSubject"]["revocations"]
-        if r["statusListIndex"] == entry["statusListIndex"]
-    ]
-    if len(found) != revoked:
-        return None
     if not revoked:
-        return fresh(signed_at, min(listed["validFrom"], dates["validFrom"]))
-    (r,) = found
-    since = r.get("compromisedSince")
-    return good_at(signed_at, r["revokedAt"], since, r.get("keyCompromised"))
+        return fresh(signed_at, listed["validFrom"])
+    # None if the issuer has no such document
+    date = later["revocation_date"]
+    if not current(date, url + "/dates/" + str(index)) or not fits("revocationDate", date):
+        return None
+    about = date["credentialSubject"]
+    if about["id"] != url or about["statusListIndex"] != entry["statusListIndex"]:
+        return None
+    since = about.get("compromisedSince")
+    return good_at(signed_at, about["revokedAt"], since, about.get("keyCompromised"))
 
 
 def fresh(signed_at, listed_at):

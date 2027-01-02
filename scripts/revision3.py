@@ -563,19 +563,20 @@ def zcap(mode, index, by_card=False):
     }
 
 
-def revocation_dates(revocations, start=now + 7200, by="issuer"):
+def revocation_date(revoked_at, index=5, by="issuer", **more):
     url = "https://cards.example/status/1"
     doc = {
-        "@context": [vc, "https://cawg.io/delegation/revocation-dates/v3"],
-        "id": url + "/dates",
-        "type": ["VerifiableCredential", "RevocationDatesCredential"],
+        "@context": [vc, "https://cawg.io/delegation/revocation-date/v3"],
+        "id": url + "/dates/" + str(index),
+        "type": ["VerifiableCredential", "RevocationDateCredential"],
         "issuer": did("issuer"),
-        "validFrom": iso(start),
-        "validUntil": iso(start + 86400),
+        "validFrom": iso(revoked_at),
         "credentialSubject": {
             "id": url,
-            "type": "RevocationDates",
-            "revocations": revocations,
+            "type": "RevocationDate",
+            "statusListIndex": str(index),
+            "revokedAt": iso(revoked_at),
+            **more,
         },
     }
     return dict(doc, proof=data_proof(doc, by))
@@ -681,7 +682,7 @@ def card_evidence():
     later = {
         "checked_at": iso(now + 7210),
         "status_list": card_status_list(start=now + 7200),
-        "revocation_dates": revocation_dates([]),
+        "revocation_date": None,
         "crl": crl(start=now + 7200),
         # No key of this issuer is left to sign a list with
         "supplied": {citizen_card["credentialStatus"]["id"]: "active"},
@@ -690,9 +691,7 @@ def card_evidence():
     def dated(revoked_at, **more):
         return {
             "status_list": card_status_list(fifth_revoked, now + 7200),
-            "revocation_dates": revocation_dates(
-                [{"statusListIndex": "5", "revokedAt": iso(revoked_at), **more}]
-            ),
+            "revocation_date": revocation_date(revoked_at, **more),
         }
 
     test_person = dict(ada, name="Test Person")
@@ -868,67 +867,54 @@ def card_evidence():
         name_card,
         later={
             "status_list": card_status_list(fifth_revoked, now + 7200),
-            "revocation_dates": None,
+            "revocation_date": None,
         },
     )
     by_card(
-        "the card is good, and its issuer publishes no dates",
+        "the card is revoked, and its date can't be fetched",
+        "undetermined",
+        name_card,
+        later=dict(dated(now + 3600), revocation_date="unavailable"),
+    )
+    by_card(
+        "the card is revoked, and the date is another card's",
+        "undetermined",
+        name_card,
+        later=dict(
+            dated(now + 3600), revocation_date=revocation_date(now + 3600, index=6)
+        ),
+    )
+    by_card(
+        "the card is good, so its date doesn't matter",
         "confirmed",
         name_card,
-        later={"revocation_dates": None},
-    )
-    by_card(
-        "the card is good by the status list, and the revocation dates can't be fetched",
-        "undetermined",
-        name_card,
-        later={"revocation_dates": "unavailable"},
-    )
-    by_card(
-        "only the revocation dates say that the card was revoked",
-        "undetermined",
-        name_card,
-        later={"revocation_dates": dated(now + 30)["revocation_dates"]},
-    )
-    by_card(
-        "only the status list says that the card was revoked",
-        "undetermined",
-        name_card,
-        later={"status_list": card_status_list(fifth_revoked, now + 7200)},
+        later={"revocation_date": "unavailable"},
     )
     early = {
         "checked_at": iso(now + 600),
         "status_list": card_status_list(),
-        "revocation_dates": revocation_dates([], start=now),
     }
     by_card(
-        "the latest lists are from before signing",
+        "the latest list is from before signing",
         "provisionally_confirmed",
         name_card,
         later=early,
     )
     by_card(
-        "only the latest revocation dates are from before signing",
-        "provisionally_confirmed",
-        name_card,
-        later=dict(early, status_list=card_status_list(start=now + 300)),
-    )
-    by_card(
-        "the lists are from before signing, and the name is another",
+        "the list is from before signing, and the name is another",
         "invalid",
         name_card,
         identity=ada,
         later=early,
     )
     by_card(
-        "the revocation dates are by somebody else",
+        "the revocation date is by somebody else",
         "undetermined",
         name_card,
-        later={
-            **dated(now + 3600),
-            "revocation_dates": revocation_dates(
-                [{"statusListIndex": "5", "revokedAt": iso(now + 3600)}], by="stranger"
-            ),
-        },
+        later=dict(
+            dated(now + 3600),
+            revocation_date=revocation_date(now + 3600, by="stranger"),
+        ),
     )
     by_card(
         "the card's status list can't be fetched",
