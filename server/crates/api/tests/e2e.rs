@@ -773,6 +773,18 @@ async fn consent_outside_the_grant_is_refused() {
 
 // ---- Milestone 8: flow 3, a remote agent signs under the person's grant ----
 
+#[tokio::test]
+async fn identity_consent_under_an_asset_grant_is_refused() {
+    let server = start().await;
+    let form = serde_json::json!({ "production": SHOOT, "uses": ["editorial"], "domain": "asset" });
+    let (grant_id, _, _ws) = grant(&server, &participant_wallet(), form).await;
+    let session = server.upload().await;
+    let public = serde_json::json!({ "permittedUses": ["editorial"] });
+    let res = sign_with_consent(&server, &session, &grant_id, public, "participant@example.com", "editorial-release").await;
+    assert_ne!(res.status(), 200);
+    assert!(res.text().await.unwrap().contains(problem::OUT_OF_SCOPE));
+}
+
 /// The test PKI's remote agent: a CAWG cert (Riley Remote Agent, agent@example.com).
 fn remote_agent_wallet() -> SignoffWallet {
     let key = SigningKey::from_pkcs8_pem(&pki("remote-agent.key")).unwrap();

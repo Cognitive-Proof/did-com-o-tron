@@ -67,6 +67,10 @@ this works the same over DIDComm v1.
 ```
 
 
+**This is an extension of DIDComm.** In DIDComm v2.1 a detached `jws` signs what is in `base64` or behind `links`. Here it signs the JCS form of the `json` beside it.
+A general DIDComm library therefore can't verify this attachment, and may report it as invalid: take the attachment as it is and verify it as described here.
+`json` keeps the statement readable, and every implementation has to canonicalize JSON for the other digests anyway. Never send the statement as `base64`, or both.
+
 Use the family PIURI followed by `/proof` as the statement type. Require integer revision 3 in the statement. Require id, type, from, a single-element
 to array, created_time and expires_time on every application message. Times are integer
 Unix seconds UTC. For first processing require created_time <= now + 60 and now < expires_time.

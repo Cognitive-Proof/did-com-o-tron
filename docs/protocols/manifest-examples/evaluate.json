@@ -183,7 +183,9 @@
             ],
             "issuer": "did:web:press.example",
             "credentialSubject": {
-              "cardNumber": "P-1234"
+              "cardNumber": "P-1234",
+              "name": "Pat Example",
+              "birthDate": "1990-04-01"
             }
           }
         }
@@ -224,7 +226,9 @@
           "newsroom: credentialSubject.name",
           "newsroom: credentialSubject.birthDate",
           "newsroom: credentialSubject.authorizes",
-          "press: credentialSubject.cardNumber"
+          "press: credentialSubject.cardNumber",
+          "press: credentialSubject.name",
+          "press: credentialSubject.birthDate"
         ]
       }
     },
@@ -247,7 +251,8 @@
               "name": "Pat Example",
               "jobTitle": "Photographer",
               "authorizes": "sponsor-validated",
-              "verifiedAt": "2026-09-01T00:00:00Z"
+              "verifiedAt": "2026-09-01T00:00:00Z",
+              "birthDate": "1990-04-01"
             }
           }
         }
@@ -280,7 +285,8 @@
         "not_after": "2027-10-01T00:00:00Z",
         "private": [
           "newsroom-verified: credentialSubject.authorizes",
-          "newsroom-verified: credentialSubject.verifiedAt"
+          "newsroom-verified: credentialSubject.verifiedAt",
+          "newsroom-verified: credentialSubject.birthDate"
         ]
       }
     },
@@ -744,7 +750,137 @@
             ],
             "issuer": "did:web:press.example",
             "credentialSubject": {
-              "cardNumber": "P-1234"
+              "cardNumber": "P-1234",
+              "name": "Pat Example",
+              "birthDate": "1990-04-01"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "another person's press card under the same key",
+      "manifest": "journalist",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-03-31T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#PressCard"
+            ],
+            "issuer": "did:web:press.example",
+            "credentialSubject": {
+              "cardNumber": "P-1234",
+              "name": "Sam Example",
+              "birthDate": "2012-06-02"
+            }
+          }
+        }
+      ],
+      "result": "proofing-failed"
+    },
+    {
+      "name": "press card of a person with the same name, under the same key",
+      "manifest": "journalist",
+      "held": [
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2028-01-01T00:00:00Z",
+          "presence": "passed",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#IdentityCredential"
+            ],
+            "issuer": "did:web:id.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "verifiedAt": "2026-10-01T00:00:00Z",
+              "portrait": "data:image/png;base64,AAAA"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-10-01T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#CertificateAuthorization"
+            ],
+            "issuer": "did:web:news.example",
+            "credentialSubject": {
+              "name": "Pat Example",
+              "birthDate": "1990-04-01",
+              "jobTitle": "Photographer",
+              "authorizes": "sponsor-validated"
+            }
+          }
+        },
+        {
+          "format": "ldp_vc",
+          "holder": "key-1",
+          "status": "active",
+          "validUntil": "2027-03-31T00:00:00Z",
+          "credential": {
+            "type": [
+              "VerifiableCredential",
+              "https://ca.example/types#PressCard"
+            ],
+            "issuer": "did:web:press.example",
+            "credentialSubject": {
+              "cardNumber": "P-1234",
+              "name": "Pat Example",
+              "birthDate": "2012-06-02"
             }
           }
         }
@@ -917,7 +1053,8 @@
               "familyName": "Example",
               "birthDate": "1990-04-01",
               "jobTitle": "Photographer",
-              "authorizes": "sponsor-validated"
+              "authorizes": "sponsor-validated",
+              "name": "Pat Example"
             }
           }
         }
@@ -956,7 +1093,8 @@
           "newsroom: credentialSubject.givenName",
           "newsroom: credentialSubject.familyName",
           "newsroom: credentialSubject.birthDate",
-          "newsroom: credentialSubject.authorizes"
+          "newsroom: credentialSubject.authorizes",
+          "newsroom: credentialSubject.name"
         ]
       }
     },
@@ -979,7 +1117,8 @@
               "name": "Pat Example",
               "jobTitle": "Photographer",
               "authorizes": "sponsor-validated",
-              "verifiedAt": "2026-09-01T00:00:00Z"
+              "verifiedAt": "2026-09-01T00:00:00Z",
+              "birthDate": "1990-04-01"
             }
           }
         }
@@ -1012,7 +1151,8 @@
         "not_after": "2027-10-01T00:00:00Z",
         "private": [
           "newsroom-verified: credentialSubject.authorizes",
-          "newsroom-verified: credentialSubject.verifiedAt"
+          "newsroom-verified: credentialSubject.verifiedAt",
+          "newsroom-verified: credentialSubject.birthDate"
         ]
       }
     },
@@ -1053,7 +1193,8 @@
               "familyName": "Example",
               "birthDate": "1990-04-01",
               "jobTitle": "Photographer",
-              "authorizes": "sponsor-validated"
+              "authorizes": "sponsor-validated",
+              "name": "Pat Example"
             }
           }
         },
@@ -1069,7 +1210,9 @@
             ],
             "issuer": "did:web:press.example",
             "credentialSubject": {
-              "cardNumber": "P-1234"
+              "cardNumber": "P-1234",
+              "name": "Pat Example",
+              "birthDate": "1990-04-01"
             }
           }
         }
@@ -1113,7 +1256,8 @@
               "familyName": "Example",
               "birthDate": "1990-04-01",
               "jobTitle": "Photographer",
-              "authorizes": "sponsor-validated"
+              "authorizes": "sponsor-validated",
+              "name": "Pat Example"
             }
           }
         }
@@ -1157,7 +1301,8 @@
               "familyName": "Example",
               "birthDate": "1990-04-01",
               "jobTitle": "Photographer",
-              "authorizes": "sponsor-validated"
+              "authorizes": "sponsor-validated",
+              "name": "Pat Example"
             }
           }
         }
@@ -1513,7 +1658,8 @@
               "familyName": "Example",
               "birthDate": "1990-04-01",
               "jobTitle": "Photographer",
-              "authorizes": "sponsor-validated"
+              "authorizes": "sponsor-validated",
+              "name": "Pat Example"
             }
           }
         }
@@ -1550,6 +1696,7 @@
           "newsroom: credentialSubject.familyName",
           "newsroom: credentialSubject.birthDate",
           "newsroom: credentialSubject.authorizes",
+          "newsroom: credentialSubject.name",
           "photo-id: birth_date",
           "photo-id: issuing_authority",
           "photo-id: document_number",
@@ -1595,7 +1742,8 @@
               "familyName": "Example",
               "birthDate": "1990-04-01",
               "jobTitle": "Photographer",
-              "authorizes": "sponsor-validated"
+              "authorizes": "sponsor-validated",
+              "name": "Pat Example"
             }
           }
         }
@@ -1638,7 +1786,8 @@
               "familyName": "Example",
               "birthDate": "1990-04-01",
               "jobTitle": "Photographer",
-              "authorizes": "sponsor-validated"
+              "authorizes": "sponsor-validated",
+              "name": "Pat Example"
             }
           }
         }

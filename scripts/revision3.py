@@ -116,6 +116,30 @@ def did_document(name):
     }
 
 
+document_signing = ObjectIdentifier("1.3.6.1.5.5.7.3.36")
+
+
+def with_extensions(builder, name, uses):
+    """What every certificate has. `uses` is None for the CA."""
+    ca = uses is None
+    builder = (
+        builder.add_extension(x509.BasicConstraints(ca, None), True)
+        .add_extension(
+            x509.KeyUsage(not ca, False, False, False, False, ca, ca, None, None), True
+        )
+        .add_extension(
+            x509.SubjectKeyIdentifier.from_public_key(key(name).public_key()), False
+        )
+        .add_extension(
+            x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                key("root").public_key()
+            ),
+            False,
+        )
+    )
+    return builder if ca else builder.add_extension(x509.ExtendedKeyUsage(uses), False)
+
+
 def cert(name, serial):
     ca = name == "root"
     subject = x509.Name(
@@ -139,21 +163,8 @@ def cert(name, serial):
         .not_valid_before(dt(now - 86400 if ca else now))
         .not_valid_after(dt(now + 31536000 if ca else now + 864000))
     )
-    builder = (
-        builder.add_extension(x509.BasicConstraints(ca, None), True)
-        .add_extension(
-            x509.KeyUsage(not ca, False, False, False, False, ca, ca, None, None), True
-        )
-        .add_extension(
-            x509.SubjectKeyIdentifier.from_public_key(key(name).public_key()), False
-        )
-        .add_extension(
-            x509.AuthorityKeyIdentifier.from_issuer_public_key(
-                key("root").public_key()
-            ),
-            False,
-        )
-    )
+    uses = None if ca else [ExtendedKeyUsageOID.EMAIL_PROTECTION, document_signing]
+    builder = with_extensions(builder, name, uses)
     if not ca:
         builder = builder.add_extension(
             x509.SubjectAlternativeName(
@@ -161,14 +172,6 @@ def cert(name, serial):
                     x509.RFC822Name(
                         subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value
                     )
-                ]
-            ),
-            False,
-        ).add_extension(
-            x509.ExtendedKeyUsage(
-                [
-                    ExtendedKeyUsageOID.EMAIL_PROTECTION,
-                    ObjectIdentifier("1.3.6.1.5.5.7.3.36"),
                 ]
             ),
             False,
@@ -460,8 +463,8 @@ fifth_revoked = (
 )
 
 
-def card_status_list(encoded=empty_list, start=now):
-    """What the card's issuer said of its cards for a day."""
+def card_status_list(encoded=empty_list, start=now, made=None):
+    """What the card's issuer said of its cards for a day. `made` is when it signed, if not at the start."""
     url = "https://cards.example/status/1"
     doc = {
         "@context": [vc],
@@ -477,7 +480,7 @@ def card_status_list(encoded=empty_list, start=now):
             "encodedList": encoded,
         },
     }
-    return dict(doc, proof=data_proof(doc, "issuer"))
+    return dict(doc, proof=data_proof(doc, "issuer", created=iso(made or start)))
 
 
 cards = [{"issuer": did("issuer"), "type": "NameCard"}]
@@ -579,7 +582,7 @@ def revocation_date(revoked_at, index=5, by="issuer", **more):
             **more,
         },
     }
-    return dict(doc, proof=data_proof(doc, by))
+    return dict(doc, proof=data_proof(doc, by, created=iso(revoked_at)))
 
 
 def card_evidence():
@@ -600,7 +603,8 @@ def card_evidence():
     }
 
     def credential(
-        t, principal, caveats, evidence=(), identity=ada, issuer=service, others=(), used_as=None
+        t, principal, caveats, evidence=(), identity=ada, issuer=service, others=(), used_as=None,
+        granted=("cawg.editor",), action="cawg.editor", role="cawg.editor", invoked=now,
     ):
         target = did(principal)
         parent = "urn:zcap:root:" + quote(target, safe="")
@@ -611,7 +615,7 @@ def card_evidence():
             "invocationTarget": target,
             "parentCapability": parent,
             "controller": did("agent"),
-            "allowedAction": ["cawg.editor"],
+            "allowedAction": list(granted),
             "expires": iso(now + 86400),
             "caveat": [
                 {
@@ -636,7 +640,7 @@ def card_evidence():
                 }
             ],
             "sig_type": "cawg.identity_claims_aggregation",
-            "role": ["cawg.editor"],
+            "role": [role],
         }
         invocation = {
             "@context": used_as or context,
@@ -649,8 +653,9 @@ def card_evidence():
             "agent",
             "capabilityInvocation",
             invocationTarget=target,
-            capabilityAction="cawg.editor",
+            capabilityAction=action,
             capability=cap,
+            created=iso(invoked),
         )
         return {
             "@context": [
@@ -908,6 +913,22 @@ def card_evidence():
         later=early,
     )
     by_card(
+        "a list dated after signing that was made before it",
+        "provisionally_confirmed",
+        name_card,
+        later={"status_list": card_status_list(start=now + 7200, made=now)},
+    )
+    by_card(
+        "revoked in a list from before signing, with a date after signing",
+        "undetermined",
+        name_card,
+        later=dict(
+            dated(now + 300),
+            checked_at=iso(now + 600),
+            status_list=card_status_list(fifth_revoked),
+        ),
+    )
+    by_card(
         "the revocation date is by somebody else",
         "undetermined",
         name_card,
@@ -929,14 +950,14 @@ def card_evidence():
         later={"status_list": card_status_list(start=now - 86400)},
     )
 
-    def by_certificate(title, outcome, **later):
+    def by_certificate(title, outcome, identity=certified, **later):
         case(
             title,
             outcome,
             "wallet",
             [disclosure("public", certificates)],
             [chain_evidence],
-            certified,
+            identity,
             later=later,
         )
 
@@ -970,6 +991,19 @@ def card_evidence():
         checked_at=iso(now + 600),
     )
     by_certificate(
+        "revoked in a CRL from before signing, with a date after signing",
+        "undetermined",
+        crl=crl(now + 300),
+        checked_at=iso(now + 600),
+    )
+    by_certificate("the CRL can't be fetched", "undetermined", crl="unavailable")
+    by_certificate(
+        "the CRL can't be fetched, and the name is another",
+        "invalid",
+        dict(certified, name="other@example.org"),
+        crl="unavailable",
+    )
+    by_certificate(
         "the latest CRL is not current any more", "undetermined", crl=crl()
     )
     by_certificate(
@@ -996,8 +1030,10 @@ def card_evidence():
         certified,
     )
 
-    def other_certificate(name, principal, common_names, uri, outcome, shown_name):
-        leaf = (
+    def other_certificate(
+        name, principal, common_names, uri, outcome, shown_name, use=document_signing
+    ):
+        builder = (
             x509.CertificateBuilder()
             .subject_name(
                 x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, n) for n in common_names])
@@ -1011,15 +1047,8 @@ def card_evidence():
                 x509.SubjectAlternativeName([x509.UniformResourceIdentifier(uri)]),
                 critical=not common_names,
             )
-            .add_extension(x509.BasicConstraints(False, None), True)
-            .add_extension(
-                x509.KeyUsage(True, False, False, False, False, False, False, None, None), True
-            )
-            .add_extension(
-                x509.ExtendedKeyUsage([ObjectIdentifier("1.3.6.1.5.5.7.3.36")]), False
-            )
-            .sign(key("root"), None)
         )
+        leaf = with_extensions(builder, principal, [use]).sign(key("root"), None)
         x5c = [b(der(leaf)), certificates[1]]
         case(
             name,
@@ -1062,6 +1091,15 @@ def card_evidence():
         "https://example.org",
         "invalid",
         "Example service",
+    )
+    other_certificate(
+        "a certificate for email only",
+        "did-person",
+        ["did:web:people.example"],
+        "did:web:people.example",
+        "invalid",
+        "did:web:people.example",
+        ExtendedKeyUsageOID.EMAIL_PROTECTION,
     )
     elsewhere = service + ":other"
     case(
@@ -1125,6 +1163,15 @@ def card_evidence():
         identity=unnamed,
         used_as=earlier_zcap_context,
     )
+    for title, use in (
+        ("a role that was not delegated", dict(action="cawg.creator", role="cawg.creator")),
+        (
+            "an invocation for another role than the file's",
+            dict(granted=("cawg.editor", "cawg.creator"), role="cawg.creator"),
+        ),
+        ("an invocation from before the ZCAP", dict(invoked=now - 10)),
+    ):
+        case(title, "invalid", "fresh", [disclosure("pseudonymous")], identity=unnamed, **use)
     case("no name, and none given", "not_named", "fresh", [disclosure("pseudonymous")], identity=unnamed)
     case("a name that was to be left out", "invalid", "fresh", [disclosure("pseudonymous")])
     case(
@@ -1174,7 +1221,7 @@ def remote():
     d = {
         "agent": did("agent"),
         "scope": {
-            "domain": "asset",
+            "domain": "identity",
             "production": "urn:example:production",
             "uses": ["editorial"],
         },
@@ -1400,12 +1447,15 @@ def sign_file(
         {"signer_payload": signer, "signature": cose, "pad1": bytes(16)}
     )
     output = layout[:6] + identity + layout[6 + len(identity) :]
-    evidence = []
+    evidence, before_consent = [], []
     if level != "preview":
         evidence = [
             attachment("asset-layout", layout, "image/jpeg"),
             attachment(hard, boxes[hard], "application/x-jumbf-payload"),
         ]
+    if "cawg.consent" in extra:
+        # Before the consent, and then not again
+        evidence, before_consent = [], evidence
     if level == "all":
         evidence += [
             attachment(k, boxes[k], "application/x-jumbf-payload")
@@ -1430,7 +1480,11 @@ def sign_file(
             request(
                 t,
                 mode,
-                [attachment("thumb", original, "image/jpeg"), *request_attachments],
+                [
+                    attachment("thumb", original, "image/jpeg"),
+                    *request_attachments,
+                    *before_consent,
+                ],
                 wallet=n,
                 asset=asset,
                 assertions=[{"label": action, "summary": "Opened"}]

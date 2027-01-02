@@ -71,7 +71,7 @@ list is served at `/status/delegations-1`. Grants and the signing log are kept i
 **Milestone 7** adds consent under a delegation. When signing under a grant you can also give
 consent on the person's behalf: did-com-o-tron issues the consent credential as in flow 1, with the
 delegation as its `evidence`, and its agent adds the participant proof. The consent must be for the
-person who granted the delegation, and its uses (its permitted uses, plus AI training or a digital
+person who granted the delegation and for the same domain as the grant (`identity`), and its uses (its permitted uses, plus AI training or a digital
 replica if allowed) must all be in the grant; anything else is refused before signing. The
 signed image is then checked for the whole chain, human → agent → consent: the person's CAWG
 certificate (now carried in `cawg.delegation`) holds the key that issued the delegation, both
@@ -145,9 +145,9 @@ server pushes).
 cargo test
 ```
 
-The verifier's case logs, consent-a-tron style: `scripts/run-cases.sh` writes 23 signed assets to
+The verifier's case logs, consent-a-tron style: `scripts/run-cases.sh` writes 24 signed assets to
 `out/cases/<name>/` (flows 1–3, with and without consent, revoked and not, then each with one link
-of the chain broken: consent or use outside the scope, the wrong agent, a forged principal
+of the chain broken: consent or use outside the scope, consent for another domain, the wrong agent, a forged principal
 certificate, a tampered delegation, a missing agent proof, a window over 31 days, onward delegation,
 a status check outside the window, a status list signed by someone else, a delegation that doesn't
 name who signs its list, consent without the delegation or not cosigned by the agent, and

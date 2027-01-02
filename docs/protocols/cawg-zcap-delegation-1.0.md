@@ -460,12 +460,17 @@ alone says whether the card is revoked. Only if it is, get the card's [revocatio
 | revoked after it, and nothing about a compromised key, or compromised only since after it | passes |
 | revoked after it because the key was compromised, without since when | can't be done |
 | revoked, without a date | can't be done |
+| revoked, in a list from the time of signing or before, with a date after it | can't be done: the two contradict each other |
 | nothing: it can't be fetched, or isn't current or complete | can't be done |
 
-In a CRL the dates are `revocationDate` and `invalidityDate`, and the reason is `keyCompromise`.
+If more than one row fits, a row that fails comes first, then one that can't be done. In a CRL the dates are `revocationDate` and `invalidityDate`, and the reason is `keyCompromise`.
 
 A list from before the file was signed can't show a revocation in between, so the check passes only **for now**: see
-[outcomes](#outcomes). The time of a list is its `validFrom` or `thisUpdate`. Issuers SHOULD publish a revocation at once, and renew their lists often: until they do, new files stay
+[outcomes](#outcomes).
+
+**The time of a list** is when its issuer last looked. For a CRL that is `thisUpdate`. For a status list it is the earlier of `validFrom` and the `created` of its
+proof, since a list can be signed long before it becomes valid and then knows nothing of what happened in between. A status list whose proof has no `created`
+passes at most for now. An issuer MUST NOT set any of these times later than the moment it read its records. Issuers SHOULD publish a revocation at once, and renew their lists often: until they do, new files stay
 provisional.
 
 #### Revocation date
@@ -529,7 +534,7 @@ service, and its status authority MUST be on the ICA issuer's host, as before.
 Anything else, including more than one caveat or identity, or another service, is **Invalid**.
 
 **Then the checks,** for `public`: those for a [card](#checking-card-evidence), or for a certificate its chain, its purpose
-(`documentSigning` or `emailProtection`), dates, key, identity and [revocation](#revoked-before-signing). Do every check that can be done, in any order:
+(`documentSigning`, which every [enrollment profile](cawg-cert-enroll-1.0.md#profiles) has; `emailProtection` alone isn't enough), dates, key, identity and [revocation](#revoked-before-signing). Do every check that can be done, in any order:
 
 1. if any check fails, the outcome is **Invalid**, whatever else can't be checked;
 2. otherwise, if any check can't be done, it is **Undetermined**;
@@ -592,6 +597,9 @@ Two kinds of ZCAP have only the first four entries of the [context](#capability-
   proof by the card's holder key over the ZCAP's digest, which this revision doesn't define.
 - **Given in a wallet before this change.** They don't say what the person agreed to publish. The service MUST stop
   issuing credentials under them, in both modes, and the person gives a new permission. Files signed earlier keep their proofs.
+
+**Files signed before this change, with a card or certificate in them,** were allowed by an earlier draft of this revision. They are now **Invalid**: nothing that
+the person signed says that they agreed to publish it. That is intended, and there is no way to convert such a file. Keeping its proofs, as above, doesn't change the outcome.
 
 The two look the same, so the service decides by its own record of how it got the grant, never by the ZCAP. A grant with no
 such record counts as given in a wallet. Verifiers can't tell them apart and don't need to: the outcome is the same.

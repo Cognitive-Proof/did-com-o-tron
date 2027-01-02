@@ -146,6 +146,12 @@
               "credentialSubject",
               "verifiedAt"
             ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "birthDate"
+            ]
           }
         ]
       },
@@ -165,6 +171,18 @@
             "path": [
               "credentialSubject",
               "cardNumber"
+            ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "name"
+            ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "birthDate"
             ]
           }
         ]
@@ -277,6 +295,20 @@
           "credentialSubject",
           "name"
         ]
+      },
+      {
+        "credential": "newsroom-verified",
+        "path": [
+          "credentialSubject",
+          "name"
+        ]
+      },
+      {
+        "credential": "press",
+        "path": [
+          "credentialSubject",
+          "name"
+        ]
       }
     ],
     [
@@ -289,6 +321,20 @@
       },
       {
         "credential": "newsroom",
+        "path": [
+          "credentialSubject",
+          "birthDate"
+        ]
+      },
+      {
+        "credential": "newsroom-verified",
+        "path": [
+          "credentialSubject",
+          "birthDate"
+        ]
+      },
+      {
+        "credential": "press",
         "path": [
           "credentialSubject",
           "birthDate"

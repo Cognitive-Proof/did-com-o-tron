@@ -513,7 +513,9 @@ export class CawgSignoffService {
       const held = evidence.find((e) => e.type === DELEGATION_EVIDENCE)?.delegationCredential as Json | undefined
       if (!held) throw tampered('the consent does not carry the delegation as evidence')
       if (subjectOf(held).id !== this.didKey) throw tampered("the consent's evidence is not a delegation to this agent")
-      const granted = ((subjectOf(held).scope ?? {}) as Scope).uses ?? []
+      const scope = (subjectOf(held).scope ?? {}) as Scope
+      if (subjectOf(credential).consentDomain !== scope.domain) throw new Refusal(problem.outOfScope, 'the consent is for another domain than the delegation')
+      const granted = scope.uses ?? []
       const uses = consentUses(credential)
       if (!uses.length || !uses.every((u) => granted.includes(u))) {
         throw new Refusal(problem.outOfScope, `the consent allows ${uses.join(', ')} but the delegation covers ${granted.join(', ')}`)

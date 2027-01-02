@@ -406,6 +406,9 @@ impl SignoffWallet {
             if held["credentialSubject"]["id"] != self.did_key.as_str() {
                 return Err(tampered("the consent's evidence is not a delegation to this agent".into()));
             }
+            if credential["credentialSubject"]["consentDomain"] != held["credentialSubject"]["scope"]["domain"] {
+                return Err((problem::OUT_OF_SCOPE, "the consent is for another domain than the delegation".into()));
+            }
             if uses.is_empty() || !uses.iter().all(|u| granted.contains(u)) {
                 return Err((problem::OUT_OF_SCOPE, format!("the consent allows {} but the delegation covers {}", uses.join(", "), granted.join(", "))));
             }

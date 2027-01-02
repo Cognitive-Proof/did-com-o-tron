@@ -46,15 +46,15 @@ within the stated scope. The outer fields supply test state.
 | [Revoke](revoke.json) and [withdraw](withdraw.json) | Load the stored authority. Require exactly the identifier from the triggering message in the reply. |
 | [Agreement](agreement.json) | Hash decoded salt and canonical agreement. Reject a different algorithm or malformed digest. |
 | [Preview](direct-preview.json), [verified asset](direct-asset.json), [verified asset and assertions](direct-all.json) | Inspect progressively more evidence against [original.jpg](original.jpg). Verify the COSE signature, assertion references when supplied and separate full-file digests. |
-| [Direct with consent](direct-consent.json) | Check the private agreement against its digest, the binding and the subject email. The `cawg.consent` payload holds the cosigned credential. |
-| [Delegated](delegated.json) | The agent of [Remote](remote.json) signs and consents for the principal. Uses are compared by exact name with the grant. The `cawg.delegation` and `cawg.consent` payloads hold the approved credentials. A `notice` follows on its own thread. |
+| [Direct with consent](direct-consent.json) | Check the private agreement against its digest, the binding and the subject email. The `request` already has the layout and hard binding, so the wallet can check the asset before it consents. Change either one, or the consent's binding, and expect no proof. The `sign-request` doesn't repeat them. The request has the issued credential and the reply the finished one. The `cawg.consent` payload holds the cosigned credential. |
+| [Delegated](delegated.json) | The agent of [Remote](remote.json) signs and consents for the principal. The grant and the consent have the same domain. With an `asset` grant expect a refusal. Uses are compared by exact name with the grant. The `cawg.delegation` and `cawg.consent` payloads hold the approved credentials. A `notice` follows on its own thread. |
 | [Recovery](recovery.json) | Drop the named committed reply. Resend the named message at expiry plus one second. Expect identical reply plaintext and no second effect. Change its body under the same ID and expect rejection. Repeat the ZCAP and [Remote](remote.json) cases with a receiver whose grant was revoked after the lost ack: expect the same ack, and a grant that stays revoked. |
 
 ## Card evidence
 
 [card-evidence.json](card-evidence.json) has the trusted time of signing, the card issuers and root that the verifier trusts, their
 DID documents, and the cases. `later` is what the verifier finds at `checked_at`: the name card's status list and revocation date, and the CRL. `"unavailable"` is one that can't be
-fetched, and `null` for the date means that there is none (404). `supplied` stands in for the list of the
+fetched, the CRL included, and `null` for the date means that there is none (404). `supplied` stands in for the list of the
 Citizen Card's issuer, whose key is gone. A case may have its own `later`, which replaces only the members it has. Each `credential` is
 the payload of an ICA credential whose COSE signature, issuer and
 time stamp are taken as checked. The ZCAP and invocation in it have real signatures, also where the case is invalid, so

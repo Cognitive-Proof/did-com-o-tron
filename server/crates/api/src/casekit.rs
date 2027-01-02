@@ -35,6 +35,8 @@ pub struct Case {
     /// (`agent`). 3: a remote agent (`remote-agent`).
     pub flow: u8,
     pub consent: bool,
+    /// Of the delegation and of the use. The consent is always `identity`.
+    pub domain: String,
     pub scope_uses: Vec<String>,
     pub consent_uses: Vec<String>,
     /// The use claimed for this asset in `cawg.delegation`.
@@ -73,6 +75,7 @@ impl Default for Case {
         Self {
             flow: 2,
             consent: true,
+            domain: "identity".into(),
             scope_uses: vec!["editorial".into(), "archival".into()],
             consent_uses: vec!["editorial".into()],
             use_production: SHOOT.into(),
@@ -159,7 +162,7 @@ impl Kit {
             let request = DelegationRequest {
                 agent: did(&agent),
                 principal: None,
-                scope: Scope { domain: "identity".into(), production: SHOOT.into(), uses: case.scope_uses.clone() },
+                scope: Scope { domain: case.domain.clone(), production: SHOOT.into(), uses: case.scope_uses.clone() },
                 valid_from: fmt(from),
                 valid_until: fmt(from + chrono::Duration::days(case.window_days)),
                 status: StatusEntry { list: list_url.clone(), index: STATUS_INDEX.to_string(), issuer: self.status.did.clone() },
@@ -227,7 +230,7 @@ impl Kit {
                         "statusListCredential": list_url, "statusListIndex": STATUS_INDEX.to_string(),
                         "checked_at": checked_at, "result": "active", "checked_by": "did:web:localhost%3A8080"
                     },
-                    "use": { "domain": "identity", "production": case.use_production, "uses": case.use_uses },
+                    "use": { "domain": case.domain, "production": case.use_production, "uses": case.use_uses },
                 }),
             ));
             if case.reference_delegation {
@@ -267,6 +270,7 @@ pub fn catalogue() -> Vec<(&'static str, Case, &'static str, bool)> {
         ("status_list_forged", Case { forged_list: true, ..d() }, "cawg.delegation.status_unchecked", true),
         ("no_status_issuer", Case { status_issuer: false, ..d() }, "FAIL cawg.delegation.profile_valid", false),
         ("consent_beyond_scope", Case { consent_uses: s(&["editorial", "commercial"]), ..d() }, "FAIL cawg.delegation.consent.uses_in_scope", false),
+        ("consent_other_domain", Case { domain: "asset".into(), ..d() }, "FAIL cawg.delegation.consent.domain_in_scope", false),
         ("use_other_production", Case { use_production: "urn:example:production:other".into(), ..d() }, "FAIL cawg.delegation.use_in_scope", false),
         ("use_extra", Case { use_uses: s(&["editorial", "commercial"]), ..d() }, "FAIL cawg.delegation.use_in_scope", false),
         ("wrong_agent", Case { identity_signer: Some("remote-agent".into()), ..d() }, "FAIL cawg.delegation.agent_match", false),
