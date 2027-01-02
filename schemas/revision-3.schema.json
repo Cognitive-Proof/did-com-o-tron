@@ -77,7 +77,7 @@
       "required": ["nonce", "audience", "applicant", "ca", "request_id", "profile", "identifier", "key", "csr_sha256", "expires_time", "presentation_thid"],
       "properties": {
         "nonce": { "$ref": "#/$defs/sha256" },
-        "audience": { "type": "string", "pattern": "^did:web:[^#/? ]+$" },
+        "audience": { "description": "The bare CA DID, or with an offer `didcomm:` and that DID.", "type": "string" },
         "applicant": { "$ref": "#/$defs/id" },
         "ca": { "$ref": "#/$defs/id" },
         "request_id": { "$ref": "#/$defs/id" },
@@ -90,7 +90,10 @@
         "offer_sha256": { "$ref": "#/$defs/sha256" },
         "request_sha256": { "$ref": "#/$defs/sha256" }
       },
-      "dependentRequired": { "offer_sha256": ["request_sha256"], "request_sha256": ["offer_sha256"] }
+      "dependentRequired": { "offer_sha256": ["request_sha256"], "request_sha256": ["offer_sha256"] },
+      "if": { "required": ["offer_sha256"] },
+      "then": { "properties": { "audience": { "pattern": "^didcomm:did:web:[^#/? ]+$" } } },
+      "else": { "properties": { "audience": { "pattern": "^did:web:[^#/? ]+$" } } }
     },
     "offer": {
       "description": "Names one version of an enrollment manifest. sha256 is over its JCS form.",

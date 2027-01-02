@@ -28,6 +28,7 @@ from revision3 import (
     kid,
     message,
     out,
+    payload,
     root,
     service,
     statement,
@@ -35,6 +36,7 @@ from revision3 import (
     u,
     vectors,
     did,
+    document_signing,
 )
 
 
@@ -215,6 +217,10 @@ def on_time(m, opening, at):
     )
 
 
+def audience(ca, offer):
+    return "didcomm:" + ca if offer else ca
+
+
 def check_presentation(v):
     p = v["pending"]
     req, q, r = v["messages"][:3]
@@ -231,7 +237,9 @@ def check_presentation(v):
         == q["body"]["nonce"]
         == r["body"]["nonce"]
         == vp["proof"]["challenge"]
-        and p["audience"] == vp["proof"]["domain"] == q["body"]["ca_did"]
+        and p["audience"]
+        == vp["proof"]["domain"]
+        == audience(q["body"]["ca_did"], "offer" in q["body"])
         and vp["holder"] == subject["id"]
         and p["identifier"] == "mailto:" + subject["email"]
         and credential["issuer"] in q["body"]["presentation"]["issuers"]
@@ -245,14 +253,53 @@ def check_presentation(v):
     )
 
 
+ASSET_EVIDENCE = {"asset-layout", "c2pa.hash.data"}
+
+
+def unbox(label, box):
+    """The content of an assertion, from the payload of its JUMBF superbox."""
+    offset = int.from_bytes(box[:4], "big")
+    kind = b"json" if label in ("cawg.consent", "cawg.delegation") else b"cbor"
+    assert (
+        box[4:8] == b"jumd"
+        and box[8:24] == kind + bytes.fromhex("00110010800000aa00389b71")
+        and box[25:offset] == label.encode() + b"\0"
+        and int.from_bytes(box[offset : offset + 4], "big") == len(box) - offset
+        and box[offset + 4 : offset + 8] == kind
+    )
+    body = box[offset + 8 :]
+    return json.loads(body) if kind == b"json" else cbor2.loads(body)
+
+
+def check_layout(layout, hard, original):
+    """The file to be signed is the original, with room for the manifest."""
+    (exclusion,) = hard["exclusions"]
+    start = exclusion["start"]
+    bound = layout[:start] + layout[start + exclusion["length"] :]
+    assert bound == original and hard["hash"] == digest(bound)
+
+
+def check_before_consent(asked, original):
+    """What a wallet that wants a verified asset checks before it adds its proof."""
+    assert ASSET_EVIDENCE <= set(asked)
+    hard = unbox("c2pa.hash.data", decode(asked["c2pa.hash.data"]["base64"]))
+    check_layout(decode(asked["asset-layout"]["base64"]), hard, original)
+    bound = asked["consent"]["json"]["credentialSubject"]["assetBinding"]
+    assert bound["bindingType"] == "c2pa.hash.data" and bound["alg"] == hard["alg"]
+    assert base64.b64decode(bound["hash"]) == hard["hash"]
+
+
 def check_direct(name, v):
     req, consent, sign, reply, ack = v["messages"]
-    evidence = attachments(sign)
+    early = {k: a for k, a in attachments(req).items() if k in ASSET_EVIDENCE}
+    assert set(early) == (ASSET_EVIDENCE if "consent" in req["body"] else set())
+    assert not set(early) & set(attachments(sign))
+    evidence = attachments(sign) | early
     expected = {
         "preview": set(),
-        "asset": {"asset-layout", "c2pa.hash.data"},
+        "asset": ASSET_EVIDENCE,
     }
-    everything = {"asset-layout", "c2pa.hash.data"} | {
+    everything = ASSET_EVIDENCE | {
         a["label"] for a in req["body"]["assertions"]
     }
     assert set(evidence) == expected.get(name.split("-")[-1], everything)
@@ -293,24 +340,9 @@ def check_direct(name, v):
             continue
         box = decode(evidence[label]["base64"])
         assert digest(box) == ref["hash"]
-        offset = int.from_bytes(box[:4], "big")
-        kind = b"json" if label in ("cawg.consent", "cawg.delegation") else b"cbor"
-        assert (
-            box[4:8] == b"jumd"
-            and box[8:24] == kind + bytes.fromhex("00110010800000aa00389b71")
-            and box[25:offset] == label.encode() + b"\0"
-            and int.from_bytes(box[offset : offset + 4], "big") == len(box) - offset
-            and box[offset + 4 : offset + 8] == kind
-        )
-        body = box[offset + 8 :]
-        obj = json.loads(body) if kind == b"json" else cbor2.loads(body)
-        contents[label] = obj
+        obj = contents[label] = unbox(label, box)
         if label == "c2pa.hash.data":
-            layout = decode(evidence["asset-layout"]["base64"])
-            exclusion = obj["exclusions"][0]
-            start = exclusion["start"]
-            bound = layout[:start] + layout[start + exclusion["length"] :]
-            assert bound == original and obj["hash"] == digest(bound)
+            check_layout(decode(evidence["asset-layout"]["base64"]), obj, original)
         elif label == "c2pa.actions.v2":
             assert obj == {"actions": [{"action": "c2pa.opened"}]}
     return contents
@@ -325,6 +357,35 @@ def check_terms(credential, agreement):
 
 def without_proof(doc):
     return {k: v for k, v in doc.items() if k != "proof"}
+
+
+def check_stage(doc, signers):
+    """A draft has no signers, an issued credential one, a finished one two."""
+    if len(signers) < 2:
+        assert consent_credential.is_valid(without_proof(doc))
+    else:
+        assert consent_credential.is_valid(doc)
+    if signers:
+        assert isinstance(doc["proof"], list)
+        verify_di(doc, signers)
+    else:
+        assert "proof" not in doc
+
+
+def check_domain(consented, scope):
+    assert consented["consentDomain"] == scope["domain"]
+
+
+def check_withdrawal(consent, signer, held=None):
+    """Whether the key `signer` may withdraw. `held` is its current grant, if it is an agent."""
+    (given,) = [e["delegationCredential"] for e in consent["evidence"]]
+    if signer == given["issuer"]:
+        return
+    mine, was = held["credentialSubject"], given["credentialSubject"]
+    assert signer == mine["id"] == was["id"] and held["issuer"] == given["issuer"]
+    assert mine["principal"] == was["principal"]
+    assert all(mine["scope"][k] == was["scope"][k] for k in ("domain", "production"))
+    assert "consent.withdraw" in mine["scope"]["uses"]
 
 
 def check_added_proof(before, after, signers):
@@ -348,9 +409,28 @@ def check_file_consent(v, contents, issuer_keys):
     signer = reply["body"]["signer_key"]
     assert before["issuer"] in issuer_keys
     check_added_proof(before, after, [before["issuer"], signer])
-    consent_credential.validate(after)
+    check_stage(before, [before["issuer"]])
+    check_stage(after, [before["issuer"], signer])
+    assert rejected(check_stage, after, [before["issuer"]])
+    assert rejected(check_stage, before, [before["issuer"], signer])
     check_terms(after, asked["agreement"]["json"])
-    check_binding(after, (out / "original.jpg").read_bytes())
+    original = (out / "original.jpg").read_bytes()
+    check_binding(after, original)
+    check_before_consent(asked, original)
+    layout = decode(asked["asset-layout"]["base64"])
+    other = deepcopy(asked["consent"])
+    other["json"]["credentialSubject"]["assetBinding"]["hash"] = b(digest(b"other"))
+    for change in (
+        {"asset-layout": {"base64": u(layout[:-1] + b"\0")}},
+        {"c2pa.hash.data": {"base64": u(payload("c2pa.hash.data", dict(
+            unbox("c2pa.hash.data", decode(asked["c2pa.hash.data"]["base64"])),
+            hash=digest(b"other"))))}},
+        {"consent": other},
+    ):
+        assert rejected(check_before_consent, {**asked, **change}, original)
+    for label in ASSET_EVIDENCE:
+        rest = {k: a for k, a in asked.items() if k != label}
+        assert rejected(check_before_consent, rest, original)
     assert contents["cawg.consent"] == {"credentials": [after]}
     subject = after["credentialSubject"]
     if req["body"]["mode"] == "direct":
@@ -363,6 +443,24 @@ def check_file_consent(v, contents, issuer_keys):
     allowed = grant["credentialSubject"]
     wanted = req["body"]["delegation"]
     assert allowed["principal"] == wanted["principal"] == subject["id"]
+    check_domain(subject, allowed["scope"])
+    for a, z in (("identity", "asset"), ("asset", "identity")):
+        assert rejected(check_domain, {"consentDomain": a}, {"domain": z})
+    # The principal always may. The agent needs a grant that says so, for the same production.
+    check_withdrawal(after, grant["issuer"])
+    assert rejected(check_withdrawal, after, signer, grant)
+    later = deepcopy(grant)
+    later["credentialSubject"]["scope"]["uses"] = ["consent.withdraw"]
+    check_withdrawal(after, signer, later)
+    assert rejected(check_withdrawal, after, did("stranger"), later)
+    for path, value in (
+        ("production", "urn:example:production:other"),
+        ("domain", "asset"),
+    ):
+        unrelated = deepcopy(later)
+        unrelated["credentialSubject"]["scope"][path] = value
+        assert rejected(check_withdrawal, after, signer, unrelated)
+    assert rejected(check_withdrawal, after, signer, dict(later, issuer=did("stranger")))
     use = contents["cawg.delegation"]["use"]
     for scope in (wanted["scope"], use):
         assert all(scope[k] == allowed["scope"][k] for k in ("domain", "production"))
@@ -407,7 +505,6 @@ CARDS = {
         {"id": "https://cards.example", "name": "Example Card Office"},
     ),
 }
-document_signing = x509.ObjectIdentifier("1.3.6.1.5.5.7.3.36")
 # A check that passes by a list from before the file was signed
 FOR_NOW = "for now"
 
@@ -447,7 +544,10 @@ def check_person(credential, vector, later):
     verify_di(invocation, [cap["controller"]])
     assert invocation["c2paAsset"] == about["c2paAsset"]
     assert about["id"] == invocation["proof"]["invocationTarget"] == principal
-    assert invocation["proof"]["created"] <= signed_at < cap["expires"]
+    used = invocation["proof"]
+    assert cap["proof"]["created"] <= used["created"] <= signed_at < cap["expires"]
+    assert about["c2paAsset"]["role"] == [used["capabilityAction"]]
+    assert used["capabilityAction"] in cap["allowedAction"]
     # A file's delegation is invalid without this
     contexts = {json.dumps(x["@context"]) for x in (cap, cap["proof"])}
     contexts |= {json.dumps(x["@context"]) for x in (invocation, invocation["proof"])}
@@ -526,10 +626,13 @@ def card_status(card, signed_at, later):
         return None
     assert listed["credentialSubject"]["statusPurpose"] == "revocation"
     bits = gzip.decompress(decode(listed["credentialSubject"]["encodedList"][1:]))
+    # A list can be signed long before it becomes valid
+    made = listed["proof"].get("created", "")
+    listed_at = min(listed["validFrom"], made)
     index = int(entry["statusListIndex"])
     revoked = bool(bits[index // 8] & (0x80 >> index % 8))
     if not revoked:
-        return fresh(signed_at, listed["validFrom"])
+        return fresh(signed_at, listed_at)
     # None if the issuer has no such document
     date = later["revocation_date"]
     if not current(date, url + "/dates/" + str(index)) or not fits("revocationDate", date):
@@ -538,17 +641,21 @@ def card_status(card, signed_at, later):
     if about["id"] != url or about["statusListIndex"] != entry["statusListIndex"]:
         return None
     since = about.get("compromisedSince")
-    return good_at(signed_at, about["revokedAt"], since, about.get("keyCompromised"))
+    return good_at(
+        signed_at, about["revokedAt"], since, about.get("keyCompromised"), listed_at
+    )
 
 
 def fresh(signed_at, listed_at):
     return True if listed_at > signed_at else FOR_NOW
 
 
-def good_at(signed_at, revoked_at, since, compromised):
+def good_at(signed_at, revoked_at, since, compromised, listed_at):
     if min(filter(None, (revoked_at, since))) <= signed_at:
         return False
-    return None if compromised and not since else True
+    # A list from before signing can't know of a revocation after it
+    contradiction = listed_at <= signed_at
+    return None if contradiction or (compromised and not since) else True
 
 
 def certified_name(leaf):
@@ -579,10 +686,8 @@ def check_shown_certificate(x5c, principal, identity, vector, later):
             c.not_valid_before_utc <= at < c.not_valid_after_utc for c in certs
         ),
         "key": leaf.public_key() == public(principal),
-        "purpose": any(
-            use in (x509.oid.ExtendedKeyUsageOID.EMAIL_PROTECTION, document_signing)
-            for use in leaf.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
-        ),
+        "purpose": document_signing
+        in leaf.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value,
         "name": name and identity["name"] == name,
         "provider": identity["provider"]["id"] == web_origin(service),
         # The chain has the leaf and the root, so there is one CRL
@@ -592,6 +697,8 @@ def check_shown_certificate(x5c, principal, identity, vector, later):
 
 def certificate_status(cert, issuer, at, later):
     """Whether the certificate was good at the time of signing, by the latest CRL."""
+    if later["crl"] == "unavailable":
+        return None
     checked_at = datetime.fromisoformat(later["checked_at"])
     latest = x509.load_der_x509_crl(base64.b64decode(later["crl"]))
     if (
@@ -624,6 +731,7 @@ def certificate_status(cert, issuer, at, later):
         entry.revocation_date_utc,
         since and since.invalidity_date_utc,
         reason and reason.reason == x509.ReasonFlags.key_compromise,
+        latest.last_update_utc,
     )
 
 
@@ -650,12 +758,16 @@ def check_cosign(name, v):
     subject = before["credentialSubject"]["id"]
     assert subject.startswith("https://" + host(req["body"]["requester_did"]) + "/")
     if name == "cosign-issuer":
-        assert "proof" not in before and before["issuer"] == signer and "x5c" in given
+        assert before["issuer"] == signer and "x5c" in given
+        check_stage(before, [])
+        check_stage(after, [signer])
+        assert rejected(check_stage, after, [])
         check_added_proof(before, after, [signer])
         assert "signerIdentity" not in after["proof"][-1]
     else:
         check_added_proof(before, after, [before["issuer"], signer])
-        consent_credential.validate(after)
+        check_stage(before, [before["issuer"]])
+        check_stage(after, [before["issuer"], signer])
         identity = after["proof"][-1]["signerIdentity"]
         assert identity["type"] == "credential" and "card" not in given
         check_card(identity["credential"], req, signer)
@@ -929,6 +1041,11 @@ def run():
         changed = deepcopy(enrollment)
         changed["pending"][k] = 0 if k == "expires_time" else "different"
         assert not check_presentation(changed), k
+    hashes = {"offer_sha256": "A" * 43, "request_sha256": "A" * 43}
+    for offer in ({}, hashes):
+        for prefixed in (True, False):
+            record = {**enrollment["pending"], **offer, "audience": audience(ca_did, prefixed)}
+            assert valid("presentation", record) == (bool(offer) == prefixed)
     other = deepcopy(enrollment)
     other["nested"]["pthid"] = "other-enrollment"
     assert not check_presentation(other)

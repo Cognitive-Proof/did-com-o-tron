@@ -70,8 +70,12 @@ Rules:
   this asset, not carried over from the parent.
 - `cawg.registry` is always announced with `content`, and its bytes go to the wallet in the `sign-request`
   ([checked assertions](cawg-signoff-1.0.md#checked-assertions)). Any other CBOR assertion announced with `content` follows the same rule.
-- The JSON assertions are written as the VC / object exactly as checked. No re-serialization
-  that changes key order or whitespace after their hash is taken.
+- **`cawg.consent`** is an object with one member, `credentials`: an array of one or more finished consent credentials, `{ "credentials": [ { … } ] }`.
+  Never a bare credential. After a `direct` or `delegated` exchange it has exactly the one from the `consent` reply. Credentials from a `cosign` are in the order
+  of their `credential-N`. None appears twice.
+- **`cawg.delegation`** is the object in its [schema](../../schemas/cawg-delegation-assertion.schema.json), with the credential in `delegation`.
+- Each embedded credential equals the approved one, its proofs included, by JCS. Once an assertion's hash is taken, its bytes don't change: no
+  re-serialization, not even of key order or whitespace.
 
 ## The `cawg.identity` assertion
 
@@ -177,7 +181,7 @@ In addition to the Sign-off checks on `consent`:
 3. The wallet's signature verifies (step 6). c2pa-rs never sees an unchecked signature.
 4. `referenced_assertions` is the announced set plus the hard binding (the same rule the wallet
    applies, checked again on our side).
-5. The consent VC written as `cawg.consent` is byte-for-byte the cosigned VC from `consent`; the
+5. The credential in `credentials` of `cawg.consent` equals the cosigned VC from `consent` by JCS, and there is no other; the
    delegation written in `cawg.delegation` is the countersigned one, with a `status_check` taken
    right before signing.
 

@@ -53,6 +53,11 @@ pub fn check_consent(credential: &Value, grant: &Grant) -> Result<(), Refused> {
         let code = if grant.principal.starts_with("did:") { problem::DID_MISMATCH } else { problem::EMAIL_MISMATCH };
         return Err((code, format!("consent under this grant must be for {}, not {subject}", grant.principal)));
     }
+    // An asset grant is for the rights in the asset, an identity grant for the person's own name and likeness
+    let domain = credential["credentialSubject"]["consentDomain"].as_str().unwrap_or_default();
+    if domain != grant.scope.domain {
+        return Err((problem::OUT_OF_SCOPE, format!("this is {domain} consent, and the grant is for {} consent", grant.scope.domain)));
+    }
     let uses = consent_uses(credential);
     if uses.is_empty() {
         return Err((problem::OUT_OF_SCOPE, "consent under a delegation must state its permitted uses".into()));
@@ -207,6 +212,9 @@ pub fn verify(inspection: &Inspection, cawg_root_pem: &str, status: Option<Statu
         ok("subject_is_principal", subject_ok, format!("consent for {subject}, delegation from {principal}"));
         let agent_proof = verify_proofs(c).unwrap_or_default().iter().any(|p| p.valid && did_of_vm(&p.verification_method) == agent);
         ok("agent_proof", agent_proof, if agent_proof { "the participant proof is the agent's".into() } else { format!("no valid participant proof by the agent {agent}") });
+        let domain = s(&c["credentialSubject"]["consentDomain"]);
+        let held = scope.as_ref().map(|s| s.domain.as_str()).unwrap_or_default();
+        ok("domain_in_scope", domain == held, format!("{domain} consent, delegation for {held} consent"));
         let uses = consent_uses(c);
         let granted = scope.as_ref().map(|s| s.uses.clone()).unwrap_or_default();
         let uses_ok = !uses.is_empty() && uses.iter().all(|u| granted.contains(u));
@@ -290,6 +298,7 @@ mod tests {
             "consent.delegation_evidence",
             "consent.subject_is_principal",
             "consent.agent_proof",
+            "consent.domain_in_scope",
             "consent.uses_in_scope",
             "consent.in_window",
         ] {
@@ -301,6 +310,13 @@ mod tests {
     fn consent_beyond_the_scope_fails() {
         let view = run(Case { consent_uses: vec!["editorial".into(), "commercial".into()], ..Default::default() });
         assert_eq!(failed(&view), ["cawg.delegation.consent.uses_in_scope"]);
+        assert!(!view.consent_ok);
+    }
+
+    #[test]
+    fn identity_consent_under_an_asset_grant_fails() {
+        let view = run(Case { domain: "asset".into(), ..Default::default() });
+        assert_eq!(failed(&view), ["cawg.delegation.consent.domain_in_scope"]);
         assert!(!view.consent_ok);
     }
 

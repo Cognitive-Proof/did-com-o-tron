@@ -113,6 +113,12 @@
             "values": [
               "sponsor-validated"
             ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "name"
+            ]
           }
         ]
       },
@@ -154,6 +160,12 @@
               "credentialSubject",
               "verifiedAt"
             ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "birthDate"
+            ]
           }
         ]
       },
@@ -173,6 +185,18 @@
             "path": [
               "credentialSubject",
               "cardNumber"
+            ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "birthDate"
+            ]
+          },
+          {
+            "path": [
+              "credentialSubject",
+              "name"
             ]
           }
         ]
@@ -344,6 +368,54 @@
     }
   },
   "same_person": "holder-key",
+  "match": [
+    [
+      {
+        "credential": "newsroom",
+        "path": [
+          "credentialSubject",
+          "name"
+        ]
+      },
+      {
+        "credential": "newsroom-verified",
+        "path": [
+          "credentialSubject",
+          "name"
+        ]
+      },
+      {
+        "credential": "press",
+        "path": [
+          "credentialSubject",
+          "name"
+        ]
+      }
+    ],
+    [
+      {
+        "credential": "newsroom",
+        "path": [
+          "credentialSubject",
+          "birthDate"
+        ]
+      },
+      {
+        "credential": "newsroom-verified",
+        "path": [
+          "credentialSubject",
+          "birthDate"
+        ]
+      },
+      {
+        "credential": "press",
+        "path": [
+          "credentialSubject",
+          "birthDate"
+        ]
+      }
+    ]
+  ],
   "fields": [
     {
       "type": "commonName",

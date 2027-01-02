@@ -106,7 +106,7 @@ Unknown members are an error everywhere except inside `query`, where DCQL says t
 | `type` | `individual`, `sponsor` or `organization`, as in the [policy](https://github.com/decentralized-identity/cawg-certificate-policy) |
 | `eku` | EKU OIDs. MUST NOT list `emailProtection`: it is added when the certificate has an email |
 | `policies` | Policy OIDs in every certificate under this offer |
-| `max_days` | Longest lifetime, at most 365 |
+| `max_days` | Longest lifetime in days of 24 hours, at most 365, counted from the certificate's `not_before` |
 | `email` | `never`, or `optional`: the applicant may ask for an email, which the CA verifies with `email-code` |
 | `did` | `never`, or `optional`: the applicant may ask for a [DID](cawg-cert-enroll-1.0.md#a-did-in-the-certificate) |
 
@@ -147,6 +147,16 @@ has a device key of its own and a photo ID has none, so a document is tied to th
 
 `match` lists groups of claims that MUST be equal after [normalization](#values), for example a birth date that appears in two credentials. A group applies
 to the credentials that were presented. It adds to `same_person` and never replaces it.
+
+#### One person
+
+One key doesn't mean one person: a wallet may keep the cards of two people under the same key, for example of a parent and a child. Without more, a press card of one
+could add its qualification to the certificate of the other. So whatever can be presented together has to be tied together:
+
+- Two credentials are tied if at least two groups in `match` name them both, one for the name and one for the birth date. A document is tied by `links`.
+- In every selection, optional sets included, each credential is tied to every other, directly or through others in that selection.
+- An issuer whose credential has no name and birth date can't be used beside another one.
+- If they aren't equal, the CA refuses. The wallet sees that beforehand, and can leave out an optional credential.
 
 ## Presence
 
@@ -273,9 +283,11 @@ The document comes first, on the page. What is left of the query goes over DIDCo
 
 | What remains | `method` in the challenge |
 |---|---|
-| Nothing | `enrollment` |
+| Nothing | `enrollment`, with `sent_to` if the applicant asked for an email |
 | Only optional sets | `presentation` if the request's `proofing` lists it, otherwise `enrollment` |
 | A required set | `presentation` |
+
+With an email, every one of these challenges has `sent_to`, and the response has the `code`. The method stays the same.
 
 Without a document the remaining query is the query itself, apart from step 2, and the method is `presentation`. With `ca-check` it is `enrollment`. If such
 a check uses a person's ID, the rules for a [government photo ID](#government-photo-id) and for [presence](#presence) apply to it as well. A renewal that
@@ -383,7 +395,7 @@ Templates, scripts, regular expressions, extensions and any other computed value
 - A version never changes once published. `id` always serves the latest one. The CA keeps every version as long as
   the records of the enrollments under it.
 - The CA lists its offers in its DID document. That list, and a manifest fetched from a URL, are only hints. The manifest binds the CA once a `challenge` whose
-  `ca-proof` verifies repeats its digest. The wallet still decides whether to trust the CA.
+  `ca-proof` verifies repeats its digest. The `ca_did` of that challenge MUST [equal `ca`](cawg-cert-enroll-1.0.md#offers). The wallet still decides whether to trust the CA.
 - Fetching one offer tells the CA that somebody is interested in it. A wallet SHOULD fetch all of a CA's offers together.
 
 ## Evaluation
@@ -407,9 +419,12 @@ Both sides follow the same steps and MUST reach the same result.
 3. Check validity, status and age, and for identity evidence that the [presence](#presence) check passed. A CA does that
    one after the others, so that nobody shows their face for an enrollment that fails anyway. An authorization MUST have an expiry. Check the holder key, `links` and `match`.
 4. If the offer has `professional_name`, [check the name](cawg-cert-enroll-1.0.md#professional-name), before the presence check. Then work out the fields and the derived OIDs.
-5. Set the end: the earliest of `max_days` from now and the expiry of every credential presented, for a document its `expiry_date`.
+5. Set the end: the earliest of `max_days` from `not_before` and the expiry of every credential presented, for a document its `expiry_date`.
 
-The wallet compares the `preview` with its own result: the same fields, policies and EKUs, plus only an email or DID it asked for, and an end no
+`not_before` is the CA's choice, in the `preview`: at most one hour before the `created_time` of the `request`, and not after that of the `preview`. Both sides calculate from it. Before the
+request the wallet doesn't know it, and shows the end as an estimate, calculated from the current time.
+
+The wallet checks that `not_before` is in those limits, calculates the end again from it, and compares the `preview` with its own result: the same fields, policies and EKUs, plus only an email or DID it asked for, and an end no
 later than its own. It MUST refuse a difference (`…preview-mismatch`), except for values from a `record`, a document or a professional name, and an end date
 that a document brings forward. The person checks those. A professional name MUST still be the same in both fields, and meet the rules for [values](#values).
 
@@ -440,6 +455,7 @@ The codes are those in [invalid.json](manifest-examples/invalid.json).
 | `host` | `id` is on the host of `ca` |
 | `window` | `valid_from` is before `valid_until` |
 | `evidence` | `evidence` has exactly the ids in the query. Ids are unique. If there are sets, they name every one of those ids and no other |
+| `same-person` | In every selection each credential is [tied](#one-person) to the others |
 | `unqueried` | Every path in `fields`, `professional_name`, `match`, `links`, `verified_at`, `portrait` and `authorizes` is a claim in that credential's query |
 | `authorizes` | The `authorizes` claim has exactly one value in the query |
 | `no-identity` | Every combination has identity evidence, or an authorization with `validates_person` |

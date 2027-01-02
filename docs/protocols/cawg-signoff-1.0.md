@@ -38,7 +38,8 @@ For ZCAP follow the [attribution rules](cawg-zcap-delegation-1.0.md#attribution)
 W3C card holders choose public or pseudonymous for each grant.
 
 **Implementation:** nothing implements all of revision 3 yet. did-com-o-tron implements `direct`, `delegated` and the credential form
-of `delegate` with agent acceptance, the status authority and the certificate status checks, against a CRL. It has no `withdraw`,
+of `delegate` with agent acceptance, the status authority and the certificate status checks, against a CRL. It has no `withdraw` and doesn't send
+asset evidence [with the request](#evidence-before-consent),
 and keeps its [receipts](revision-3.md#recovery) in memory, as it does its connections: after a restart, wallets need new
 invitations. As the [principal identifier](#principal-identifier) it accepts `mailto:`, `did:key`, and a `did:web` that the certificate
 names. It refuses any other DID, so that whoever reads the file later can check the identifier without resolving anything.
@@ -210,8 +211,12 @@ Rules:
 - **Uses.** `scope.uses` and the `use` of an asset share one set of names, compared exactly: what the asset is for,
   as in a consent's `permittedUses` (`editorial`, `archival`), plus `aiTraining`, `digitalReplica` and
   `consent.withdraw`. Don't add a prefix such as `consent.`: the name would never match a consent.
-- The **issuer** of the consent VC is the requester's Ed25519 key as a `did:key` (verifiers resolve
-  `eddsa-jcs-2022` proofs by `did:key`). The requester's `did:web` lists it in `alsoKnownAs`.
+- **Domain.** `scope.domain` says whose consent an agent may give: `identity` for the person's own name and likeness,
+  `asset` for the rights in the asset. A consent's `consentDomain` MUST be equal to it. A grant has one domain, so for both the
+  person gives two grants.
+- In `direct` and `delegated` mode the **issuer** of the consent VC is the requester's Ed25519 key as a `did:key` (verifiers resolve
+  `eddsa-jcs-2022` proofs by `did:key`). The requester's `did:web` lists it in `alsoKnownAs`. In `cosign` the issuer is the
+  wallet that asks for the consent, see [`identify` and `cosign`](#identify-and-cosign).
 - The `agreement` attachment carries the salt and private agreement behind `privateTermsDigest`.
   Require `alg: "sha256"`. Generate a fresh random 32-byte salt for each agreement.
   Encode salt and digest in canonical padded standard Base64. Decode the salt,
@@ -224,7 +229,8 @@ Rules:
   it issues the consent, for example from an earlier `identify`.
 - The **consent VC** follows consent-a-tron's schema (`https://cawg.io/consent/schemas/…`). It is
   bound to the asset's **expected C2PA hard-binding hash**, its subject is the
-  [principal identifier](#principal-identifier), and it already carries the issuer's `eddsa-jcs-2022` proof. If it can be withdrawn, its
+  [principal identifier](#principal-identifier), and it already carries the issuer's `eddsa-jcs-2022` proof. Validate it
+  by its [stage](#stages-of-a-consent-credential). If it can be withdrawn, its
   `credentialStatus` has a `statusListIssuer`, its `@context` includes `https://cawg.io/delegation/status/v3`,
   and the [status authority](cawg-didcomm-common-1.0.md#status-authority) rules apply. This holds for `cosign` too.
 - The wallet MUST show the purpose, `requester_did` ([verified](cawg-didcomm-common-1.0.md#requester-proof)),
@@ -252,6 +258,34 @@ hard binding with its declared exclusions and algorithm. Their hash uses the
 consent schema’s standard Base64. Each assertion reference hashes its JUMBF
 superbox payload as described under [Checked assertions](#checked-assertions).
 These four values serve distinct checks even when their algorithms coincide.
+
+#### Stages of a consent credential
+
+The [schema](../../schemas/cawg-consent-credential.schema.json) describes a finished credential, which for identity consent has at least two proofs. Before that
+it is validated in two parts: the credential without its `proof` member against the schema, and the proofs by this table.
+
+| Stage | `proof` | Where |
+|---|---|---|
+| Draft | none | The first `cosign` request |
+| Issued | an array of exactly one, by the `issuer` | The `request` in `direct` and `delegated`, the first `cosign` reply, the second `cosign` request |
+| Finished | the same one, and after it the participant's | The `consent` reply, the second `cosign` reply, and the file |
+
+A finished credential MUST fit the whole schema. Refuse one at another stage than its place in the exchange calls for (`…consent-tampered`).
+
+#### Evidence before consent
+
+The `consent` reply already holds the person's finished consent. So whatever they need to see before they consent has to be in the `request`: a
+`sign-request` comes too late for that.
+
+- A `request` with a `consent` MAY carry `asset-layout` and the hard-binding payload, both or neither, in the form of
+  [wallet assurance](#wallet-assurance). The `requester-proof` covers them.
+- The wallet checks them as for **Verified asset**, and that the consent's `assetBinding` is that hard binding, before it adds its proof. On a mismatch it refuses
+  (`…payload-mismatch`) and releases no proof.
+- Without them the consent is given at **Preview**. If the person or the wallet's policy requires Verified asset for consent, the wallet
+  MUST refuse the `request` (`…payload-mismatch`).
+- The `sign-request` doesn't repeat what the `request` carried. Its hard-binding reference MUST be the hash of that payload. Refuse an attachment that is in both.
+- The level of the consent and that of the file signature are separate. Display and record each. The highest level can't be reached for the consent, since the
+  other assertions aren't final yet.
 
 #### `identify` and `cosign`
 
@@ -291,6 +325,9 @@ binding to every VC. Use the requester proof attachment digests for transport in
 since no Sig_structure exists here. Refuse mismatches at every level. Refuse if policy
 requires Verified asset and assertions because no final assertion references exist yet.
 At later file signing recheck the binding against the actual hard binding before use.
+
+The issuer here is a wallet, and the one who consents may have no connection with it. The requester that ran the `cosign` therefore keeps the issuance record and
+controls the status list, and takes the [`withdraw`](#withdraw-signed-wallet--consent-vc-issuer).
 
 ### `consent` (*signed*; `direct`, `delegated`)
 `type: …/consent`
@@ -348,7 +385,7 @@ Requester checks:
    relayed one, unchanged, with both proofs intact; the proofs are
    the principal's, then the agent's; and, checked again right before signing, now is within the
    window, the status bit is clear (live) and the scope covers the request (exact domain/production,
-   uses ⊆), and a DID `principal` is still [bound](#principal-identifier) to the principal's certificate.
+   uses ⊆), an attached consent has the same domain, and a DID `principal` is still [bound](#principal-identifier) to the principal's certificate.
 
 In `delegated` mode the `request` also carries:
 - `delegation`: `{ agent, principal, scope (the use needed for this asset), valid_from, valid_until,
@@ -358,7 +395,7 @@ In `delegated` mode the `request` also carries:
 The agent MUST refuse (`…delegation-invalid`, `…out-of-scope`) unless the VC names it as subject and
 the request's principal, has no onward delegation, is signed by its issuer (and by itself),
 is valid now, and its scope covers the requested use. If consent is attached, its subject must be
-the principal, its evidence a delegation to this agent, and its uses within the scope. The `ack`
+the principal, its evidence a delegation to this agent, its `consentDomain` that of the scope, and its uses within the scope. The `ack`
 carries `grant_id`, and the principal gets a `notice` naming the agent.
 
 The requester then builds the manifest and starts signing, as
@@ -397,6 +434,8 @@ level, refuse missing evidence. A mismatch always aborts (`…payload-mismatch`)
 | Preview | Show the supplied thumbnail and summaries as requester claims. The upload digest alone does not verify the preview or output. |
 | Verified asset | Independently obtain and render the original, check `asset.sha256`, and verify the exact proposed asset layout and hard binding as below. |
 | Verified asset and assertions | Also validate every other referenced assertion's bytes and meaning against what the person approved. |
+
+This section is about the file signature. For a consent in the same exchange see [evidence before consent](#evidence-before-consent).
 
 For verified levels the requester supplies `asset-layout` (binary candidate with reserved
 manifest space) and the hard-binding assertion payload under its label, using the box
@@ -562,7 +601,7 @@ current status. A principal request omits request_id.
 ### `withdraw` (*signed*; wallet → consent VC issuer)
 **Not implemented:** did-com-o-tron has no handler for it.
 
-The wallet asks the requester that issued the W3C consent credential to revoke it.
+The wallet asks the requester that issued the W3C consent credential, or that ran the `cosign` for it, to revoke it. Below, "the issuer" is that requester.
 The request starts a new thread. The wallet cannot set the status bit itself; only the issuer can.
 There is no requester → wallet form: a requester that revokes a consent on its own just sets the bit,
 and verifiers see it through the status list.
@@ -588,8 +627,10 @@ VC's `id`. The wallet MAY include a string `reason` in the body.
    Check this first. The issuer rejects an unknown `consent_id`, a failed proof and a proof by any
    other key alike with `…key-binding`, so that the reply does not reveal which credentials exist.
 
-   An agent's proof is accepted only if the agent also holds a currently valid delegation for that
-   principal whose `scope.uses` includes `consent.withdraw`. Only after the proof has verified with the
+   An agent's proof is accepted only if the agent also holds a currently valid delegation that includes `consent.withdraw` in
+   `scope.uses` and has the same `issuer` key, `principal`, agent key, `scope.domain` and `scope.production` as the one in the
+   consent's `DelegationEvidence`. That can be the same delegation or a later one. One for another production or domain doesn't count,
+   even from the same principal (`…out-of-scope`). Nothing here limits the principal, who can always withdraw. Only after the proof has verified with the
    agent key recorded for that VC may the issuer answer with the applicable delegation error:
    that agent already knows the credential.
 2. The issuer MUST use the recorded VC's `credentialStatus` entry with
@@ -675,7 +716,7 @@ requester's issuer proof) with the delegation as its `evidence`, added before th
 "evidence": [{ "type": "DelegationEvidence", "delegationCredential": { /* the countersigned delegation */ } }]
 ```
 
-The agent adds the participant proof. Its subject is exactly the delegation's `principal`. Its uses are its
+The agent adds the participant proof. Its subject is exactly the delegation's `principal`. Its `consentDomain` is exactly the delegation's `scope.domain`. Its uses are its
 `permittedUses`, plus `aiTraining` and `digitalReplica` when it allows them, and they must all be in
 the delegation's `scope.uses`. The requester refuses anything else (`…out-of-scope`,
 `…email-mismatch`, `…did-mismatch`) before signing.
@@ -692,7 +733,7 @@ the delegation's `scope.uses`. The requester refuses anything else (`…out-of-s
    undetermined). The current status is checked live where the list is reachable.
 4. **Consent** (each credential in `cawg.consent`): covered by the same identity assertion; its
    evidence is this delegation; its subject is the principal; a valid participant proof by the agent;
-   its uses within the scope; given inside the window.
+   its `consentDomain` that of the scope; its uses within the scope; given inside the window.
 
 When the chain holds, consent-a-tron's participant checks (which expect the participant to have signed
 the identity assertion) are superseded. did-com-o-tron reports these checks as
@@ -706,7 +747,7 @@ The codes, each reported pass or fail:
 | Delegation | `cawg.delegation.profile_valid`, `cawg.delegation.signatures_valid` |
 | Agent | `cawg.delegation.agent_match`, `cawg.delegation.use_in_scope`, `cawg.delegation.in_window` |
 | Status | `cawg.delegation.not_revoked` or `cawg.delegation.revoked` (the list was read), `cawg.delegation.status_unchecked` (it wasn't: reported, but doesn't fail the asset) |
-| Consent | `cawg.delegation.consent.referenced`, `.delegation_evidence`, `.subject_is_principal`, `.agent_proof`, `.uses_in_scope`, `.in_window` |
+| Consent | `cawg.delegation.consent.referenced`, `.delegation_evidence`, `.subject_is_principal`, `.agent_proof`, `.domain_in_scope`, `.uses_in_scope`, `.in_window` |
 
 
 Verify the status list against the signed [status authority](#status-authority). Report unknown as

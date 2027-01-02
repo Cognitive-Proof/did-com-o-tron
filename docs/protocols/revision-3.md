@@ -17,8 +17,8 @@ the same display and digest checks. Number credentials consecutively from zero.
 
 | Mode | Additional body fields | Attachments |
 |---|---|---|
-| direct | asset, assertions, role?, consent?, signer_key? | thumb, consent?, agreement? |
-| delegated | asset, assertions, delegation, role?, consent? | thumb, delegation, consent?, agreement? |
+| direct | asset, assertions, role?, consent?, signer_key? | thumb, consent?, agreement?, with a consent also asset-layout and hard-binding payload together if supplied |
+| delegated | asset, assertions, delegation, role?, consent? | thumb, delegation, consent?, agreement?, with a consent also asset-layout and hard-binding payload together if supplied |
 | delegate (VC) | delegation without principal | — |
 | accept | delegation with principal | delegation, principal_x5c |
 | delegate (ZCAP) | delegation with format zcap, cards, signer_key? | — |
@@ -33,7 +33,7 @@ the same display and digest checks. Number credentials consecutively from zero.
 | grant (VC) | challenge, signer_key | x5c, delegation |
 | grant (ZCAP) | challenge, attribution, signer_key, principal_key | delegation and exactly one of card or x5c |
 | acceptance | challenge, grant_id, signer_key | delegation, x5c |
-| sign-request | alg, to_be_signed | payloads required by content and assurance level, asset-layout for verified levels |
+| sign-request | alg, to_be_signed | payloads required by content and assurance level, asset-layout for verified levels, but nothing that the request already carried |
 | signature | signature | — |
 | ack (signed file) | status, identity_label, manifest_label, asset_sha256, grant_id for delegated | identity |
 | ack (identify or cosign) | status signed | — |
@@ -65,7 +65,7 @@ attribution, this service as `delegationService` and, for a public grant, the di
 | Message | Body | Attachments |
 |---|---|---|
 | request | profile, identifier, key, proofing, renews?, offer?, did? only with offer | csr |
-| challenge | ca_did, nonce, method, alg, sent_to for email-code, presentation for presentation, offer exactly when requested, page exactly when a document (a licence or a government photo ID) was accepted on the CA's page. With an offer, presentation includes request_sha256 and may be combined with sent_to | — |
+| challenge | ca_did, nonce, method, alg, sent_to for email-code and, with an offer, for every method but renewal when an email was asked for, presentation for presentation, offer exactly when requested, page exactly when a document (a licence or a government photo ID) was accepted on the CA's page. With an offer, presentation includes request_sha256 | — |
 | response | nonce, code when the challenge has sent_to, presentation_thid for presentation | — |
 | status | state, fingerprint | — |
 | preview (only with an offer) | nonce, offer, certificate, agreement, presentation_thid for presentation | agreement |
@@ -165,6 +165,17 @@ Run each mutation independently against a fresh receiver unless stated otherwise
 | Card revoked, and its revocation date is for another index, or not signed by the card's issuer | Undetermined |
 | Card not revoked by the status list | The verifier doesn't ask for a revocation date |
 | Not revoked, in a list from before signing | Provisionally confirmed |
+| Not revoked, in a list dated after signing whose proof was made before it | Provisionally confirmed |
+| Revoked in a list from before signing, with a date after signing | Undetermined |
+| CRL can't be fetched, every other check passes, then with another name | Undetermined, then Invalid |
+| Certificate for `emailProtection` only | Invalid |
+| Invocation with an action the ZCAP doesn't grant or another than the file's role, or from before the ZCAP was signed | The delegation is invalid |
+| File from before the disclosure caveat, with a card or certificate | Invalid |
+| Identity consent under an asset grant, or asset consent under an identity grant, same production and uses | Refuse out-of-scope. In a file, `cawg.delegation.consent.domain_in_scope` fails |
+| Withdrawal by the agent, whose only current grant with consent.withdraw is for another production or domain | Refuse out-of-scope, the consent stays |
+| Consent request with an asset-layout that doesn't match the original, the hard binding or the consent | Refuse payload-mismatch, no participant proof is released |
+| Consent request without asset evidence, and the person requires a verified asset | The same |
+| Issued consent credential with two proofs, or finished with one | Refuse consent-tampered |
 | Two people's cards under one holder key, one of them linked | Grants with the other card stay inactive until it is linked to its own account |
 | Invocation with another context than its ZCAP | Refuse. In a file, the delegation is invalid |
 | Certificate for a DID of over 64 characters, without a common name | Confirmed, with the DID as the name |
@@ -177,6 +188,12 @@ Run each mutation independently against a fresh receiver unless stated otherwise
 | Reply expires after the opening message | Reject |
 | Challenge without ca-proof, or with one by another DID | Refuse, send no code or presentation |
 | Request with an offer, challenge without it or with another digest | Wallet refuses offer-changed, sends no evidence |
+| Challenge by another CA the person trusts, with the same offer digest | Wallet refuses ca-unverified, sends no code or presentation |
+| The same, by another DID on the host of the offer's CA | The same |
+| Two credentials under one key, of two people | Refuse proofing-failed |
+| Preview 30 seconds after the wallet's own calculation, lifetime set by max_days | Accept, calculated from the preview's not_before |
+| Preview whose not_before is over an hour before the request, or after the preview | Refuse preview-mismatch |
+| Licence or photo ID alone, and an email asked for | Challenge with enrollment and sent_to. No preview without both the code and the fingerprint |
 | Request with an offer the CA lacks | Refuse unsupported-offer. No certificate on mailbox control instead |
 | Nested presentation request differs from request_sha256 | Wallet refuses to present |
 | Document accepted on the page, request with another offer | Refuse offer-changed |
@@ -210,7 +227,7 @@ Run each mutation independently against a fresh receiver unless stated otherwise
 | DID can't be resolved at use | Refuse did-unavailable |
 | Real CA's challenge passed on over another connection | Refuse, the statement names other DIDs |
 | Email names another key fingerprint than the wallet shows | Person does not confirm, no code sent |
-| Presentation audience differs from ca_did | Refuse to present |
+| Presentation audience isn't ca_did without an offer, or `didcomm:` and ca_did with one | Refuse to present |
 | Capability with a missing, extra or reordered context | Refuse delegation-invalid |
 | Expired CRL, unavailable evidence or revoked leaf | Refuse new signing in all three cases |
 | Matching cosign VCs but different asset.binding | Refuse before signing |

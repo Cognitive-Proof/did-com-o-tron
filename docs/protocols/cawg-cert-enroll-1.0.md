@@ -134,6 +134,9 @@ public, the policy OIDs, the lifetime, the subscriber agreement and how long the
   manifest's [JCS form](cawg-cert-enrollment-manifest-1.0.md#digest-and-publication). The CA repeats the same object in its `challenge`, where `ca-proof` covers it.
 - The CA MUST refuse an offer it doesn't have (`…unsupported-offer`) or whose digest or version isn't current
   (`…offer-changed`). The wallet MUST refuse a challenge with a missing or different `offer` (`…offer-changed`).
+- **One CA.** When the person picks an offer, the wallet keeps the exact DID in the manifest's `ca`. The `ca_did` of the challenge MUST equal it, compared as a
+  string, or the wallet refuses (`…ca-unverified`) before it sends a code, a presentation or anything else. Another CA can repeat an offer's public digest,
+  and may be one the person trusts too. Another DID on the same host doesn't count either. The `preview` is checked against the same DID, and the presentation's audience is made from it.
 - With an offer, [`preview`](#preview-signed) and [`approval`](#approval-signed) are required before `issue`. Without
   one they MUST NOT be sent.
 - The profile is `participant`, and `request.body.proofing` includes the [method](cawg-cert-enrollment-manifest-1.0.md#proofing-and-method) the offer leads to.
@@ -328,7 +331,9 @@ A `participant` request asks for one of these:
 - **An email in the certificate:** `identifier` is `mailto:` and the address. The email becomes public in every file the
   person signs. The CA MUST verify control of the mailbox itself. A credential that states an email isn't enough
   with an offer. The offer says how the check is made. It can combine `email-code` with `presentation`: the challenge has
-  `method: "presentation"` and `sent_to`, the response has both `code` and `presentation_thid`, and the
+  `method: "presentation"` and `sent_to`, the response has both `code` and `presentation_thid`. When nothing is left to
+  present after a [document](#documents-on-the-cas-page), it can combine it with `enrollment` in the same way: the challenge has `method: "enrollment"` and `sent_to`, and the
+  response has the `code`. The CA then needs both the code and the fingerprint confirmed on the page, in either order, before the `preview`. For both, the
   [code rules](#ca-authentication) and [limits](#email-challenge-limits) apply.
 - **A DID instead of an email, without an offer:** `identifier` is the DID, `did:key` or another method, and `proofing` includes `did`.
   The certificate names that DID and nothing else. For a `did:key` that is `body.key` itself.
@@ -361,7 +366,7 @@ receipt of the `response`. Later steps run to the [operation deadline](cawg-didc
     "ca_did": "did:web:certs.cognitive-proof.com",   // the CA, verified by `ca-proof`
     "nonce": "b64url(32 random bytes)",     // fresh and single-use
     "method": "email-code",                  // the one the CA chose from request.body.proofing, or "renewal"
-    "sent_to": "b@example.com",              // email-code
+    "sent_to": "b@example.com",              // email-code, and with an offer whenever a new email was asked for
     "presentation": {                        // presentation: what the nested request will ask for
       "issuers": ["did:web:…"], "types": ["EmailCredential"],
       "request_sha256": "b64url(…)"          // only with an offer: see Evidence
@@ -442,7 +447,7 @@ SHOULD also limit requests by network source, and SHOULD offer `enrollment` as t
   "thid": "<request id>",
   "body": {
     "nonce": "<echo>",
-    "code": "482910",                        // email-code
+    "code": "482910",                        // whenever the challenge has sent_to
     "presentation_thid": "<nested thread>"   // presentation
   },
   "attachments": [
@@ -464,7 +469,7 @@ CA checks:
      request and invitation and issue nothing (`…not-confirmed` or `…expired`). Never carry
      confirmation to a replacement request. Consume the enrollment atomically on issuance.
      After a [page check](#documents-on-the-cas-page) the same confirmation is required, with either method.
-   - `email-code`: the code matches (SHA-256 compare). A wrong code gets a problem report with
+   - `email-code`, and every challenge with `sent_to`: the code matches (SHA-256 compare). A wrong code gets a problem report with
      scope `m`, `e.m.msg.cawg-cert-enroll.proofing-failed`, and the wallet MAY send another
      `response` with the same nonce. After 5 wrong codes on one challenge the CA ends that exchange with
      `e.p.msg.cawg-cert-enroll.proofing-failed`.
@@ -531,7 +536,8 @@ The CA MUST ask only for what the offer needs.
 
 **One person** *(proposed, [#17](https://github.com/decentralized-identity/cawg-certificate-policy/pull/17))*. With more than one credential, the CA MUST establish that all of them describe the same person,
 by the method the offer names. For credentials sent over DIDComm that is one holder key: each issuer bound its credential to the same key,
-and the presentation proves control of it. A document is [linked](cawg-cert-enrollment-manifest-1.0.md#linking-a-document-to-other-credentials) by name and birth date, all of which must match. A matching name isn't enough, and neither is presenting everything together.
+and the presentation proves control of it. But a wallet can hold two people's credentials under one key, so the offer also compares
+the name and birth date in them, by [`match`](cawg-cert-enrollment-manifest-1.0.md#one-person). A document is [linked](cawg-cert-enrollment-manifest-1.0.md#linking-a-document-to-other-credentials) by name and birth date, all of which must match. A matching name isn't enough, and neither is presenting everything together.
 Refuse contradictory evidence (`…proofing-failed`).
 
 #### When evidence is consumed
@@ -564,7 +570,7 @@ Refuse contradictory evidence (`…proofing-failed`).
       "san": [ { "type": "uniformResourceIdentifier", "value": "did:web:b.example" } ],
       "eku": ["1.3.6.1.5.5.7.3.36"],
       "policies": ["1.3.6.1.4.1.…"],
-      "not_before": "2026-12-09T00:00:00Z",
+      "not_before": "2026-12-09T00:00:00Z",  // at most an hour before the request, never after this preview
       "not_after": "2027-12-09T00:00:00Z"
     },
     "agreement": { "version": "2026-12", "sha256": "b64url(SHA-256 of the attached bytes)" }

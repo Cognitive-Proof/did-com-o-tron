@@ -154,6 +154,43 @@ def remaining(manifest, accepted=None):
     return rest
 
 
+def tied(manifest, chosen):
+    """One key can hold two people's credentials: names and birth dates tie them together."""
+    pairs = [{k["document"], k["credential"]} for k in manifest.get("links", [])]
+    groups = [{c["credential"] for c in g} for g in manifest.get("match", [])]
+    for a in chosen:
+        for b in chosen - {a}:
+            if sum({a, b} <= g for g in groups) >= 2:
+                pairs.append({a, b})
+    reached = set(sorted(chosen)[:1])
+    while more := {i for p in pairs if p <= chosen and p & reached for i in p} - reached:
+        reached |= more
+    return reached == chosen
+
+
+def challenge(manifest, accepted, proofing, email):
+    """The method, and the members that the response depends on."""
+    found = {"method": method(manifest, accepted, proofing)}
+    if accepted:
+        found["page"] = [accepted]
+    if email:
+        assert manifest["certificate"]["email"] == "optional"
+        found["sent_to"] = email
+    return found
+
+
+def accepts(manifest, challenge):
+    """Wallet: whether the challenge is for the offer it picked, and by that offer's CA."""
+    if challenge["offer"]["sha256"] != digest(manifest):
+        return "offer-changed"
+    return "ca-unverified" if challenge["ca_did"] != manifest["ca"] else None
+
+
+def fits_preview(start, requested, previewed):
+    """Whether `not_before` is in the limits."""
+    return requested - timedelta(hours=1) <= start <= previewed
+
+
 def method(manifest, accepted, proofing):
     rest = remaining(manifest, accepted)
     if rest is None:
@@ -266,6 +303,8 @@ def problems(m):
                 any({k["document"], k["credential"]} <= chosen for k in m.get("links", [])),
                 "link",
             )
+
+    need(all(tied(m, chosen) for chosen in selections(m)), "same-person")
 
     proves_person = set()
     for i, e in evidence.items():
@@ -391,10 +430,11 @@ def normal(value, limit=None):
     return value
 
 
-def evaluate(m, presented, now, named=None):
+def evaluate(m, presented, now, named=None, not_before=None):
     """CA, and the wallet beforehand: what these credentials give.
 
-    `named` is what the CA found out about a professional name.
+    `named` is what the CA found out about a professional name. `not_before` is the preview's.
+    Without it the end is an estimate.
     """
 
     def check(ok, code="proofing-failed"):
@@ -407,7 +447,7 @@ def evaluate(m, presented, now, named=None):
             check(any(all(i in presented for i in o) for o in s["options"]))
     check(presented and all(matches(query[i], evidence[i], h) for i, h in presented.items()))
 
-    ends = [now + timedelta(days=m["certificate"]["max_days"])]
+    ends = [(not_before or now) + timedelta(days=m["certificate"]["max_days"])]
     for i, h in presented.items():
         if h["format"] != PHOTO_ID:  # A physical document has no status to look up.
             check(h["status"] != "unknown", "status-unavailable")
@@ -546,6 +586,44 @@ def main():
         assert result == case["result"], (case["name"], result)
         assert [method(m, case["page"], [])] == case["methods"], case["name"]
     print("PASS remaining query", len(cases["remaining"]))
+
+    # An email needs its code, whatever else is left to present.
+    licence, code = manifests["individual-licence"], "pat@example.com"
+    for page in ("licence", "photo-id"):
+        alone = {"method": "enrollment", "page": [page]}
+        assert challenge(licence, page, [], None) == alone
+        assert challenge(licence, page, [], code) == {**alone, "sent_to": code}
+    assert challenge(licence, None, [], code) == {"method": "presentation", "sent_to": code}
+    print("PASS email with a document")
+
+    # Two CAs the person trusts, one of them on the same host, repeat the offer of the first.
+    offer = manifests["individual"]
+    reference = {"id": offer["id"], "version": offer["version"], "sha256": digest(offer)}
+    assert accepts(offer, {"ca_did": offer["ca"], "offer": reference}) is None
+    for other in ("did:web:other-ca.example", offer["ca"] + ":other"):
+        assert accepts(offer, {"ca_did": other, "offer": reference}) == "ca-unverified"
+    other = dict(reference, sha256=digest(licence))
+    assert accepts(offer, {"ca_did": offer["ca"], "offer": other}) == "offer-changed"
+    print("PASS the offer's own CA")
+
+    # The wallet and the CA calculate at different times, but from the same start.
+    for case in cases["cases"]:
+        if isinstance(case["result"], dict):
+            m, named = manifests[case["manifest"]], case.get("professional_name")
+            sent, later = select(m, case["held"]), now + timedelta(seconds=30)
+            wallet = evaluate(m, sent, now, named, not_before=later)
+            assert wallet == evaluate(m, sent, later, named, not_before=later)
+            if "ends first" in case["name"] or "expires before" in case["name"]:
+                assert wallet["not_after"] == case["result"]["not_after"]
+    limits = (
+        (now - timedelta(hours=1), True),
+        (now + timedelta(seconds=30), True),
+        (now - timedelta(seconds=3601), False),
+        (now + timedelta(seconds=31), False),
+    )
+    for start, good in limits:
+        assert fits_preview(start, now, now + timedelta(seconds=30)) == good
+    print("PASS one start for the lifetime")
 
     # The offer needs a document and the page accepted none.
     m = deepcopy(manifests["individual-licence"])

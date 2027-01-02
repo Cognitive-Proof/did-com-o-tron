@@ -1127,6 +1127,39 @@
           "page"
         ]
       ]
+    },
+    {
+      "name": "press card tied by the key alone",
+      "base": "journalist",
+      "code": "same-person",
+      "changes": [
+        [
+          "match/0/3"
+        ],
+        [
+          "match/1/3"
+        ]
+      ]
+    },
+    {
+      "name": "press card with the same name, and nothing else compared",
+      "base": "journalist",
+      "code": "same-person",
+      "changes": [
+        [
+          "match/1/3"
+        ]
+      ]
+    },
+    {
+      "name": "no claims compared at all",
+      "base": "journalist-licence",
+      "code": "same-person",
+      "changes": [
+        [
+          "match"
+        ]
+      ]
     }
   ]
 }
